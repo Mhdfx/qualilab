@@ -9,7 +9,7 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { isoDayOf } from "@/lib/date-only";
 import { labDayOf } from "@/lib/lab-time";
 import { loadAchatSettings } from "@/lib/achat-settings";
-import { PAYMENT_REQUIRES_TAX_CERTIFICATE, PURCHASE_DUE_AUTO, PURCHASE_PARTIAL_PAYMENTS } from "@/lib/lab-proposals";
+import { PAYMENT_REQUIRES_TAX_CERTIFICATE, PURCHASE_DUE_AUTO, PURCHASE_JOURNAL_LAB_LAYOUT, PURCHASE_PARTIAL_PAYMENTS } from "@/lib/lab-proposals";
 import {
   PURCHASE_INVOICE_INCLUDE,
   purchaseDueBanner,
@@ -118,6 +118,7 @@ export default async function FacturesFournisseursPage({
         settings={settings}
         today={today}
         dueAuto={PURCHASE_DUE_AUTO}
+        journalLabLayout={PURCHASE_JOURNAL_LAB_LAYOUT}
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
       />

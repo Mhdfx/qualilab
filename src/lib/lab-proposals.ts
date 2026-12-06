@@ -630,3 +630,14 @@ export const ONSSA_IV_NON_ACCREDITED = false;
  * on the invoice (`paymentTermDays`, `dueDateManual`) are written either way.
  */
 export const PURCHASE_DUE_AUTO = true;
+
+/**
+ * Lot 7B, point 2 of 06/12 (decision of the owner: two exports): the
+ * « Journal des achats » export is by default the laboratory's own file —
+ * its 13 columns exactly (headers, order, one sheet « Journal  », types,
+ * formats, colours, widths, nothing added: no totals, no other sheet); the
+ * 25 columns of before lot 7 are the « Journal détaillé », next to it. Off:
+ * the export of before lot 7 by default (one button, the detailed journal);
+ * `?format=journal` still gives the laboratory's layout.
+ */
+export const PURCHASE_JOURNAL_LAB_LAYOUT = true;

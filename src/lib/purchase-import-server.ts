@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { toMoney } from "./money";
 import { isoDayOf, parseIsoDay } from "./date-only";
@@ -7,9 +8,13 @@ import { purchaseInvoiceData } from "./purchase-invoices-server";
 import {
   REFUSAL_LABELS,
   WARNING_LABELS,
+  importedCellsFor,
   importedFromValue,
   invoiceNumberKey,
+  planCellsAttach,
   planPurchaseJournal,
+  type AttachableInvoice,
+  type CellsAttachPlan,
   type ExistingInvoice,
   type ExistingSupplier,
   type ImportedInvoice,
@@ -126,8 +131,9 @@ export async function writePurchasePlan(
         await tx.purchaseInvoice.createMany({
           data: chunk.map((invoice) => {
             const { draft } = invoice;
+            const supplierId = invoice.supplierId ?? (created.get(draft.supplierKey) as string);
             return {
-              supplierId: invoice.supplierId ?? (created.get(draft.supplierKey) as string),
+              supplierId,
               ...purchaseInvoiceData(draft.invoice, invoice.withholding),
               dueDate: parseIsoDay(invoice.dueDay) as Date,
               status: draft.status,
@@ -137,6 +143,9 @@ export async function writePurchasePlan(
               createdById: context.actorId,
               importedFrom,
               importKey: draft.importKey,
+              // Lot 7B — the row's cells, for the « Journal des achats » in the file's layout.
+              importedCells: importedCellsFor(invoice, supplierId) as unknown as Prisma.InputJsonValue,
+              importedLine: draft.line,
             };
           }),
         });
@@ -207,5 +216,90 @@ export function purchasePlanReport(journal: PurchaseJournal, plan: PurchaseJourn
     refused: plan.refused,
     warnings: plan.warnings,
     labels: { refused: REFUSAL_LABELS, warnings: WARNING_LABELS },
+  };
+}
+
+// ————— Lot 7B — « Rattacher les cellules d'origine » (RETOUR-LABO-06-12.md §4.3, B2) —————
+
+/** Updates per transaction round trip (one `updateMany` per invoice). */
+const ATTACH_CHUNK = 200;
+
+const centsOf = (value: Prisma.Decimal | null) => (value === null ? null : Math.round(toMoney(value) * 100));
+
+/** The file's rows against the invoices a previous import wrote (by `importKey`). */
+export async function cellsAttachPlanFromDatabase(journal: PurchaseJournal): Promise<CellsAttachPlan> {
+  const keys = [...new Set(journal.drafts.map((draft) => draft.importKey))];
+  const invoices = new Map<string, AttachableInvoice & { attached: boolean }>();
+  for (let i = 0; i < keys.length; i += KEY_CHUNK) {
+    const found = await prisma.purchaseInvoice.findMany({
+      where: { importKey: { in: keys.slice(i, i + KEY_CHUNK) }, importedFrom: { not: null } },
+      select: {
+        id: true,
+        importKey: true,
+        importedLine: true,
+        correctedAt: true,
+        supplierId: true,
+        number: true,
+        issueDate: true,
+        dueDate: true,
+        amount: true,
+        amountHT: true,
+        vatAmount: true,
+        currency: true,
+        amountForeign: true,
+      },
+    });
+    for (const invoice of found) {
+      if (!invoice.importKey) continue;
+      invoices.set(invoice.importKey, {
+        id: invoice.id,
+        attached: invoice.importedLine !== null,
+        corrected: invoice.correctedAt !== null,
+        supplierId: invoice.supplierId,
+        number: invoice.number,
+        issueDay: isoDayOf(invoice.issueDate),
+        dueDay: isoDayOf(invoice.dueDate),
+        ht: centsOf(invoice.amountHT),
+        vat: centsOf(invoice.vatAmount),
+        ttc: centsOf(invoice.amount) ?? 0,
+        euro: invoice.currency === "EUR" ? centsOf(invoice.amountForeign) : null,
+      });
+    }
+  }
+  return planCellsAttach(journal, invoices);
+}
+
+/**
+ * Writes the cells: `importedCells` and `importedLine` only, on imported
+ * invoices that have none yet — no other column, no invoice created; a
+ * second pass (or a concurrent one) writes 0.
+ */
+export async function writeCellsAttach(plan: CellsAttachPlan): Promise<number> {
+  let written = 0;
+  for (let i = 0; i < plan.toAttach.length; i += ATTACH_CHUNK) {
+    const chunk = plan.toAttach.slice(i, i + ATTACH_CHUNK);
+    const counts = await prisma.$transaction(
+      chunk.map((row) =>
+        prisma.purchaseInvoice.updateMany({
+          where: { id: row.id, importedFrom: { not: null }, importedLine: null },
+          data: { importedCells: row.cells as unknown as Prisma.InputJsonValue, importedLine: row.line },
+        })
+      )
+    );
+    written += counts.reduce((total, count) => total + count.count, 0);
+  }
+  return written;
+}
+
+/** The attach plan as the screen reads it. */
+export function cellsAttachReport(journal: PurchaseJournal, plan: CellsAttachPlan) {
+  return {
+    rows: journal.rows,
+    templateRows: journal.templateRows,
+    toAttach: plan.toAttach.length,
+    already: plan.already,
+    notFound: plan.notFound,
+    refused: journal.refused,
+    conflicts: journal.conflicts,
   };
 }

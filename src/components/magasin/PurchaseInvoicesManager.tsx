@@ -134,6 +134,7 @@ export function PurchaseInvoicesManager({
   settings,
   today,
   dueAuto,
+  journalLabLayout,
   partialPayments,
   paymentRequiresCertificate,
 }: {
@@ -145,6 +146,8 @@ export function PurchaseInvoicesManager({
   today: string;
   /** `PURCHASE_DUE_AUTO` (lab-proposals.ts). */
   dueAuto: boolean;
+  /** `PURCHASE_JOURNAL_LAB_LAYOUT` (lab-proposals.ts): the two exports of lot 7B. */
+  journalLabLayout: boolean;
   /** `PURCHASE_PARTIAL_PAYMENTS` (lab-proposals.ts). */
   partialPayments: boolean;
   /** `PAYMENT_REQUIRES_TAX_CERTIFICATE` (lab-proposals.ts). */
@@ -248,7 +251,7 @@ export function PurchaseInvoicesManager({
         </p>
       )}
 
-      <ExportPanel today={today} />
+      <ExportPanel today={today} labLayout={journalLabLayout} />
 
       <FilterBar filters={filters} suppliers={suppliers} onApply={applyFilters} />
 
@@ -368,11 +371,44 @@ export function PurchaseInvoicesManager({
   );
 }
 
-function ExportPanel({ today }: { today: string }) {
+/**
+ * The journal's export. Lot 7B (point 2 of 06/12, `PURCHASE_JOURNAL_LAB_LAYOUT`
+ * on): two buttons for the same period — « Exporter le journal des achats »,
+ * the laboratory's own file (its 13 columns, nothing added), and « Journal
+ * détaillé », ours (retenue, devise, reste à payer…). Off: the one export of
+ * before lot 7.
+ */
+function ExportPanel({ today, labLayout }: { today: string; labLayout: boolean }) {
   const [mode, setMode] = useState<"mois" | "annee" | "tout">("mois");
   const [month, setMonth] = useState(monthOf(today));
   const [year, setYear] = useState(today.slice(0, 4));
-  const href = purchaseJournalHref(mode === "mois" ? { mois: month } : mode === "annee" ? { annee: year } : {});
+  const period = mode === "mois" ? { mois: month } : mode === "annee" ? { annee: year } : {};
+  const href = purchaseJournalHref(period);
+  const invalid = (mode === "mois" && !month) || (mode === "annee" && !/^\d{4}$/.test(year));
+  if (labLayout) {
+    return (
+      <details className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium text-slate-700">Exporter le journal des achats (Excel)</summary>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <PeriodFields mode={mode} setMode={setMode} month={month} setMonth={setMonth} year={year} setYear={setYear} />
+          <ExportLink href={purchaseJournalHref({ ...period, format: "journal" })} disabled={invalid} primary label="Exporter le journal des achats" />
+          <ExportLink href={purchaseJournalHref({ ...period, format: "detaille" })} disabled={invalid} label="Journal détaillé" />
+        </div>
+        <ul className="mt-2 space-y-1 text-xs text-slate-500">
+          <li>
+            <span className="font-medium text-slate-700">Journal des achats</span> : le format de votre fichier « Journal Achat » — ses 13
+            colonnes, dans leur ordre, une seule feuille, rien d&apos;ajouté ; les factures reprises de votre fichier gardent leurs cellules
+            d&apos;origine.
+          </li>
+          <li>
+            <span className="font-medium text-slate-700">Journal détaillé</span> (usage interne) : les mêmes factures avec la retenue à la
+            source, la devise, le net à payer, le reste à payer et l&apos;attestation, une ligne de totaux, et les feuilles « Retenues à la
+            source » et « Paiements ».
+          </li>
+        </ul>
+      </details>
+    );
+  }
   return (
     <details className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
       <summary className="cursor-pointer text-sm font-medium text-slate-700">Exporter le journal des achats (Excel)</summary>
@@ -414,6 +450,70 @@ function ExportPanel({ today }: { today: string }) {
         « Retenues à la source » et une feuille « Paiements ».
       </p>
     </details>
+  );
+}
+
+type PeriodMode = "mois" | "annee" | "tout";
+
+function PeriodFields({
+  mode,
+  setMode,
+  month,
+  setMonth,
+  year,
+  setYear,
+}: {
+  mode: PeriodMode;
+  setMode: (mode: PeriodMode) => void;
+  month: string;
+  setMonth: (month: string) => void;
+  year: string;
+  setYear: (year: string) => void;
+}) {
+  return (
+    <>
+      <label className="block text-sm">
+        <span className="font-medium text-slate-700">Période</span>
+        <select value={mode} onChange={(event) => setMode(event.target.value as PeriodMode)} className={`mt-1 ${inputClass} bg-white`}>
+          <option value="mois">Un mois</option>
+          <option value="annee">Une année</option>
+          <option value="tout">Toutes les factures</option>
+        </select>
+      </label>
+      {mode === "mois" && (
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Mois</span>
+          <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} className={`mt-1 ${inputClass}`} />
+        </label>
+      )}
+      {mode === "annee" && (
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Année</span>
+          <input value={year} onChange={(event) => setYear(event.target.value)} inputMode="numeric" maxLength={4} className={`mt-1 ${inputClass} w-24`} />
+        </label>
+      )}
+    </>
+  );
+}
+
+function ExportLink({ href, disabled, primary = false, label }: { href: string; disabled: boolean; primary?: boolean; label: string }) {
+  const className = primary
+    ? primaryButton
+    : "inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50";
+  const content = (
+    <>
+      <Download className="h-4 w-4" aria-hidden="true" />
+      {label}
+    </>
+  );
+  return disabled ? (
+    <button type="button" disabled className={className}>
+      {content}
+    </button>
+  ) : (
+    <a href={href} className={className}>
+      {content}
+    </a>
   );
 }
 

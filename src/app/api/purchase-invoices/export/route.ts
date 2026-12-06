@@ -7,11 +7,14 @@ import { formatDecimal } from "@/lib/labels";
 import { labDayOf } from "@/lib/lab-time";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { PURCHASE_INVOICE_INCLUDE, invoiceCertificate } from "@/lib/purchase-invoices-server";
+import { labJournalRows } from "@/lib/purchase-journal-lab";
+import { labJournalWorkbook } from "@/lib/purchase-journal-lab-workbook";
 import {
   LAB_PURCHASE_COLUMNS,
   MAX_PURCHASE_EXPORT_ROWS,
   PURCHASE_JOURNAL_COLUMNS,
   purchaseJournalFileName,
+  purchaseJournalFormat,
   purchaseJournalRows,
   purchaseJournalTotals,
   purchasePaymentRows,
@@ -28,6 +31,13 @@ import {
  * columns then ours, with an automatic filter and a totals row; the état
  * des retenues à la source; the payments of the period. The rows are
  * `lib/purchase-journal.ts`. Cancelled entries are not exported. Audited.
+ *
+ * Lot 7B (RETOUR-LABO-06-12.md §4.1, point 2 of 06/12): two exports, the
+ * same periods. `?format=journal` — the default while
+ * `PURCHASE_JOURNAL_LAB_LAYOUT` is on — is the laboratory's own file: one
+ * sheet, its 13 columns exactly, nothing added (`purchase-journal-lab.ts`,
+ * `purchase-journal-lab-workbook.ts`); `?format=detaille` is the journal
+ * described above, unchanged (« Journal détaillé »).
  */
 
 const MONEY = "#,##0.00";
@@ -50,12 +60,72 @@ export async function GET(request: Request) {
   });
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { period } = parsed;
+  const format = purchaseJournalFormat(params.get("format"));
+  if (!format) return NextResponse.json({ error: "Format d'export inconnu (journal ou detaille)." }, { status: 400 });
   const range =
     period.from || period.until
       ? { ...(period.from ? { gte: period.from } : {}), ...(period.until ? { lt: period.until } : {}) }
       : undefined;
 
   try {
+    if (format === "journal") {
+      const invoices = await prisma.purchaseInvoice.findMany({
+        where: { status: { not: "ANNULEE" }, ...(range ? { issueDate: range } : {}) },
+        orderBy: [{ issueDate: "asc" }, { createdAt: "asc" }],
+        take: MAX_PURCHASE_EXPORT_ROWS + 1,
+        select: {
+          supplierId: true,
+          supplier: { select: { name: true, paymentTermDays: true } },
+          number: true,
+          issueDate: true,
+          dueDate: true,
+          status: true,
+          paidAt: true,
+          amount: true,
+          amountHT: true,
+          vatAmount: true,
+          currency: true,
+          amountForeign: true,
+          paymentMethod: true,
+          paymentReference: true,
+          paymentTermDays: true,
+          importedFrom: true,
+          importedCells: true,
+          importedLine: true,
+          createdAt: true,
+          payments: { select: { paidOn: true, amount: true, method: true, reference: true, createdAt: true } },
+        },
+      });
+      if (invoices.length > MAX_PURCHASE_EXPORT_ROWS) {
+        return NextResponse.json(
+          { error: `Trop de lignes : réduisez la période (${formatDecimal(MAX_PURCHASE_EXPORT_ROWS, 0)} maximum par feuille).` },
+          { status: 400 }
+        );
+      }
+      const now = new Date();
+      const rows = labJournalRows(invoices, { labDay: labDayOf });
+      const buffer = Buffer.from(await labJournalWorkbook(rows.map((row) => row.cells)).xlsx.writeBuffer());
+      await logAudit({
+        actorId: session.id,
+        action: "PURCHASE_JOURNAL_EXPORTED",
+        entity: "PurchaseInvoice",
+        metadata: {
+          periode: period.slug,
+          format,
+          rows: rows.length,
+          fromFile: rows.filter((row) => row.origin === "fichier").length,
+          rewritten: rows.filter((row) => row.rewritten.length > 0).length,
+        },
+      });
+      return new NextResponse(new Uint8Array(buffer), {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${purchaseJournalFileName(period, labDayOf(now), format)}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const settings = await loadAchatSettings();
     const months = settings.withholding.certificateValidityMonths;
     const [invoices, payments] = await Promise.all([
@@ -153,13 +223,13 @@ export async function GET(request: Request) {
     paid.views = [{ state: "frozen", ySplit: 1 }];
 
     const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
-    const fileName = purchaseJournalFileName(period, labDayOf(now));
+    const fileName = purchaseJournalFileName(period, labDayOf(now), format);
 
     await logAudit({
       actorId: session.id,
       action: "PURCHASE_JOURNAL_EXPORTED",
       entity: "PurchaseInvoice",
-      metadata: { periode: period.slug, rows: rows.length, retenues: retenues.length, payments: paymentRows.length },
+      metadata: { periode: period.slug, format, rows: rows.length, retenues: retenues.length, payments: paymentRows.length },
     });
 
     return new NextResponse(new Uint8Array(buffer), {

@@ -7,7 +7,15 @@ import { MAX_EXCHANGE_RATE } from "@/lib/achat-validation";
 import { cellNumber } from "@/lib/stock-import";
 import { importRequestTooLarge, readImportFile } from "@/lib/stock-import-file";
 import { parsePurchaseJournal } from "@/lib/purchase-import";
-import { purchasePlanFromDatabase, purchasePlanReport, purchasePlanWrites, writePurchasePlan } from "@/lib/purchase-import-server";
+import {
+  cellsAttachPlanFromDatabase,
+  cellsAttachReport,
+  purchasePlanFromDatabase,
+  purchasePlanReport,
+  purchasePlanWrites,
+  writeCellsAttach,
+  writePurchasePlan,
+} from "@/lib/purchase-import-server";
 
 /**
  * Import of the supplier invoices of the laboratory's « Journal Achat »
@@ -28,6 +36,15 @@ import { purchasePlanFromDatabase, purchasePlanReport, purchasePlanWrites, write
  *
  * Journalled (PURCHASE_INVOICES_IMPORTED) when something is written; 409
  * when a supplier or an invoice was created meanwhile.
+ *
+ * Lot 7B (RETOUR-LABO-06-12.md §4.3, B2) — « Rattacher les cellules
+ * d'origine », for the invoices imported before lot 7B: the same file given
+ * again, `mode=cellules` (analysis: rows found by their `importKey` — the
+ * import's own key —, already attached, not found) then
+ * `mode=cellules-commit`: writes `importedCells` / `importedLine` only, on
+ * imported invoices without them; nothing else changes, no invoice is
+ * created; a second pass writes 0. Journalled (PURCHASE_IMPORT_CELLS_ATTACHED)
+ * when something is written.
  */
 export async function POST(request: Request) {
   const session = await requireApiRole("MAGASINIER", "ADMIN");
@@ -41,7 +58,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
   const file = form.get("file");
-  const commit = form.get("mode") === "commit";
+  const mode = form.get("mode");
+  const commit = mode === "commit";
+  const cells = mode === "cellules" || mode === "cellules-commit";
   if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ error: "Choisissez le fichier du journal des achats." }, { status: 400 });
   }
@@ -60,8 +79,31 @@ export async function POST(request: Request) {
 
   const today = labDayOf(new Date());
   const settings = await loadAchatSettings();
-  const journal = parsePurchaseJournal(read.rows, { today, eurRate, defaultVatRate: settings.defaultVatRate });
+  const journal = parsePurchaseJournal(read.rows, { today, eurRate, defaultVatRate: settings.defaultVatRate, dateCells: read.dateCells, zeroCells: read.zeroCells });
   if ("error" in journal) return NextResponse.json({ error: journal.error }, { status: 400 });
+
+  if (cells) {
+    const attach = await cellsAttachPlanFromDatabase(journal);
+    const attachReport = { file: file.name.slice(0, 191), eurRate, ...cellsAttachReport(journal, attach) };
+    if (mode === "cellules") return NextResponse.json({ mode, ...attachReport, written: null });
+    const attached = attach.toAttach.length > 0 ? await writeCellsAttach(attach) : 0;
+    if (attached > 0) {
+      await logAudit({
+        actorId: session.id,
+        action: "PURCHASE_IMPORT_CELLS_ATTACHED",
+        entity: "PurchaseInvoice",
+        metadata: {
+          file: file.name.slice(0, 191),
+          rows: journal.rows,
+          attached,
+          already: attach.already,
+          notFound: attach.notFound.length,
+          ...(eurRate !== null ? { eurRate } : {}),
+        },
+      });
+    }
+    return NextResponse.json({ mode, ...attachReport, written: { attached } });
+  }
 
   const plan = await purchasePlanFromDatabase(journal, { today, settings: settings.withholding });
   const report = { file: file.name.slice(0, 191), eurRate, ...purchasePlanReport(journal, plan, today) };

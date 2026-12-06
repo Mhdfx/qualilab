@@ -3,6 +3,7 @@ import { parseIsoDay } from "./date-only";
 import { toMoney, type MoneyInput } from "./money";
 import { purchaseBalance, purchaseStatusLabel, PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "./purchase-invoice";
 import { dueState } from "./stock";
+import { PURCHASE_JOURNAL_LAB_LAYOUT } from "./lab-proposals";
 import {
   CERTIFICATE_STATE_LABELS,
   WITHHOLDING_BASE_LABELS,
@@ -350,16 +351,39 @@ export function purchasePeriod(params: {
   return { ok: true, period: { from, until: to ? nextDay(to) : null, slug } };
 }
 
-/** « journal-des-achats-2026-10.xlsx »; `today` stamps an open period. */
-export function purchaseJournalFileName(period: PurchasePeriod, today: string): string {
-  return `journal-des-achats-${period.slug ?? `au-${today}`}.xlsx`;
+/**
+ * Lot 7B — the two exports (RETOUR-LABO-06-12.md §4.1): « journal » = the
+ * laboratory's file (13 columns, nothing added), « detaille » = the journal
+ * above (25 columns, totals, retenues, payments).
+ */
+export type PurchaseJournalFormat = "journal" | "detaille";
+
+/**
+ * `?format=`: « journal » or « detaille »; absent = the default
+ * (`PURCHASE_JOURNAL_LAB_LAYOUT`: on, the laboratory's file; off, the
+ * detailed journal of before lot 7). Null = unknown, refused.
+ */
+export function purchaseJournalFormat(value: string | null | undefined, labLayout = PURCHASE_JOURNAL_LAB_LAYOUT): PurchaseJournalFormat | null {
+  const format = value?.trim();
+  if (!format) return labLayout ? "journal" : "detaille";
+  return format === "journal" || format === "detaille" ? format : null;
 }
 
-/** The export's address for a month « AAAA-MM » or a year « AAAA » (empty = everything). */
-export function purchaseJournalHref(choice: { mois?: string; annee?: string }): string {
+/**
+ * « journal-des-achats-2026-10.xlsx » (the laboratory's layout),
+ * « journal-des-achats-detaille-2026-10.xlsx » (lot 7B); `today` stamps an
+ * open period.
+ */
+export function purchaseJournalFileName(period: PurchasePeriod, today: string, format: PurchaseJournalFormat = "journal"): string {
+  return `journal-des-achats-${format === "detaille" ? "detaille-" : ""}${period.slug ?? `au-${today}`}.xlsx`;
+}
+
+/** The export's address for a month « AAAA-MM » or a year « AAAA » (empty = everything), in a format (none = the default). */
+export function purchaseJournalHref(choice: { mois?: string; annee?: string; format?: PurchaseJournalFormat }): string {
   const params = new URLSearchParams();
   if (choice.mois) params.set("mois", choice.mois);
   else if (choice.annee) params.set("annee", choice.annee);
+  if (choice.format) params.set("format", choice.format);
   const query = params.toString();
   return query ? `${PURCHASE_EXPORT_PATH}?${query}` : PURCHASE_EXPORT_PATH;
 }

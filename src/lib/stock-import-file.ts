@@ -26,6 +26,14 @@ import { MAX_IMPORT_ROWS, type SheetCell, type SheetRow } from "./stock-import";
  *   reported (`blankFormulas`). A date reads « AAAA-MM-JJ »; a date shown
  *   as « mois-année » (a number format without a day) is also listed in
  *   `monthCells`, so an expiry « avr.-28 » reads as April 2028, not the 1st.
+ *   Every cell read from a date (a formula's cached date too) is listed in
+ *   `dateCells` (lot 7B): « AAAA-MM-JJ » read from a date and the same
+ *   characters typed as text stay told apart — the « Journal des achats »
+ *   gives the laboratory's cells back with their type. exceljs drops a
+ *   formula's cached result of 0 from `cell.value` (that cell still reads
+ *   empty here and is reported in `blankFormulas`, as before lot 7B); its
+ *   address is listed in `zeroCells`, so the journal's cell can be given
+ *   back as the 0 the file shows.
  * - **.xls** (Excel 97–2003) is refused with the steps to save it as .xlsx:
  *   no dependency reads it safely (decision of 25/11, §2.4).
  */
@@ -56,6 +64,10 @@ export type ImportSheet = {
   rows: SheetRow[];
   /** « ligne,colonne » (0-based) of the date cells shown as month-year. */
   monthCells: Set<string>;
+  /** « ligne,colonne » (0-based) of the cells read from a date (lot 7B). */
+  dateCells: Set<string>;
+  /** « ligne,colonne » (0-based) of the formulas whose cached result is 0, read empty (lot 7B). */
+  zeroCells: Set<string>;
   /** A1 addresses of the formulas without a cached result (or in error). */
   blankFormulas: string[];
 };
@@ -85,14 +97,17 @@ export function columnNumber(letters: string): number {
   return n;
 }
 
-type Read = { value: SheetCell; blankFormula: boolean };
+type Read = { value: SheetCell; blankFormula: boolean; date?: boolean };
 
 function readValue(value: ExcelJS.CellValue): Read {
   if (value === null || value === undefined) return { value: null, blankFormula: false };
   if (typeof value === "number") return { value: Number.isFinite(value) ? value : null, blankFormula: false };
   if (typeof value === "string") return { value, blankFormula: false };
   if (typeof value === "boolean") return { value: value ? "oui" : "non", blankFormula: false };
-  if (value instanceof Date) return { value: Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10), blankFormula: false };
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return { value: null, blankFormula: false };
+    return { value: value.toISOString().slice(0, 10), blankFormula: false, date: true };
+  }
   if (typeof value === "object") {
     if ("richText" in value) return { value: value.richText.map((part) => part.text).join(""), blankFormula: false };
     if ("formula" in value || "sharedFormula" in value) {
@@ -140,6 +155,8 @@ const tooManyCells = () => new ImportRefusal(`Trop de cellules remplies ou fusio
 function sheetOf(worksheet: ExcelJS.Worksheet): ImportSheet {
   const rows: SheetRow[] = [];
   const monthCells = new Set<string>();
+  const dateCells = new Set<string>();
+  const zeroCells = new Set<string>();
   const blankFormulas: string[] = [];
   let filled = 0;
   worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
@@ -152,7 +169,10 @@ function sheetOf(worksheet: ExcelJS.Worksheet): ImportSheet {
       if (cell.type === ExcelJS.ValueType.Merge) return;
       const read = readValue(cell.value);
       if (read.blankFormula) blankFormulas.push(`${columnLetters(colNumber)}${rowNumber}`);
+      // `cell.result` keeps the 0 that `cell.value` dropped.
+      if (read.blankFormula && cell.type === ExcelJS.ValueType.Formula && cell.result === 0) zeroCells.add(`${rowNumber - 1},${colNumber - 1}`);
       values[colNumber - 1] = read.value;
+      if (read.date) dateCells.add(`${rowNumber - 1},${colNumber - 1}`);
       if (cell.value instanceof Date && isMonthYearFormat(cell.numFmt)) monthCells.add(`${rowNumber - 1},${colNumber - 1}`);
     });
     const cells = Array.from(values, (value) => value ?? null);
@@ -162,7 +182,7 @@ function sheetOf(worksheet: ExcelJS.Worksheet): ImportSheet {
     }
     rows[rowNumber - 1] = cells;
   });
-  return { name: worksheet.name, rows: trimmed(rows), monthCells, blankFormulas };
+  return { name: worksheet.name, rows: trimmed(rows), monthCells, dateCells, zeroCells, blankFormulas };
 }
 
 // ————— The archive, opened before exceljs reads it —————
@@ -335,7 +355,7 @@ export async function readImportWorkbook(
       const rows = parseCsv(content).map((row) => row.slice(0, MAX_IMPORT_COLUMNS));
       const count = nonEmptyRows(rows);
       if (count > MAX_IMPORT_ROWS + 10) throw tooManyRows(sheetName, count);
-      sheets = [{ name: sheetName, rows: trimmed(rows), monthCells: new Set(), blankFormulas: [] }];
+      sheets = [{ name: sheetName, rows: trimmed(rows), monthCells: new Set(), dateCells: new Set(), zeroCells: new Set(), blankFormulas: [] }];
     } else {
       const archive = await inspectXlsx(await file.arrayBuffer());
       const workbook = new ExcelJS.Workbook();
@@ -360,9 +380,16 @@ export function importRequestTooLarge(request: Request): boolean {
   return Number.isFinite(length) && length > MAX_IMPORT_REQUEST_BYTES;
 }
 
-/** The first sheet's rows (the lot 3D contract: the register, the suppliers). */
-export async function readImportFile(file: File): Promise<{ rows: SheetRow[] } | { error: string }> {
+/**
+ * The first sheet's rows (the lot 3D contract: the register, the suppliers),
+ * and which of its cells were dates or formulas at 0 (lot 7B, the purchase
+ * journal's cells).
+ */
+export async function readImportFile(
+  file: File
+): Promise<{ rows: SheetRow[]; dateCells: Set<string>; zeroCells: Set<string> } | { error: string }> {
   const read = await readImportWorkbook(file, { sheets: "first" });
   if ("error" in read) return read;
-  return { rows: read.sheets[0]?.rows ?? [] };
+  const sheet = read.sheets[0];
+  return { rows: sheet?.rows ?? [], dateCells: sheet?.dateCells ?? new Set(), zeroCells: sheet?.zeroCells ?? new Set() };
 }

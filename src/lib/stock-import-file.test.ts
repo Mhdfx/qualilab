@@ -278,7 +278,28 @@ describe("readImportFile — the lot 3D contract", () => {
       workbook.addWorksheet("Registre").addRow(["Libellé", "Stock"]);
       workbook.addWorksheet("Autre").addRow(["ignorée"]);
     });
-    expect(await readImportFile(file)).toEqual({ rows: [["Libellé", "Stock"]] });
+    expect(await readImportFile(file)).toEqual({ rows: [["Libellé", "Stock"]], dateCells: new Set(), zeroCells: new Set() });
+  });
+
+  it("lot 7B — tells the cells read from a date, and the formulas whose cached 0 exceljs drops", async () => {
+    const file = await xlsx((workbook) => {
+      const sheet = workbook.addWorksheet("Journal");
+      sheet.addRow(["Date", "Texte", "HT", "TVA", "TTC"]);
+      sheet.addRow([new Date(Date.UTC(2026, 2, 5)), "2026-03-05", null, null, 120]);
+      sheet.getCell("D2").value = { formula: "C2*20%", result: 0 };
+      sheet.getCell("E3").value = { formula: "C3+D3", result: 0 };
+      sheet.getCell("A3").value = { formula: "A2+30", result: new Date(Date.UTC(2026, 3, 4)) };
+      sheet.getCell("A3").numFmt = "dd/mm/yyyy";
+      sheet.getCell("B3").value = "x";
+    });
+    const read = await readImportFile(file);
+    if ("error" in read) throw new Error(read.error);
+    // The rows read as before lot 7B: the formula at 0 is empty.
+    expect(read.rows[1]).toEqual(["2026-03-05", "2026-03-05", null, null, 120]);
+    expect(read.rows[2]?.[0]).toBe("2026-04-04");
+    // A date (a formula's date too) and the same characters typed as text are told apart.
+    expect([...read.dateCells].sort()).toEqual(["1,0", "2,0"]);
+    expect([...read.zeroCells].sort()).toEqual(["1,3", "2,4"]);
   });
 });
 

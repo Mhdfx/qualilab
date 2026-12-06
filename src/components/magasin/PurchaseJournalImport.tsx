@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileSpreadsheet, Info, PlayCircle } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Info, Link2, PlayCircle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatCurrency, formatDecimal } from "@/lib/labels";
 import { formatDateOnly, parseIsoDay } from "@/lib/date-only";
@@ -15,7 +15,26 @@ import type { PaymentMode } from "@/generated/prisma/enums";
  * chosen, the optional « Taux EUR → DH », the analysis (what will be
  * created, what is skipped, what is refused and why, what to check), then
  * the import — « créer seulement », a second import writes nothing.
+ *
+ * Lot 7B (RETOUR-LABO-06-12.md §4.3, B2): « Rattacher les cellules
+ * d'origine » — the same file given again for the invoices imported before
+ * lot 7B, so the « Journal des achats » export gives the file back as it
+ * was: an analysis, then the attachment on confirmation (only the cells are
+ * written; a second pass writes nothing).
  */
+
+type CellsReport = {
+  mode: "cellules" | "cellules-commit";
+  file: string;
+  rows: number;
+  templateRows: number;
+  toAttach: number;
+  already: number;
+  notFound: { line: number; supplierName: string; number: string }[];
+  refused: { line: number }[];
+  conflicts: { lines: number[] }[];
+  written: { attached: number } | null;
+};
 
 type Note = { line: number; kind: string; message: string };
 
@@ -82,6 +101,7 @@ export function PurchaseJournalImport() {
   const [file, setFile] = useState<File | null>(null);
   const [rate, setRate] = useState("");
   const [report, setReport] = useState<JournalReport | null>(null);
+  const [cells, setCells] = useState<CellsReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -108,8 +128,29 @@ export function PurchaseJournalImport() {
     }
   }
 
+  async function attach(mode: "cellules" | "cellules-commit") {
+    if (!file || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("mode", mode);
+      form.append("eurRate", rate);
+      const response = await fetch("/api/purchase-invoices/import", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Rattachement impossible.");
+      setCells(data);
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const reset = () => {
     setReport(null);
+    setCells(null);
     setError("");
   };
 
@@ -192,6 +233,66 @@ export function PurchaseJournalImport() {
       )}
 
       {report && <JournalReportView report={report} />}
+
+      <div className="mt-6 border-t border-slate-100 pt-4">
+        <h3 className="text-sm font-semibold text-slate-900">Rattacher les cellules d&apos;origine</h3>
+        <p className="mt-1 text-xs text-slate-600">
+          Pour les factures déjà reprises de ce fichier : redonnez le même fichier, pour que l&apos;export « Journal des achats » rende vos
+          cellules telles quelles (texte, nombres, dates, cases vides). Seules ces cellules sont enregistrées — aucune facture n&apos;est créée
+          ni modifiée ; un second passage n&apos;écrit rien.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => attach("cellules")}
+            disabled={!file || busy}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-brand px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+          >
+            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            Analyser le rattachement
+          </button>
+          {cells && cells.mode === "cellules" && cells.toAttach > 0 && (
+            <button
+              type="button"
+              onClick={() => attach("cellules-commit")}
+              disabled={busy}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+            >
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+              {busy ? "Rattachement…" : `Rattacher ${plural(cells.toAttach, "facture")}`}
+            </button>
+          )}
+        </div>
+        {cells && (
+          <div role="status" className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            {cells.written ? (
+              <p className="font-medium text-emerald-700">
+                {plural(cells.written.attached, "facture rattachée", "factures rattachées")}{" "}
+                — l&apos;export « Journal des achats » rend
+                désormais leurs cellules d&apos;origine.
+              </p>
+            ) : null}
+            <ul className="mt-1 space-y-0.5">
+              <li>{plural(cells.rows, "ligne lue", "lignes lues")} (dont {plural(cells.templateRows, "ligne de modèle", "lignes de modèle")}, ignorées)</li>
+              {!cells.written && <li>À rattacher : {cells.toAttach}</li>}
+              <li>Déjà rattachées : {cells.written ? cells.already + cells.written.attached : cells.already}</li>
+              <li>
+                Sans facture reprise : {cells.notFound.length}
+                {cells.notFound.length > 0 && (
+                  <span className="text-slate-500">
+                    {" "}
+                    (lignes {cells.notFound.slice(0, PREVIEW).map((row) => row.line).join(", ")}
+                    {cells.notFound.length > PREVIEW ? "…" : ""} — importez-les d&apos;abord ci-dessus)
+                  </span>
+                )}
+              </li>
+              <li>
+                Non reprises par l&apos;import (refusées ou à trancher) : {new Set([...cells.refused.map((row) => row.line), ...cells.conflicts.flatMap((row) => row.lines)]).size}
+              </li>
+            </ul>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

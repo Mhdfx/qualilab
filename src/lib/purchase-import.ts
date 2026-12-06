@@ -5,6 +5,7 @@ import { roundMoney } from "./invoice-math";
 import { validatePurchaseInvoice, validateSupplier, MAX_EXCHANGE_RATE, TEXT_MAX, type CleanPurchaseInvoice } from "./achat-validation";
 import { cellDay, cellNumber, headerKey, paymentTermDays, type SheetCell, type SheetRow } from "./stock-import";
 import { certificateState, withholdingFor, type CertificateState, type WithholdingBaseCode, type WithholdingSettings } from "./withholding";
+import { paymentPrint, rowCells, storedCells, type ImportedCells, type ImportedSnapshot, type LabCell } from "./purchase-journal-lab";
 import {
   PURCHASE_IMPORT_EMPTY_STATUS_UNPAID,
   PURCHASE_IMPORT_UNNUMBERED,
@@ -57,6 +58,12 @@ import {
  * fingerprint (supplier, day, amounts); a re-import finds it whatever the
  * supplier is called now, and an unnumbered row numbered since is not
  * imported twice.
+ *
+ * Lot 7B (RETOUR-LABO-06-12.md §4.3): each draft also keeps the row's 13
+ * cells as read (`cells`, typed with the reader's `dateCells`) — written
+ * with the invoice (`importedCellsFor`), or attached afterwards to an
+ * invoice imported before (`attachedCellsFor`), so the « Journal des
+ * achats » gives the file back.
  */
 
 // ————— Cells —————
@@ -210,6 +217,8 @@ export type JournalDraft = {
   importKey: string;
   /** The row's fingerprint: supplier of the file, day, amounts (and its rank among identical ones). */
   printKey: string;
+  /** Lot 7B — the row's 13 cells as read, in the file's order (`LAB_JOURNAL_HEADERS`). */
+  cells: LabCell[];
 };
 
 export type RefusalKind =
@@ -312,6 +321,10 @@ export type JournalOptions = {
   defaultVatRate: number;
   unnumbered?: "GENERATE" | "SKIP";
   emptyStatusUnpaid?: boolean;
+  /** Lot 7B — the cells read from a date (« ligne,colonne », 0-based: `readImportFile`). */
+  dateCells?: Set<string>;
+  /** Lot 7B — the formulas at 0 read empty (« ligne,colonne », 0-based: `readImportFile`). */
+  zeroCells?: Set<string>;
 };
 
 const SUPPLIER_KEYS = ["fournisseurs", "fournisseur", "raison sociale"];
@@ -399,6 +412,9 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
   const unnumbered = options.unnumbered ?? PURCHASE_IMPORT_UNNUMBERED;
   const emptyStatusUnpaid = options.emptyStatusUnpaid ?? PURCHASE_IMPORT_EMPTY_STATUS_UNPAID;
   const at_ = (row: SheetRow, index: number): SheetCell => (index < 0 ? null : row[index] ?? null);
+  // Lot 7B — the 13 columns in the file's order, for the cells kept.
+  const order = [col.supplier, col.term, col.number, col.month, col.date, col.due, col.ht, col.vat, col.ttc, col.euro, col.status, col.paidOn, col.mode];
+  const cellTypes = { dateCells: options.dateCells ?? new Set<string>(), zeroCells: options.zeroCells ?? new Set<string>() };
 
   const drafts: JournalDraft[] = [];
   const refused: JournalNote<RefusalKind>[] = [];
@@ -621,6 +637,7 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
       convertedFromEuro,
       importKey: generatedNumber ? printKey : purchaseImportKey(["numero", supplierKey, invoiceNumberKey(number)]),
       printKey,
+      cells: rowCells(row, i, order, cellTypes),
     };
 
     if (draft.status === "PAYEE") {
@@ -937,4 +954,102 @@ export function importedFromLabel(value: string | null): string | null {
   const file = at > 0 ? value.slice(at + 1) : value;
   const readable = parseIsoDay(day) ? day.split("-").reverse().join("/") : "";
   return `Reprise du journal des achats (${[file, readable].filter(Boolean).join(", ")})`;
+}
+
+// ————— Lot 7B — the cells kept (`PurchaseInvoice.importedCells`) —————
+
+const centsOrNull = (value: number | null) => (value === null ? null : cents(value));
+
+/** What the import writes for a draft: status, payments, paid day (the snapshot's last three). */
+function paymentSnapshot(draft: JournalDraft): Pick<ImportedSnapshot, "status" | "payments" | "paidDay"> {
+  return { status: draft.status, payments: paymentPrint(draft.payments), paidDay: draft.paidAt };
+}
+
+/** `importedCells` of an invoice the import creates: the row's cells and what is written from them. */
+export function importedCellsFor(plan: InvoicePlan, supplierId: string): ImportedCells {
+  const { draft } = plan;
+  const invoice = draft.invoice;
+  return {
+    v: 1,
+    cells: storedCells(draft.cells),
+    imported: {
+      supplierId,
+      number: invoice.number,
+      issueDay: invoice.issueDate.toISOString().slice(0, 10),
+      dueDay: plan.dueDay,
+      ht: centsOrNull(invoice.amountHT),
+      vat: centsOrNull(invoice.vatAmount),
+      ttc: cents(invoice.amount),
+      euro: invoice.currency === "EUR" ? centsOrNull(invoice.amountForeign) : null,
+      ...paymentSnapshot(draft),
+    },
+  };
+}
+
+/** An invoice a previous import wrote, as « Rattacher les cellules d'origine » reads it. */
+export type AttachableInvoice = {
+  id: string;
+  supplierId: string;
+  number: string;
+  issueDay: string;
+  dueDay: string;
+  ht: number | null;
+  vat: number | null;
+  ttc: number;
+  euro: number | null;
+  corrected: boolean;
+};
+
+/**
+ * `importedCells` of an invoice imported before lot 7B, from the same row
+ * read again. What the import wrote is the invoice's own figures when it
+ * was never corrected — else the row's (the due day the invoice's when the
+ * file had none) —, and the row's status and payments: a payment recorded
+ * or removed in the application since shows as such in the journal.
+ */
+export function attachedCellsFor(draft: JournalDraft, invoice: AttachableInvoice): ImportedCells {
+  const fromRow = draft.invoice;
+  const figures = invoice.corrected
+    ? {
+        number: fromRow.number,
+        issueDay: fromRow.issueDate.toISOString().slice(0, 10),
+        dueDay: draft.dueDay ?? invoice.dueDay,
+        ht: centsOrNull(fromRow.amountHT),
+        vat: centsOrNull(fromRow.vatAmount),
+        ttc: cents(fromRow.amount),
+        euro: fromRow.currency === "EUR" ? centsOrNull(fromRow.amountForeign) : null,
+      }
+    : { number: invoice.number, issueDay: invoice.issueDay, dueDay: invoice.dueDay, ht: invoice.ht, vat: invoice.vat, ttc: invoice.ttc, euro: invoice.euro };
+  return { v: 1, cells: storedCells(draft.cells), imported: { supplierId: invoice.supplierId, ...figures, ...paymentSnapshot(draft) } };
+}
+
+export type CellsAttachPlan = {
+  toAttach: { id: string; line: number; cells: ImportedCells }[];
+  /** Already attached (a second pass writes nothing). */
+  already: number;
+  /** Rows of the file with no invoice of a previous import (not imported, or imported under another key). */
+  notFound: { line: number; supplierName: string; number: string }[];
+};
+
+/**
+ * « Rattacher les cellules d'origine » (§4.3, B2): each row of the file
+ * against the invoice a previous import wrote from it (its `importKey`):
+ * not attached yet → to attach; attached → nothing; none → listed. Pure.
+ */
+export function planCellsAttach(journal: PurchaseJournal, invoices: Map<string, AttachableInvoice & { attached: boolean }>): CellsAttachPlan {
+  const toAttach: CellsAttachPlan["toAttach"] = [];
+  const notFound: CellsAttachPlan["notFound"] = [];
+  let already = 0;
+  const seen = new Set<string>();
+  for (const draft of journal.drafts) {
+    const invoice = invoices.get(draft.importKey);
+    if (!invoice || seen.has(invoice.id)) {
+      notFound.push({ line: draft.line, supplierName: draft.supplierName, number: draft.generatedNumber ? "" : draft.invoice.number });
+      continue;
+    }
+    seen.add(invoice.id);
+    if (invoice.attached) already += 1;
+    else toAttach.push({ id: invoice.id, line: draft.line, cells: attachedCellsFor(draft, invoice) });
+  }
+  return { toAttach, already, notFound };
 }

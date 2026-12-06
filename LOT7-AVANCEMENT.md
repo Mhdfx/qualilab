@@ -24,7 +24,7 @@
 |---|---|---|---|---|
 | Plan | `RETOUR-LABO-06-12.md`, ce journal | ✅ 06/12 | — (documents seulement) | « Lot 7 : plan (retour labo 06/12 — journal des achats) » |
 | 7A | A1 `computedDueDay` / `dueBadge` + migration `lot7_echeance` ; A2 routes (calcul serveur, dérogation) ; A3 formulaire, colonne, badge, tri, bandeau ; A4 « Échéances du mois » (route, page, export, paiement) | ✅ 06/12 | tsc 0 · eslint 0 · vitest 226 fichiers / 4 098 tests · e2e local V25 46/46 | « Lot 7A : échéance automatique et visible, fenêtre « Échéances du mois » » |
-| 7B | B1 cellules d'origine (lecteur typé, migration `lot7_journal_cellules`, import) ; B2 « Rattacher les cellules d'origine » ; B3 « Journal des achats » au format du fichier ; B4 « Journal détaillé » ; B5 aller-retour (synthétique + vrai fichier) | ⬜ | | |
+| 7B | B1 cellules d'origine (lecteur typé, migration `lot7_journal_cellules`, import) ; B2 « Rattacher les cellules d'origine » ; B3 « Journal des achats » au format du fichier ; B4 « Journal détaillé » ; B5 aller-retour (synthétique + vrai fichier) | ✅ 06/12 | tsc 0 · eslint 0 · vitest 230 fichiers / 4 128 tests · aller-retour local V25 19/19 (0 différence avec le .xls) · écrans V25 24/24 | « Lot 7B : export du journal des achats au format du fichier initial + journal détaillé » |
 | 7C | C1 migration `lot7_fournisseurs_paiements` ; C2 retenue + réponse Oui / Non obligatoire ; C3 type de fournisseur + proposition « factures en devise » ; C4 « Renseigner l'attestation », paiement bloqué ; C5 paiements en devise ; C6 vue « Paiements fournisseurs » | ⬜ | | |
 | Relecture | relecture hostile de 7A / 7B / 7C (et de ses correctifs), corrections | ⬜ | | |
 | Audit | fonctionnel + technique complet (tous rôles, toutes pages, navigateur, performances, erreurs, cohérence, sécurité), corrections sans décision du laboratoire | ⬜ | | |
@@ -62,3 +62,25 @@ Interrupteurs prévus (défaut) : `PURCHASE_DUE_AUTO` ON, `PURCHASE_JOURNAL_LAB_
   `price-access-guards.test.ts` (et l'entrée de menu à la liste épinglée du magasinier). Recette locale
   `.ui-tests/v25-lot7a-local.mjs` (non suivi) 46/46. Non fait exprès : l'import du lot 6B n'écrit pas encore
   `paymentTermDays` / `dueDateManual` (reste NULL = « reprise », affichée avec l'écart) — 7B. Prochaine étape : 7B.
+- 06/12 — **7B construit** (local, non poussé, production non touchée) : lecteur typé (`stock-import-file.ts` :
+  `dateCells` = cellules lues d'une date, `zeroCells` = formules au résultat 0 qu'exceljs perd dans `cell.value` —
+  les lignes lues restent celles d'avant, aucun import ne change) ; `purchase-journal-lab.ts` (pur : 13 en-têtes exacts,
+  cellules `{t, v}`, stockage des nombres en texte exact — le JSON de MySQL ne garde que 15 chiffres —, instantané de
+  ce que l'import a écrit, conventions du §4.2, réécriture des seules colonnes changées depuis : correction, paiement —
+  D8 —, ordre « Mois » puis ligne) et `purchase-journal-lab-workbook.ts` (feuille « Journal  », couleurs, largeurs,
+  formats, filtre, volet fractionné, zoom 120, paysage) ; migration additive `20261206020000_lot7_journal_cellules`
+  (`importedCells` JSON, `importedLine`, NULL pour l'existant) ; l'import du lot 6B écrit les cellules de toute
+  nouvelle facture ; « Rattacher les cellules d'origine » = modes `cellules` / `cellules-commit` de la route d'import
+  existante (même clé `importKey`, n'écrit que les deux colonnes, idempotent, journalisé
+  `PURCHASE_IMPORT_CELLS_ATTACHED`), section sur /magasin/import ; export : `?format=journal` (défaut, interrupteur
+  `PURCHASE_JOURNAL_LAB_LAYOUT` ON) / `?format=detaille` (les 25 colonnes d'avant, inchangées, fichier
+  « journal-des-achats-detaille-… ») ; deux boutons sur /magasin/factures. **Rattachement local fait par la route** avec
+  le vrai fichier : 486 rattachées, second passage 0, rien d'autre changé (empreintes factures / paiements / fournisseurs) ;
+  export 2026 comparé au **.xls d'origine** cellule par cellule (xlrd) : **0 différence** sur 486 lignes × 13
+  (`.ui-tests/v25-lot7b-roundtrip-local.mjs` + `v25-lot7b-compare.py`, non suivis). Tests : `purchase-journal-lab.test.ts`,
+  `purchase-journal-lab-workbook.test.ts` (aller-retour inventé), `purchase-journal-lab-real.test.ts` (vrai fichier,
+  sauté s'il est absent, comptes seulement), `lab-proposals-7b-back.test.ts`, `stock-import-file.test.ts` (contrat du
+  lecteur). DEPLOY « Lot 7 » : geste du propriétaire en production (analyse → rattachement → second passage 0).
+  Écarts au plan : l'en-tête lu n'est pas stocké par ligne (les 13 colonnes sont rangées dans l'ordre du fichier à la
+  lecture) ; le rattachement est un mode de la route d'import, pas une route sœur (aucune route nouvelle). Prochaine
+  étape : 7C.

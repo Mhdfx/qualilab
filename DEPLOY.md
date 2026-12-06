@@ -1748,6 +1748,66 @@ and the articles created by the import (same minute, no other movement). A singl
 behaviour can be turned back by its switch instead (`ONSSA_EXPORT_LAYOUT` « EXTRAIT_2025 »
 makes the lot 3E workbook the default again).
 
+## Lot 7 (06/12, in progress) — the purchase journal of 06/12: due dates (7A), the journal as the laboratory's file (7B), suppliers' payments (7C)
+
+Being built on `lot2-retour-16-10` (`RETOUR-LABO-06-12.md`, `LOT7-AVANCEMENT.md`); this
+section is completed by the lot's verification step (gates, restore tag, dump, recette).
+Production runs `b375783`. **Additive migrations** so far, applied by the `migrate`
+service in this order — no existing row rewritten:
+
+| Migration | What | Touches existing rows? |
+|---|---|---|
+| `20261206010000_lot7_echeance` (7A) | `PurchaseInvoice.paymentTermDays` INT NULL, `PurchaseInvoice.dueDateManual` BOOLEAN NULL | no |
+| `20261206020000_lot7_journal_cellules` (7B) | `PurchaseInvoice.importedCells` JSON NULL, `PurchaseInvoice.importedLine` INT NULL | no |
+
+Read only, after the deploy: `SHOW COLUMNS FROM PurchaseInvoice LIKE 'importedCells';`
+and `… LIKE 'importedLine';` → one row each;
+`SELECT COUNT(*) FROM PurchaseInvoice WHERE importedLine IS NOT NULL;` → 0.
+
+### 7B — « Rattacher les cellules d'origine » (owner's step, production, through the app)
+
+The 486 invoices imported on 26/11 have no original cells: until this step the
+« Journal des achats » export writes them in the file's conventions (§4.2 of
+`RETOUR-LABO-06-12.md`: names and numbers trimmed, amounts to the centime, the file's
+words for « Statut » / « Mode »). The step gives the **same file** again; it writes
+`importedCells` / `importedLine` only — no other column, no invoice created — and a
+second pass writes 0. Rehearsed locally on 06/12 with the real file
+(`node .ui-tests/v25-lot7b-roundtrip-local.mjs`: 486 attached, second pass 0, nothing
+else changed, the export against the original .xls 0 difference).
+
+1. The file on the operator's machine only: `backups/fichiers-labo-25-11/Journal Achat
+   2026.xlsx` — **the same .xlsx copy** as the import of 26/11 (each row is found by
+   the import's own key: the file's supplier + number, or its day and amounts).
+2. Write down `SELECT COUNT(*) FROM PurchaseInvoice WHERE importedFrom LIKE '%|Journal Achat 2026.xlsx';`
+   (486 on 26/11).
+3. **Analysis.** /magasin/import → « Factures fournisseurs (« Journal Achat ») » →
+   choose the file → « Analyser le rattachement » (demo « admin » or « magasin1 »);
+   or `POST /api/purchase-invoices/import` with `file`, `mode=cellules`, no `eurRate`
+   (the import of 26/11 had none). 200 JSON `{ mode: "cellules", rows: 580,
+   templateRows: 11, toAttach, already: 0, notFound: [], refused[], conflicts[],
+   written: null }`. Expected: **`toAttach` = the count of step 2, `notFound` empty**;
+   stop on anything else.
+4. **Attachment.** « Rattacher N factures » (or `mode=cellules-commit`). 200 with
+   `written: { attached }` = `toAttach`; journal `PURCHASE_IMPORT_CELLS_ATTACHED`
+   (≈ 3 s). **Then once more: `written.attached` = 0, `already` = the count.**
+5. Read only: `SELECT COUNT(*) FROM PurchaseInvoice WHERE importedLine IS NOT NULL;` =
+   the count of step 2; the counts of `PurchaseInvoice`, `PurchasePayment` and
+   `Supplier` unchanged.
+6. Check: /magasin/factures → « Exporter le journal des achats (Excel) » → « Une
+   année » 2026 → « Exporter le journal des achats »: one sheet « Journal  », the 13
+   headers of the file, no totals row; the imported rows read as in the file. The only
+   differences allowed with the file are D1–D8 of `RETOUR-LABO-06-12.md` §4.4 (template
+   rows and rows not imported absent, formulas as values, nothing outside A:M, no
+   active filter, .xlsx, a month's export follows the date; the three payment columns
+   — or a corrected column — written again for an invoice paid or corrected in the
+   application since the import). « Journal détaillé » gives the export of before
+   lot 7 (25 columns, 3 sheets).
+
+Rollback of this step alone (after a dump): `UPDATE PurchaseInvoice SET importedCells =
+NULL, importedLine = NULL WHERE importedFrom LIKE '%|Journal Achat 2026.xlsx';` — the
+export then writes those invoices in the conventions again. The switch
+`PURCHASE_JOURNAL_LAB_LAYOUT` off makes the detailed journal the default again.
+
 ## After every deploy — 5-minute check
 
 1. `/api/health` answers `ok`.

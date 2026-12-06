@@ -175,6 +175,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   ACHAT_SETTINGS_UPDATED: "Réglages Achat & Stock modifiés",
   // Lot 7A — « Échéances du mois » (RETOUR-LABO-06-12.md §3.2).
   PURCHASE_DUE_LIST_EXPORTED: "Échéances du mois exportées",
+  PURCHASE_IMPORT_CELLS_ATTACHED: "Cellules d'origine rattachées (journal des achats)",
 };
 
 /** The French wording of an action; an unknown code is shown as it was written. */

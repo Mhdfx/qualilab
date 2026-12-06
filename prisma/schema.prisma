@@ -1691,6 +1691,14 @@ model PurchaseInvoice {
   /// Lot 7A — false = the due date is computed (date + term), true = an
   /// explicit exception typed by hand; null = before lot 7 or imported.
   dueDateManual          Boolean?
+  /// Lot 7B (RETOUR-LABO-06-12.md §4.3) — the 13 cells of the file's row as
+  /// read (type + value, nothing trimmed or rounded) and what the import
+  /// wrote from them (`ImportedCells`, src/lib/purchase-journal-lab.ts);
+  /// null = typed on the screen, or imported before lot 7B and not attached
+  /// yet (« Rattacher les cellules d'origine »).
+  importedCells          Json?
+  /// Lot 7B — the row's number in the imported file (the journal's order).
+  importedLine           Int?
 
   payments PurchasePayment[]
 
