@@ -911,7 +911,12 @@ export function DepositForm({
               <Tag className="h-4 w-4" aria-hidden="true" />
               Imprimer les étiquettes
             </a>
-            <SecondaryButton type="button" onClick={() => window.location.assign("/reception/nouveau-depot")} className="min-h-[48px]">
+            {/* A full load on purpose: a fresh, empty form (no state of the deposit just saved). */}
+            <SecondaryButton
+              type="button"
+              onClick={() => window.location.assign(new URL("/reception/nouveau-depot", window.location.origin))}
+              className="min-h-[48px]"
+            >
               Nouveau dépôt
             </SecondaryButton>
             <SecondaryButton type="button" onClick={() => router.push("/reception")} className="min-h-[48px]">
