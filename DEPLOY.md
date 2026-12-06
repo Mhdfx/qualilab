@@ -1942,6 +1942,10 @@ curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3000/_next/image?url=
 - Then the 5-minute check below and the regression smoke of the other roles
   (`demo-login-all-prod.mjs`).
 
+### Lot 7 — done on 06/12
+
+Deployed `fd05616` on 06/12 following steps 0–3: migrations applied, counts unchanged, 7B attached 486 (second pass 0), recette 38/38. One addition found in production: next 16.4.6 creates `.next/cache` at start; the run image now creates it owned by `qualilab` (Dockerfile) — without it the logs show « EACCES: permission denied, mkdir '/app/.next/cache' » (unhandled rejection, the app still served).
+
 ### Lot 7 — 4. Rollback
 
 `git checkout v1.12-avant-lot7` + `docker compose build` (next 16.2.9 again from that

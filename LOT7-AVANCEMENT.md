@@ -231,3 +231,5 @@ Portail, Admin + Magasinier, Technique). Corrigé = commit ; rejeté = raison ; 
   PROGRESS.md, PLAN.md). La retirer ? *Par défaut* : inchangé.
 
 - 06/12 — relecture hostile des corrections de l’audit (3 relecteurs + contre-vérification) : 5 défauts mineurs confirmés et corrigés — « Fermer » du renvoi de rapport bloqué seulement pendant l’envoi ; périodes des paiements et du journal des achats limitées aux années 2000–2100 (année 9999 → 500) ; lien « Prix propres » : « … » pendant le chargement et nouvel onglet (lignes non enregistrées gardées) ; champs verrouillés du préleveur : message honnête (« se signale à la réception »). Tests `review-0612.test.ts` ; vitest 4222/4222.
+
+- 06/12 — **EN PRODUCTION** (`fd05616`, tag `v1.12-avant-lot7`, dump `qualilab_avant-lot7.sql.gz`) : 3 migrations, cellules rattachées 486/486 (second passage 0), export 2026 = fichier du laboratoire sur les 486 lignes reprises, recette 38/38, non-régression 11/11 + 15/15 + 114/114 + 61/61 + 105/105. Dockerfile : `.next/cache` à l’utilisateur `qualilab` (next 16.4). Guides PDF (rôles, magasinier) remis au propriétaire. Restent : questions D1–D13 et F-1…F-11.
