@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
@@ -137,7 +137,11 @@ export function ValidationPanel({
   accreditationLogo = null,
 }: ValidationPanelProps) {
   const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setBusy] = useState<string | null>(null);
+  const [refreshing, startRefresh] = useTransition();
+  // Audit 06/12: the buttons stay disabled until the refreshed page arrives —
+  // re-enabled before it, a second click was answered 409.
+  const busy = pending ?? (refreshing ? "refresh" : null);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
   const [rejecting, setRejecting] = useState(false);
@@ -175,7 +179,7 @@ export function ValidationPanel({
         setError(data.error ?? "L'action n'a pas pu être enregistrée.");
         return;
       }
-      router.refresh();
+      startRefresh(() => router.refresh());
       // The decision is recorded even when a send failed: stay on the page
       // and say so, the resend button retries the whole dispatch.
       if (data.dispatch?.error) {
@@ -207,7 +211,7 @@ export function ValidationPanel({
         return;
       }
       if (data.alertsError) setWarning(`Rapport envoyé. ${data.alertsError}`);
-      router.refresh();
+      startRefresh(() => router.refresh());
     } catch {
       setError("Une erreur réseau est survenue. Réessayez.");
     } finally {

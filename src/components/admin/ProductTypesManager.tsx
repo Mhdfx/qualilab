@@ -411,12 +411,12 @@ function CreateForm({
                   <li key={n}>{n}</li>
                 ))}
               </ul>
-              <label className="mt-1 flex items-center gap-1.5">
+              <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={confirmSimilar}
                   onChange={(e) => setConfirmSimilar(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-brand"
+                  className="h-5 w-5 shrink-0 accent-brand"
                 />
                 Ce n&apos;est pas une faute de frappe : créer quand même
               </label>

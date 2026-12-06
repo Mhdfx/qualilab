@@ -17,6 +17,8 @@ export type SearchRow = {
   /** The série's sampling site, null for the « Siège » (RETOUR-LABO-06-10.md §5, V5) and on a blind search. */
   siteName: string | null;
   serialNumber: string;
+  /** The série's id — the reception's link to its série (audit 06/12); null on a blind search. */
+  serieId: string | null;
   controlCode: string | null;
   code: string;
   status: import("@/generated/prisma/enums").SampleStatus;
@@ -39,6 +41,7 @@ export type SearchRow = {
 /** What a search row reads of a sample. */
 const SEARCH_SELECT = {
   id: true,
+  serieId: true,
   code: true,
   controlCode: true,
   status: true,
@@ -66,11 +69,13 @@ const BLIND_SEARCH_SELECT = {
   ...SEARCH_SELECT,
   client: false,
   lieu: false,
+  serieId: false,
   serie: { select: { ...SEARCH_SELECT.serie.select, site: false } },
 } as const satisfies Prisma.SampleSelect;
 
 /** A sample as either select reads it. */
 type SearchSample = Prisma.SampleGetPayload<{ select: typeof BLIND_SEARCH_SELECT }> & {
+  serieId?: string;
   lieu?: string;
   client?: { id: string; name: string };
   serie: { site?: { name: string } | null };
@@ -122,6 +127,7 @@ export async function searchSamples(
       clientName: s.client?.name ?? null,
       siteName: s.serie.site?.name ?? null,
       serialNumber: s.serie.serialNumber,
+      serieId: s.serieId ?? null,
       controlCode: s.controlCode,
       code: s.code,
       status: s.status,

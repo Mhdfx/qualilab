@@ -696,6 +696,15 @@ function CancelDialog({ sample, onClose, onDone }: { sample: VerbSample; onClose
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    // Checked here first, in the route's words (audit 06/12): no request, no console error.
+    if (!reason) {
+      setError("Choisissez le motif d'annulation.");
+      return;
+    }
+    if (reason === "AUTRE" && !note.trim()) {
+      setError("Précisez le motif « autre ».");
+      return;
+    }
     setBusy(true);
     setError("");
     try {

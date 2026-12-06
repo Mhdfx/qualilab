@@ -108,8 +108,8 @@ function EquipmentTempCard({
     <Card className={`p-4 ${last?.outOfRange ? "border-rose-300" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-medium text-slate-800">{equipment.name}</p>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="font-medium text-slate-800 [overflow-wrap:anywhere]">{equipment.name}</p>
+          <p className="mt-0.5 text-sm text-slate-500 [overflow-wrap:anywhere]">
             {equipment.location ?? "Sans emplacement"} · plage [
             {equipment.tempMin === null ? "—" : formatDecimal(equipment.tempMin)} ;{" "}
             {equipment.tempMax === null ? "—" : formatDecimal(equipment.tempMax)}] °C
@@ -136,7 +136,7 @@ function EquipmentTempCard({
 
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="block text-sm">
-          <span className="font-medium text-slate-700">Relevé (°C)</span>
+          <span className="block font-medium text-slate-700">Relevé (°C)</span>
           <input
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -145,13 +145,13 @@ function EquipmentTempCard({
             className="input-field mt-1 w-28 px-3 text-sm"
           />
         </label>
-        <label className="block flex-1 text-sm">
-          <span className="font-medium text-slate-700">Note</span>
+        <label className="block min-w-[10rem] flex-1 text-sm">
+          <span className="block font-medium text-slate-700">Note</span>
           <input
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Facultatif"
-            className="input-field mt-1 px-3 text-sm"
+            className="input-field mt-1 w-full px-3 text-sm"
           />
         </label>
         <button

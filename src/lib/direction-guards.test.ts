@@ -377,8 +377,8 @@ describe("the decisions behind the screens, for the Direction", () => {
     }
     for (const role of VALIDATION_PAGE_ROLES) expect(sampleLinkFor(role, "s1")?.href, role).toBe("/validation/s1");
     const recherche = files.find((file) => file.rel === "recherche/page.tsx");
-    expect(recherche?.source).toMatch(/const linkOf = \(id: string\) => sampleLinkFor\(session\.role, id\)/);
-    expect(recherche?.source).toMatch(/const open = linkOf\(row\.id\);/);
+    expect(recherche?.source).toMatch(/const linkOf = \(id: string, serieId: string \| null\) => sampleLinkFor\(session\.role, id, serieId\)/);
+    expect(recherche?.source).toMatch(/const open = linkOf\(row\.id, row\.serieId\);/);
     expect(recherche?.source).toMatch(/href=\{open\.href\}/);
   });
 
@@ -397,7 +397,12 @@ describe("the decisions behind the screens, for the Direction", () => {
     for (const role of ROLES) {
       if (opensValidationPage(role) || role === "PROGRAMMATEUR") continue;
       expect(sampleLinkFor(role, "s1"), role).toBeNull();
+      // Audit 06/12: with the série's id, the réception alone opens its série.
+      if (role !== "RECEPTIONNISTE") expect(sampleLinkFor(role, "s1", "se1"), role).toBeNull();
     }
+    expect(sampleLinkFor("RECEPTIONNISTE", "s1", "se1")).toEqual({ href: "/reception/series/se1", label: "ouvrir la série" });
+    // The validation desks and the administrator keep their validation page.
+    for (const role of VALIDATION_PAGE_ROLES) expect(sampleLinkFor(role, "s1", "se1")?.href, role).toBe("/validation/s1");
   });
 
   it("sees the signed protocol, like the validateur — the photo route's guard agrees", () => {

@@ -62,7 +62,8 @@ export async function POST(
   if (reportRefusal) return NextResponse.json({ error: reportRefusal }, { status: 409 });
 
   const transition = canTransition(sample.status, "ANNULE", session.role);
-  if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: 409 });
+  // A refusal for the role is a 403, one for the state a 409 (audit 06/12).
+  if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: transition.forbidden ? 403 : 409 });
 
   let body: unknown;
   try {

@@ -122,6 +122,7 @@ export type CleanCalibration = {
 export function validateCalibration(
   input: Record<string, unknown>
 ): { ok: true; value: CleanCalibration } | { ok: false; error: string } {
+  if (!text(input.performedAt)) return { ok: false, error: "La date de l'étalonnage est obligatoire." };
   const performedAt = formDay(text(input.performedAt));
   if (!performedAt) {
     return { ok: false, error: "La date de l'étalonnage est invalide." };
@@ -209,9 +210,13 @@ export function validateEil(
   ]);
   if (long) return { ok: false, error: long };
 
-  const status = EIL_STATUSES.includes(input.status as EilStatusValue)
-    ? (input.status as EilStatusValue)
-    : "PREVUE";
+  // Audit 06/12: an unknown status is refused — it silently became « Prévue »,
+  // beside a verdict and a result date. Absent, a new campaign is « Prévue ».
+  const rawStatus = input.status;
+  if (rawStatus !== undefined && rawStatus !== null && rawStatus !== "" && !EIL_STATUSES.includes(rawStatus as EilStatusValue)) {
+    return { ok: false, error: "Statut de campagne inconnu." };
+  }
+  const status = EIL_STATUSES.includes(rawStatus as EilStatusValue) ? (rawStatus as EilStatusValue) : "PREVUE";
 
   let startDate: Date | null = null;
   if (text(input.startDate)) {

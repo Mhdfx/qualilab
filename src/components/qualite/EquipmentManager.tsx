@@ -13,6 +13,7 @@ import {
 import { Card } from "@/components/ui/Card";
 import type { CalibrationState } from "@/lib/quality";
 import { formatDayShort, formatDecimal } from "@/lib/labels";
+import { labDayOf } from "@/lib/lab-time";
 /**
  * The metrology register: each equipment, its calibration schedule, its
  * records. The due badges come computed from the API so every screen
@@ -55,18 +56,36 @@ export function EquipmentManager({ initialEquipments }: { initialEquipments: Equ
   const [equipments, setEquipments] = useState(initialEquipments);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  // Audit 06/12: the archived equipments, listed on demand to be restored.
+  const [showArchived, setShowArchived] = useState(false);
 
-  const reload = useCallback(async () => {
-    const response = await fetch("/api/equipments");
+  const load = useCallback(async (withArchived: boolean) => {
+    const response = await fetch(withArchived ? "/api/equipments?archived=true" : "/api/equipments");
     if (response.ok) setEquipments(await response.json());
   }, []);
+  const reload = useCallback(() => load(showArchived), [load, showArchived]);
+  const active = equipments.filter((equipment) => !equipment.archived).length;
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-500">
-          {equipments.length} équipement{equipments.length > 1 ? "s" : ""}
-        </p>
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+          <p>
+            {active} équipement{active > 1 ? "s" : ""}
+          </p>
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(event) => {
+                setShowArchived(event.target.checked);
+                void load(event.target.checked);
+              }}
+              className="h-5 w-5 rounded border-slate-300 text-brand focus:ring-brand"
+            />
+            Afficher les archivés
+          </label>
+        </div>
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
@@ -122,12 +141,14 @@ function EquipmentCard({
   const [panel, setPanel] = useState<"none" | "calibrate" | "edit" | "history">("none");
   const badge = STATE_BADGES[equipment.calibration.state];
 
-  async function archive() {
+  async function archive(archived: boolean) {
+    // Audit 06/12: one click archived at once — confirmed now, and undone by « Réactiver ».
+    if (archived && !window.confirm(`Archiver « ${equipment.name} » ? Il ne sera plus proposé aux relevés ; « Afficher les archivés » permet de le réactiver.`)) return;
     onError("");
     const response = await fetch(`/api/equipments/${equipment.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ archived: true }),
+      body: JSON.stringify({ archived }),
     });
     if (!response.ok) {
       const data = await response.json();
@@ -142,7 +163,12 @@ function EquipmentCard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-medium text-slate-800">
-            {equipment.name}
+            <span className="[overflow-wrap:anywhere]">{equipment.name}</span>
+            {equipment.archived && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                archivé
+              </span>
+            )}
             {equipment.code && (
               <span className="font-mono text-xs text-slate-500">{equipment.code}</span>
             )}
@@ -152,7 +178,7 @@ function EquipmentCard({
               </span>
             )}
           </p>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 [overflow-wrap:anywhere]">
             {equipment.location ?? "Sans emplacement"}
             {equipment.calibrationFrequencyMonths
               ? ` · étalonnage tous les ${equipment.calibrationFrequencyMonths} mois${
@@ -171,7 +197,11 @@ function EquipmentCard({
           <PanelButton icon={ClipboardCheck} label="Étalonnage" active={panel === "calibrate"} onClick={() => setPanel(panel === "calibrate" ? "none" : "calibrate")} />
           <PanelButton icon={History} label="Historique" active={panel === "history"} onClick={() => setPanel(panel === "history" ? "none" : "history")} />
           <PanelButton icon={Pencil} label="Modifier" active={panel === "edit"} onClick={() => setPanel(panel === "edit" ? "none" : "edit")} />
-          <PanelButton icon={Archive} label="Archiver" active={false} onClick={archive} />
+          {equipment.archived ? (
+            <PanelButton icon={Archive} label="Réactiver" active={false} onClick={() => archive(false)} />
+          ) : (
+            <PanelButton icon={Archive} label="Archiver" active={false} onClick={() => archive(true)} />
+          )}
         </div>
       </div>
 
@@ -331,7 +361,8 @@ function CalibrationForm({
   onDone: () => void;
   onError: (message: string) => void;
 }) {
-  const [performedAt, setPerformedAt] = useState("");
+  // The laboratory's today by default (audit 06/12): the field was empty and unmarked.
+  const [performedAt, setPerformedAt] = useState(() => labDayOf(new Date()));
   const [provider, setProvider] = useState("");
   const [certificate, setCertificate] = useState("");
   const [result, setResult] = useState<"CONFORME" | "NON_CONFORME">("CONFORME");
@@ -365,8 +396,10 @@ function CalibrationForm({
     <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="block text-sm">
-          <span className="font-medium text-slate-700">Date</span>
-          <input type="date" value={performedAt} onChange={(e) => setPerformedAt(e.target.value)} className={`mt-1 ${inputClass}`} />
+          <span className="font-medium text-slate-700">
+            Date <span className="text-rose-600">*</span>
+          </span>
+          <input type="date" required value={performedAt} onChange={(e) => setPerformedAt(e.target.value)} className={`mt-1 ${inputClass}`} />
         </label>
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Organisme</span>

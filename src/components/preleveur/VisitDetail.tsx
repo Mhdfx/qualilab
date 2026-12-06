@@ -208,9 +208,9 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
     // arrival — since lot 1b the report's « Date et heure de réception » —
     // nor the times and the cooler the reception may have recorded meanwhile.
     const body: Record<string, unknown> = {
-      ...(endedAt !== storedInput(visit.endedAt) ? { endedAt: fromLocalInput(endedAt) } : {}),
+      ...(!arrivalLocked && endedAt !== storedInput(visit.endedAt) ? { endedAt: fromLocalInput(endedAt) } : {}),
       ...(!arrivalLocked && arrivedAt !== storedInput(visit.arrivedAt) ? { arrivedAt: fromLocalInput(arrivedAt) } : {}),
-      ...(coolerChanged(cooler, visit.coolerTemperature) ? { coolerTemperature: cooler } : {}),
+      ...(!arrivalLocked && coolerChanged(cooler, visit.coolerTemperature) ? { coolerTemperature: cooler } : {}),
       ...(cadreChanged ? { cadre } : {}),
       ...(cadreChanged || noteChanged ? { cadreNote: note || null } : {}),
       ...(photo ? { signedProtocolData: photo } : {}),
@@ -389,7 +389,20 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
             <div className="mt-4 space-y-4">
               <div>
                 <label htmlFor="endedAt" className="mb-1.5 block text-sm font-semibold text-slate-700">Fin du prélèvement</label>
-                <LabDateTimeInput id="endedAt" value={endedAt} onChange={setEndedAt} nowButton inputClassName="input-field px-3" />
+                <LabDateTimeInput
+                  id="endedAt"
+                  value={endedAt}
+                  onChange={setEndedAt}
+                  nowButton
+                  disabled={arrivalLocked}
+                  describedBy={arrivalLocked ? "endedAt-locked" : undefined}
+                  inputClassName="input-field px-3"
+                />
+                {arrivalLocked && (
+                  <p id="endedAt-locked" className="mt-1 text-xs text-slate-500">
+                    La série est réceptionnée : le laboratoire seul peut encore corriger l&apos;heure de fin.
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="arrivedAt" className="mb-1.5 block text-sm font-semibold text-slate-700">Arrivée au laboratoire</label>
@@ -453,7 +466,22 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
               </div>
               <div>
                 <label htmlFor="cooler" className="mb-1.5 block text-sm font-semibold text-slate-700">Température à l&apos;arrivée (°C)</label>
-                <input id="cooler" type="text" inputMode="decimal" value={cooler} onChange={(e) => setCooler(e.target.value)} placeholder="Ex. : 1" className="input-field px-4" />
+                <input
+                  id="cooler"
+                  type="text"
+                  inputMode="decimal"
+                  value={cooler}
+                  onChange={(e) => setCooler(e.target.value)}
+                  disabled={arrivalLocked}
+                  aria-describedby={arrivalLocked ? "cooler-locked" : undefined}
+                  placeholder="Ex. : 1"
+                  className="input-field px-4 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                {arrivalLocked && (
+                  <p id="cooler-locked" className="mt-1 text-xs text-slate-500">
+                    La série est réceptionnée : le laboratoire seul peut encore corriger la température.
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="photo" className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</label>
@@ -495,7 +523,7 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                         if (hasPhoto) setPendingPhoto(uri);
                         else setPhoto(uri);
                       } catch {
-                        setError("Photo illisible.");
+                        setError("Photo illisible : choisissez une photo (JPEG, PNG ou WebP) prise avec l'appareil ou depuis la galerie.");
                       }
                     }}
                   />

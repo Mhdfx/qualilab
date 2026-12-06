@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Info, Send } from "lucide-react";
 import { resendOutcome, type ResendOutcome } from "@/lib/report-actions";
@@ -30,7 +30,11 @@ export function ResendReportButton({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [sending, setBusy] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  // Audit 06/12: the buttons stay disabled until the refreshed page arrives —
+  // re-enabled before it, a second click was answered 409.
+  const busy = sending || refreshing;
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<ResendOutcome | null>(null);
   // The dialog keeps the verb it opened with: the refresh after a first send
@@ -59,7 +63,7 @@ export function ResendReportButton({
       }
       setOutcome(resendOutcome(data));
       // « Rapport envoyé », the last recipients and the send journal follow.
-      router.refresh();
+      startRefresh(() => router.refresh());
     } catch {
       setError("Une erreur réseau est survenue. Réessayez.");
     } finally {

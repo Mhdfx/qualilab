@@ -91,8 +91,9 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
   // the validation desks on its validation page, where it is cancelled at the
   // bench or its report reopened (16/10, Q13); the responsable des
   // paramètres on its programme sheet, where « Corriger les analyses » is
-  // once the bench has started (16/10, Q128).
-  const linkOf = (id: string) => sampleLinkFor(session.role, id);
+  // once the bench has started (16/10, Q128); the réception on its série
+  // (audit 06/12).
+  const linkOf = (id: string, serieId: string | null) => sampleLinkFor(session.role, id, serieId);
   // AMENDEMENT.md §4: the number of the version in force and any amendment
   // in progress, for the report actions of each row — and whether this
   // version has left yet (`reportVersionSent`), for « Envoyer / Renvoyer au
@@ -252,7 +253,7 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
               </thead>
               <tbody>
                 {result.rows.map((row) => {
-                  const open = linkOf(row.id);
+                  const open = linkOf(row.id, row.serieId);
                   return (
                     <tr key={row.id} className="border-b border-slate-100 align-top">
                       <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900">

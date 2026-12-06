@@ -14,11 +14,16 @@ import {
   type BlockedSample,
 } from "@/components/reception/BlockedSamples";
 import { canRelease, waitingSince } from "@/lib/release-rules";
+import { SHOWN_PARAM, moreHref, parseShown } from "@/lib/render-cap";
+import { ShowMore } from "@/components/ui/ShowMore";
 
 export const metadata = { title: "Réception" };
 
-/** The queue shows the oldest séries first; the tiles count them all. */
-const QUEUE_LIMIT = 100;
+/**
+ * The queue shows the oldest séries first, 100 at a time (« Afficher les N
+ * suivants », `?afficher=` — audit 06/12: the newer ones were out of reach);
+ * the tiles count them all.
+ */
 
 /**
  * The queue is made of séries (WORKFLOW.md rule 1): a série waits as long as
@@ -27,7 +32,12 @@ const QUEUE_LIMIT = 100;
  */
 const PENDING_SERIE = { samples: { some: { status: "PRELEVE" as const } } };
 
-export default async function ReceptionPage() {
+export default async function ReceptionPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const shown = parseShown((await searchParams)[SHOWN_PARAM]);
   // The day as /recherche reads `du` / `au` back: the laboratory's midnight
   // to 23:59:59.999 on its clock (`labToday`), whatever the server's zone.
   const now = new Date();
@@ -60,7 +70,7 @@ export default async function ReceptionPage() {
         },
       },
       orderBy: { startedAt: "asc" },
-      take: QUEUE_LIMIT,
+      take: shown,
     }),
     // Counted, not read off the capped list: the tiles stay true past 100 séries.
     prisma.serie.count({ where: PENDING_SERIE }),
@@ -166,6 +176,7 @@ export default async function ReceptionPage() {
           </span>
         </div>
         <SerieQueue series={pending as QueueSerie[]} now={now} maxDelayMicroH={settings.maxDelayMicroH} />
+        <ShowMore shown={pending.length} total={pendingSeries} href={moreHref("/reception", {}, shown)} />
       </section>
 
       <BlockedSamples samples={blockedSamples} consultationRequired={settings.consultationRequired} />

@@ -1028,11 +1028,11 @@ export function SerieReceptionForm({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor={`n-${line.sampleId}`} className="block text-sm font-medium text-slate-700">
+                      <label htmlFor={`nc-note-${line.sampleId}`} className="block text-sm font-medium text-slate-700">
                         Précision {reason === "AUTRE" && <span className="text-rose-600">*</span>}
                       </label>
                       <input
-                        id={`n-${line.sampleId}`}
+                        id={`nc-note-${line.sampleId}`}
                         type="text"
                         value={line.note}
                         onChange={(e) => updateLine(line.sampleId, { note: e.target.value })}
@@ -1306,7 +1306,11 @@ function ReceivedSummary({
           </span>
           <div>
             <h2 className="font-semibold text-slate-900">
-              {justReceived ? "Série réceptionnée" : "Série déjà réceptionnée"}
+              {justReceived
+                ? "Série réceptionnée"
+                : numbered.length === 0 && !serie.receivedAt
+                  ? "Série annulée avant la réception"
+                  : "Série déjà réceptionnée"}
             </h2>
             <p className="text-sm text-slate-500">
               {countLabel(numbered.length, "échantillon numéroté", "échantillons numérotés")} · {countLabel(units, "étiquette")}
@@ -1314,7 +1318,7 @@ function ReceivedSummary({
           </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="relative mt-4 overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -1452,15 +1456,18 @@ function ReceivedSummary({
         </div>
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-          <a
-            href={`/api/series/${serie.id}/labels`}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-          >
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            Imprimer les étiquettes
-          </a>
+          {/* No label to print (every sample cancelled): the route would answer 409 (audit 06/12). */}
+          {units > 0 && (
+            <a
+              href={`/api/series/${serie.id}/labels`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            >
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Imprimer les étiquettes
+            </a>
+          )}
           <a
             href={`/api/series/${serie.id}/document`}
             target="_blank"

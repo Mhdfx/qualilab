@@ -1400,11 +1400,11 @@ export function DepositForm({
                         </select>
                       </div>
                       <div>
-                        <label htmlFor={`n-${line.key}`} className="mb-1.5 block text-sm font-semibold text-slate-700">
+                        <label htmlFor={`nc-note-${line.key}`} className="mb-1.5 block text-sm font-semibold text-slate-700">
                           Précision {reason === "AUTRE" && <span className="text-rose-600">*</span>}
                         </label>
                         <input
-                          id={`n-${line.key}`}
+                          id={`nc-note-${line.key}`}
                           type="text"
                           value={extra.note}
                           onChange={(e) => updateIntake(line.key, { note: e.target.value })}

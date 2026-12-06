@@ -222,7 +222,7 @@ describe("inValidationView", () => {
   });
 
   it("shows « à envoyer » a page at a time; the rest opens in /recherche (statut VALIDE)", () => {
-    expect(TO_SEND_PAGE_SIZE).toBe(200);
+    expect(TO_SEND_PAGE_SIZE).toBe(50);
     expect(rechercheHref({ status: TO_SEND_STATUS })).toBe("/recherche?statut=VALIDE");
   });
 
@@ -242,26 +242,31 @@ describe("inValidationView", () => {
 describe("préleveur views", () => {
   const now = new Date(2026, 9, 8, 9, 15);
 
-  it("starts today at the device's midnight, the week seven days before", () => {
-    expect(visitViewStart("aujourdhui", now)).toEqual(new Date(2026, 9, 8, 0, 0, 0, 0));
-    expect(visitViewStart("semaine", now)).toEqual(new Date(2026, 9, 1, 0, 0, 0, 0));
+  // Audit 06/12: the laboratory's midnight (UTC since 20/09/2026), whatever the device's zone.
+  it("starts today at the laboratory's midnight, the week seven days before", () => {
+    const at = new Date(Date.UTC(2026, 9, 8, 9, 15));
+    expect(visitViewStart("aujourdhui", at)).toEqual(new Date(Date.UTC(2026, 9, 8)));
+    expect(visitViewStart("semaine", at)).toEqual(new Date(Date.UTC(2026, 9, 1)));
+    // 23:30 UTC is still the 8th on the laboratory's clock.
+    expect(visitViewStart("aujourdhui", new Date(Date.UTC(2026, 9, 8, 23, 30)))).toEqual(new Date(Date.UTC(2026, 9, 8)));
   });
 
   it("crosses a month boundary", () => {
-    expect(visitViewStart("semaine", new Date(2026, 9, 3, 7, 0))).toEqual(new Date(2026, 8, 26, 0, 0, 0, 0));
+    expect(visitViewStart("semaine", new Date(Date.UTC(2026, 9, 3, 7, 0)))).toEqual(new Date(Date.UTC(2026, 8, 26)));
   });
 
   const visits = [
-    { id: "a", startedAt: new Date(2026, 9, 8, 8, 0).toISOString() },
-    { id: "b", startedAt: new Date(2026, 9, 8, 0, 0).toISOString() },
-    { id: "c", startedAt: new Date(2026, 9, 7, 23, 59).toISOString() },
-    { id: "d", startedAt: new Date(2026, 9, 1, 0, 0) },
-    { id: "e", startedAt: new Date(2026, 8, 30, 23, 59) },
+    { id: "a", startedAt: new Date(Date.UTC(2026, 9, 8, 8, 0)).toISOString() },
+    { id: "b", startedAt: new Date(Date.UTC(2026, 9, 8, 0, 0)).toISOString() },
+    { id: "c", startedAt: new Date(Date.UTC(2026, 9, 7, 23, 59)).toISOString() },
+    { id: "d", startedAt: new Date(Date.UTC(2026, 9, 1, 0, 0)) },
+    { id: "e", startedAt: new Date(Date.UTC(2026, 8, 30, 23, 59)) },
   ];
+  const utcNow = new Date(Date.UTC(2026, 9, 8, 9, 15));
 
   it("filters the loaded visits in their order, bounds included", () => {
-    expect(visitsInView(visits, "aujourdhui", now).map((v) => v.id)).toEqual(["a", "b"]);
-    expect(visitsInView(visits, "semaine", now).map((v) => v.id)).toEqual(["a", "b", "c", "d"]);
+    expect(visitsInView(visits, "aujourdhui", utcNow).map((v) => v.id)).toEqual(["a", "b"]);
+    expect(visitsInView(visits, "semaine", utcNow).map((v) => v.id)).toEqual(["a", "b", "c", "d"]);
   });
 
   it("keeps the whole list without a view, as a copy", () => {

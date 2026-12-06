@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { BENCH_STATUSES, TYPED_RESULT_WHERE, takeRefusal, untakeRefusal, type Refusal } from "@/lib/bench-access";
 import { lockTakeState, type LockedTakeState } from "@/lib/bench-take-server";
 import { TAKE_OVER_MESSAGES, takeOverRefusal } from "@/lib/take-over";
+import { isLockConflict } from "@/lib/billing";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * « Prendre en charge » (POST) and « Libérer » (DELETE) at the bench — the
@@ -40,8 +42,11 @@ import { TAKE_OVER_MESSAGES, takeOverRefusal } from "@/lib/take-over";
  * SAMPLE_UNTAKEN and SAMPLE_TAKEN_OVER.
  */
 
+/** A refusal of the rules, or the server too busy to take the lock (503). */
+type TakeRefusal = Refusal | { status: 503; error: string };
+
 type Outcome =
-  | { refusal: Refusal }
+  | { refusal: TakeRefusal }
   | {
       done: "taken" | "already" | "untaken" | "takenOver";
       state: LockedTakeState;
@@ -50,7 +55,24 @@ type Outcome =
       typedResults?: number;
     };
 
-const answer = (refusal: Refusal) => NextResponse.json({ error: refusal.error }, { status: refusal.status });
+const answer = (refusal: TakeRefusal) => NextResponse.json({ error: refusal.error }, { status: refusal.status });
+
+/**
+ * The take's short transactions, with room to wait for a connection under
+ * load (audit 06/12: the defaults, 2 s / 5 s, gave a rare 500 on « Prendre en
+ * charge »). A lock race or a timeout is answered 503 « réessayez » —
+ * nothing was written.
+ */
+async function inTakeTransaction(work: (tx: Prisma.TransactionClient) => Promise<Outcome>): Promise<Outcome> {
+  try {
+    return await prisma.$transaction(work, { maxWait: 10_000, timeout: 15_000 });
+  } catch (error) {
+    if (isLockConflict(error)) {
+      return { refusal: { status: 503, error: "Le serveur est très sollicité : réessayez dans un instant." } };
+    }
+    throw error;
+  }
+}
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   // Only a technician takes: the admin stands in on a taken sample, the
@@ -60,7 +82,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const { id } = await params;
   const now = new Date();
 
-  const outcome: Outcome = await prisma.$transaction(async (tx) => {
+  const outcome: Outcome = await inTakeTransaction(async (tx) => {
     const state = await lockTakeState(tx, id);
     const refusal = takeRefusal(state, session.id);
     if (refusal || !state) return { refusal: refusal ?? { status: 404, error: "Échantillon introuvable." } };
@@ -110,7 +132,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       : null;
   if (!expected) return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
 
-  const outcome: Outcome = await prisma.$transaction(async (tx) => {
+  const outcome: Outcome = await inTakeTransaction(async (tx) => {
     const state = await lockTakeState(tx, id);
     const refusal = takeOverRefusal(state, session);
     if (refusal || !state) return { refusal: refusal ?? { status: 404, error: "Échantillon introuvable." } };
@@ -165,7 +187,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (session instanceof NextResponse) return session;
   const { id } = await params;
 
-  const outcome: Outcome = await prisma.$transaction(async (tx) => {
+  const outcome: Outcome = await inTakeTransaction(async (tx) => {
     const state = await lockTakeState(tx, id);
     // Counted under the same lock as the results save takes: a first
     // reading cannot slip between this count and the give-back.

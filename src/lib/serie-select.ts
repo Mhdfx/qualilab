@@ -95,6 +95,9 @@ export const SERIE_LAB_SELECT = {
   samples: {
     select: {
       ...LINE_COMMON,
+      // MICRO / CHIMIE: « Corriger la fiche » loads its analyses and product
+      // families by it (audit 06/12 — it was undefined: 400 on both lists).
+      type: true,
       // The aliases too: the reception's checklist recognises histamine and
       // Salmonella on them (rules 4 and 7 of the bon de réception).
       parameters: {

@@ -91,6 +91,7 @@ export async function PATCH(
       samplingTimeDeclared: true,
       endedAt: true,
       arrivedAt: true,
+      coolerTemperature: true,
       receivedAt: true,
       serialNumber: true,
     },
@@ -152,16 +153,34 @@ export async function PATCH(
     });
     if (refusal) return fail(refusal);
   }
-  if ((endedAt as unknown) !== "skip") data.endedAt = endedAt;
+  // Audit 06/12: the end of the sampling and the cooler temperature are
+  // printed on the protocol and the report — once the série is received, the
+  // laboratory's only (as the arrival and the cadre). Sent unchanged (the
+  // préleveur's form posts every field), they are not written.
+  const receivedLock = session.role === "PRELEVEUR" && serie.receivedAt !== null;
+  const endedChanged =
+    (endedAt as unknown) !== "skip" && (finalEnded?.getTime() ?? null) !== (serie.endedAt?.getTime() ?? null);
+  if (endedChanged) {
+    if (receivedLock) return fail("La série est réceptionnée : le laboratoire seul peut changer l'heure de fin.");
+    data.endedAt = finalEnded;
+  }
   if (arrivalChanged) data.arrivedAt = finalArrived;
 
+  let nextCooler = serie.coolerTemperature;
   if (input.coolerTemperature !== undefined) {
-    if (input.coolerTemperature === null || input.coolerTemperature === "") data.coolerTemperature = null;
+    if (input.coolerTemperature === null || input.coolerTemperature === "") nextCooler = null;
     else {
       const t = Number(String(input.coolerTemperature).replace(",", "."));
       if (!Number.isFinite(t) || t < -80 || t > 300) return fail("La température à l'arrivée doit être un nombre plausible.");
-      data.coolerTemperature = Math.round(t * 10) / 10;
+      nextCooler = Math.round(t * 10) / 10;
     }
+  }
+  const coolerChanged = nextCooler !== serie.coolerTemperature;
+  if (coolerChanged) {
+    if (receivedLock) {
+      return fail("La série est réceptionnée : le laboratoire seul peut changer la température à l'arrivée.");
+    }
+    data.coolerTemperature = nextCooler;
   }
 
   for (const key of ["interlocutor", "clientReference"] as const) {
@@ -255,6 +274,11 @@ export async function PATCH(
       arrivedAt: arrivalChanged
         ? { avant: serie.arrivedAt?.toISOString() ?? null, apres: finalArrived?.toISOString() ?? null }
         : undefined,
+      // Printed on the protocol and the report (audit 06/12): before / after.
+      endedAt: endedChanged
+        ? { avant: serie.endedAt?.toISOString() ?? null, apres: finalEnded?.toISOString() ?? null }
+        : undefined,
+      coolerTemperature: coolerChanged ? { avant: serie.coolerTemperature, apres: nextCooler } : undefined,
       photo: "signedProtocolData" in data ? (data.signedProtocolData ? "ajoutée" : "retirée") : undefined,
     },
   });

@@ -2,6 +2,9 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { SampleStatus } from "@/generated/prisma/enums";
 import { TAKEN_WHERE, UNCLAIMED_WHERE, benchQueueWhereFor, benchWhereFor } from "./bench-access";
 import type { Role } from "./roles";
+import { isoDayOf, parseIsoDay } from "./date-only";
+import { labDayStart } from "./lab-day-range";
+import { labDayOf } from "./lab-time";
 
 /**
  * The tiles of the circuit dashboards as sorts (retour du laboratoire :
@@ -137,9 +140,10 @@ export const TO_SEND_STATUS = "VALIDE" as const satisfies SampleStatus;
 /**
  * At most this many lines of « Validés — à envoyer » on the page (AGENTS
  * rule 9): the longest waiting first; the tile counts them all and the rest
- * open in /recherche (statut VALIDE).
+ * open in /recherche (statut VALIDE). 50 since the audit of 06/12 (200 lines
+ * weighed 1.3 MB of HTML and took seconds to render).
  */
-export const TO_SEND_PAGE_SIZE = 200;
+export const TO_SEND_PAGE_SIZE = 50;
 
 /**
  * « En retard » on a line of « Validés — à envoyer »: the report validated,
@@ -186,15 +190,17 @@ export const PRELEVEUR_VIEWS = {
 export type PreleveurView = keyof typeof PRELEVEUR_VIEWS;
 
 /**
- * The first instant of a view on the device's clock (the préleveur's phone):
- * today's midnight, or seven days before it for the week — today and the
- * seven days before.
+ * The first instant of a view on the laboratory's clock (audit 06/12 — no
+ * longer the device's, whose zone data may predate the 20/09 change and
+ * shift midnight by an hour): today's midnight, or seven days before it for
+ * the week — today and the seven days before. The server's tile and the
+ * phone's list read the same instant.
  */
 export function visitViewStart(view: PreleveurView, now: Date): Date {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  if (view === "semaine") start.setDate(start.getDate() - 7);
-  return start;
+  const today = labDayOf(now);
+  if (view !== "semaine") return labDayStart(today)!;
+  const weekAgo = new Date(parseIsoDay(today)!.getTime() - 7 * 24 * 60 * 60 * 1000);
+  return labDayStart(isoDayOf(weekAgo))!;
 }
 
 /** The visits of a view, in the list's order; no view keeps them all. */

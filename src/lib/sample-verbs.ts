@@ -150,11 +150,15 @@ export type SampleLink = { href: string; label: string };
  *     `/programmation/[id]` (guard PROGRAMMATEUR + ADMIN, every status) —
  *     the only way to a sample programmed on an earlier day and now at the
  *     bench, where his « Corriger les analyses » is (16/10, Q128).
+ *   - the réception: the sample's série, `/reception/series/[serieId]`.
  * The administrator opens the validation page, as before.
  */
-export function sampleLinkFor(role: Role, id: string): SampleLink | null {
+export function sampleLinkFor(role: Role, id: string, serieId?: string | null): SampleLink | null {
   if (opensValidationPage(role)) return { href: `/validation/${id}`, label: "ouvrir la fiche de validation" };
   if (role === "PROGRAMMATEUR") return { href: `/programmation/${id}`, label: "ouvrir la fiche de programme" };
+  // Audit 06/12: the réception opens the sample's série (guard RECEPTIONNISTE
+  // + ADMIN) — the way to a série past the queue's first page.
+  if (role === "RECEPTIONNISTE" && serieId) return { href: `/reception/series/${serieId}`, label: "ouvrir la série" };
   return null;
 }
 

@@ -104,6 +104,11 @@ describe("validateCalibration", () => {
     expect(validateCalibration({ performedAt: future }).ok).toBe(false);
   });
 
+  it("says an empty date is required, not invalid (audit 06/12)", () => {
+    expect(validateCalibration({ performedAt: "" })).toEqual({ ok: false, error: "La date de l'étalonnage est obligatoire." });
+    expect(validateCalibration({ performedAt: "2026-02-31" })).toEqual({ ok: false, error: "La date de l'étalonnage est invalide." });
+  });
+
   it("defaults the result to CONFORME", () => {
     const result = validateCalibration({ performedAt: "2026-08-01" });
     expect(result.ok).toBe(true);
@@ -133,6 +138,11 @@ describe("validateReading", () => {
 });
 
 describe("validateEil", () => {
+  it("refuses an unknown status instead of reading it as PREVUE (audit 06/12)", () => {
+    expect(validateEil({ name: "Campagne", status: "TERMINEE_OU_PAS" })).toEqual({ ok: false, error: "Statut de campagne inconnu." });
+    expect(validateEil({ name: "Campagne", status: 3 }).ok).toBe(false);
+  });
+
   it("requires a name and defaults the status to PREVUE", () => {
     const result = validateEil({ name: "BIPEA microbiologie S2" });
     expect(result.ok).toBe(true);

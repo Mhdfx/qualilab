@@ -168,7 +168,8 @@ export function reactivationTarget(sample: {
 
 export type TransitionCheck =
   | { ok: true }
-  | { ok: false; error: string };
+  /** `forbidden`: refused for the role, not the state — a route answers 403 (audit 06/12). */
+  | { ok: false; error: string; forbidden?: true };
 
 export function canTransition(
   from: SampleStatus,
@@ -189,6 +190,7 @@ export function canTransition(
     return {
       ok: false,
       error: "Votre profil n'est pas autorisé à effectuer cette action.",
+      forbidden: true,
     };
   }
 
