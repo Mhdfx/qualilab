@@ -89,6 +89,9 @@ COPY --from=build /app/node_modules/playwright-core ./node_modules/playwright-co
 
 # Run as a non-root user: the container serves health data.
 RUN useradd --system --create-home qualilab
+# Next 16.4 creates .next/cache at start (« EACCES mkdir /app/.next/cache » as
+# an unhandled rejection otherwise); only this folder is writable, the code stays root's.
+RUN mkdir -p /app/.next/cache && chown qualilab:qualilab /app/.next/cache
 USER qualilab
 
 EXPOSE 3000
