@@ -12,8 +12,10 @@ import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 import { labJournalRows } from "@/lib/purchase-journal-lab";
 import { labJournalWorkbook } from "@/lib/purchase-journal-lab-workbook";
 import {
+  FOREIGN_PAYMENT_NOTE,
   LAB_PURCHASE_COLUMNS,
   MAX_PURCHASE_EXPORT_ROWS,
+  needsForeignPaymentNote,
   PURCHASE_JOURNAL_COLUMNS,
   purchaseJournalFileName,
   purchaseJournalFormat,
@@ -187,6 +189,8 @@ export async function GET(request: Request) {
       remaining: totals.remaining,
     });
     total.font = { bold: true };
+    // Relecture du lot 7 — Payé + Reste of an invoice paid in its currency is not the net.
+    if (needsForeignPaymentNote(journalInput)) journal.addRow({ supplier: FOREIGN_PAYMENT_NOTE }).font = { italic: true };
     journal.getRow(1).font = { bold: true };
     journal.views = [{ state: "frozen", ySplit: 1 }];
     // Their template's filter, on their 13 columns and ours.

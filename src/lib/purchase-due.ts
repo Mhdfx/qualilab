@@ -1,5 +1,5 @@
 import { parseIsoDay } from "./date-only";
-import { DUE_SOON_DAYS } from "./stock";
+import { DUE_SOON_DAYS, type DueState } from "./stock";
 import type { PurchaseStatus } from "./purchase-invoice";
 import { PURCHASE_DUE_AUTO } from "./lab-proposals";
 
@@ -104,6 +104,31 @@ export function resolveDueDay(input: {
 }
 
 /**
+ * Relecture du lot 7 — what a correction (`PUT /api/purchase-invoices/[id]`)
+ * hands to `resolveDueDay`. The form always says whether the due date is
+ * the computed one (`dueDateManual`); a request that does not say it (an
+ * old client, a script fixing a label) never recomputes the due date of an
+ * invoice whose due date was not computed (imported, before lot 7, or typed
+ * by hand): it keeps the day typed, else the one stored — as the explicit
+ * exception. Only an explicit `dueDateManual: false` asks the computed day.
+ * A kept day before the (corrected) invoice's day is not kept: the route
+ * then asks for the due date.
+ */
+export function correctionDueInput(input: {
+  /** Whether the request carried `dueDateManual`. */
+  sent: boolean;
+  manual: boolean;
+  typedDueDay: string | null;
+  issueDay: string;
+  existingManual: boolean | null;
+  existingDueDay: string;
+}): { manual: boolean; typedDueDay: string | null } {
+  if (input.sent || input.existingManual === false) return { manual: input.manual, typedDueDay: input.typedDueDay };
+  const kept = input.typedDueDay ?? (input.existingDueDay >= input.issueDay ? input.existingDueDay : null);
+  return { manual: true, typedDueDay: kept };
+}
+
+/**
  * The computed due day next to the one stored, when they differ — an
  * imported or older invoice (its due date is never rewritten: only a
  * correction may change it), or an exception typed by hand. Null when they
@@ -146,6 +171,18 @@ export function dueBadge(dueDay: string, today: string, status: PurchaseStatus):
   if (days < 0) return { kind: "RETARD", days, label: `En retard de ${-days} j` };
   if (days === 0) return { kind: "AUJOURDHUI", days, label: "Échue aujourd'hui" };
   return { kind: days <= DUE_SOON_DAYS ? "BIENTOT" : "A_VENIR", days, label: `Dans ${days} j` };
+}
+
+/**
+ * Relecture du lot 7 — `dueState` (stock.ts) on the laboratory's day: the
+ * « Statut » (« En retard » / « À payer ») of the list and of the journal
+ * then agrees with `dueBadge` at every hour, whatever the server's zone.
+ */
+export function dueStateOn(dueDay: string, today: string): DueState {
+  const days = daysBetween(today, dueDay);
+  if (days < 0) return "RETARD";
+  if (days <= DUE_SOON_DAYS) return "BIENTOT";
+  return "OK";
 }
 
 // ————— The banner above the list —————

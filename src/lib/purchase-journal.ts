@@ -1,8 +1,8 @@
 import type { PaymentMode } from "@/generated/prisma/enums";
-import { parseIsoDay } from "./date-only";
+import { isoDayOf, parseIsoDay } from "./date-only";
 import { toMoney, type MoneyInput } from "./money";
-import { purchaseBalance, purchaseStatusLabel, PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "./purchase-invoice";
-import { dueState } from "./stock";
+import { paysInCurrency, purchaseBalance, purchaseStatusLabel, PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "./purchase-invoice";
+import { dueStateOn } from "./purchase-due";
 import { PURCHASE_JOURNAL_LAB_LAYOUT } from "./lab-proposals";
 import {
   CERTIFICATE_STATE_LABELS,
@@ -153,7 +153,7 @@ export function purchaseJournalRows(
       paymentsForeign: invoice.payments.map((payment) => money(payment.amountForeign ?? null)),
     };
     const { net, paid, remaining } = purchaseBalance(figures);
-    const due = invoice.status === "A_PAYER" ? dueState(invoice.dueDate, options.now) : "OK";
+    const due = invoice.status === "A_PAYER" ? dueStateOn(isoDayOf(invoice.dueDate), options.labDay(options.now)) : "OK";
     const lastPayment = [...invoice.payments].sort((a, b) => a.paidOn.getTime() - b.paidOn.getTime()).at(-1);
     const paidDay = lastPayment ? lastPayment.paidOn : invoice.paidAt ? dayOfInstant(invoice.paidAt, options.labDay) : null;
     const method = lastPayment?.method ?? invoice.paymentMethod;
@@ -242,6 +242,26 @@ export type PurchaseJournalTotals = Pick<PurchaseJournalRow, "ttc" | "withholdin
   /** Invoices recorded with their TTC only (before lot 3D): their HT and TVA are not in the totals. */
   ttcOnly: number;
 };
+
+/**
+ * Relecture du lot 7 — the note under the « Journal détaillé » when an
+ * invoice is paid in its currency with payments recorded: « Payé » adds the
+ * DH at each payment day's rate, « Reste à payer » converts what is left in
+ * the currency at the invoice's own rate — so Payé + Reste may differ from
+ * the Net à payer (exchange gap, information only, nothing booked).
+ */
+export const FOREIGN_PAYMENT_NOTE =
+  "Note : pour une facture en devise payée dans sa devise, « Payé » additionne les DH au taux du jour de chaque paiement et « Reste à payer » convertit le reste en devise au taux de la facture — Payé + Reste peut différer du Net à payer (écart de change, information seulement).";
+
+/** Whether the detailed journal needs `FOREIGN_PAYMENT_NOTE`. */
+export function needsForeignPaymentNote(invoices: PurchaseJournalInvoice[]): boolean {
+  return invoices.some(
+    (invoice) =>
+      invoice.status !== "ANNULEE" &&
+      invoice.payments.length > 0 &&
+      paysInCurrency({ amount: toMoney(invoice.amount), withholdingAmount: toMoney(invoice.withholdingAmount), amountForeign: money(invoice.amountForeign) })
+  );
+}
 
 export function purchaseJournalTotals(rows: PurchaseJournalRow[]): PurchaseJournalTotals {
   return {

@@ -112,3 +112,16 @@ Interrupteurs prévus (défaut) : `PURCHASE_DUE_AUTO` ON, `PURCHASE_JOURNAL_LAB_
   paiements, page), `direction-guards`, `technician-guards`. Réglages locaux alignés (soumis, TVA, 75 / 100) par la
   recette `.ui-tests/v25-lot7c-local.mjs` (non suivi) 58/58 ; scripts 7B ajustés (27 colonnes du journal détaillé,
   imports synthétiques « TEST UI » exclus du contrôle « aucune cellule ailleurs »). Prochaine étape : relecture hostile.
+- 06/12 — **relecture hostile appliquée** (local, non poussé, production non touchée ; aucune migration) : (1) rattachement
+  des cellules : une ligne dont date / échéance (si le fichier en a une) / HT / TVA / TTC / euros diffèrent de la facture
+  jamais corrigée n'est plus rattachée (`attachMismatch`, `mismatch[]` dans la réponse, le journal et l'écran ; essai à
+  blanc sur la base locale avec le vrai fichier : 486 rattachables, 0 écart) ; (2) DEPLOY « Lot 7 » complété (migration
+  7C, contrôles en lecture, réglages de la retenue + étape admin, comptage « attestation à renseigner », factures en
+  devise payées en devise, 27 colonnes) ; (3) correction sans `dueDateManual` : l'échéance non calculée est gardée
+  (`correctionDueInput`) ; (4) `paysInCurrency` sans le type : décision documentée (code, switch, HANDOFF §8, DEPLOY) ;
+  (5) statut sur le jour du labo (`dueStateOn`) ; (6) message 409 sous « Aucune retenue » ; (7) note des paiements
+  bornée en jours du labo (`labInstantBounds`) ; (8) « Délai de paiement » réécrit avec le fournisseur / une échéance
+  « date + délai » corrigée ; (10) note du journal détaillé (Payé + Reste ≠ net en devise) ; (11) commentaire du script
+  7B. Non fait : (9) bandeau — borné par les factures à payer, à revoir si le volume croît. Questions au propriétaire :
+  « Tous » sous le switch, filtre par type actuel. Tests : `lot7-relecture.test.ts` (24). Recettes locales 7A 46/46,
+  7B UI 24/24, 7B aller-retour 19/19 (+ contrôle `mismatch` = 0), 7C 58/58, relecture 4/4 (`.ui-tests/v25-lot7-relecture-local.mjs`).

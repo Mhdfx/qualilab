@@ -1034,27 +1034,64 @@ export type CellsAttachPlan = {
   already: number;
   /** Rows of the file with no invoice of a previous import (not imported, or imported under another key). */
   notFound: { line: number; supplierName: string; number: string }[];
+  /**
+   * Relecture du lot 7 — rows whose invoice (never corrected) does not hold
+   * the row's figures: another or an edited file. Not attached — their
+   * cells would contradict the invoice in the exported journal.
+   */
+  mismatch: { line: number; supplierName: string; number: string; columns: AttachColumn[] }[];
 };
+
+/** The figures `attachMismatch` compares, in the words a screen prints. */
+export type AttachColumn = "Date" | "Échéance" | "HT" | "TVA" | "TTC" | "Euros";
+
+/**
+ * The columns where a row of the file and the invoice imported from it
+ * (never corrected) disagree: date, HT, TVA, TTC, euros and — when the file
+ * has one — the due day. Empty = the same figures. A corrected invoice is
+ * not compared: its snapshot is the row's on purpose (`attachedCellsFor`).
+ */
+export function attachMismatch(draft: JournalDraft, invoice: AttachableInvoice): AttachColumn[] {
+  if (invoice.corrected) return [];
+  const row = draft.invoice;
+  const columns: AttachColumn[] = [];
+  if (row.issueDate.toISOString().slice(0, 10) !== invoice.issueDay) columns.push("Date");
+  if (draft.dueDay !== null && draft.dueDay !== invoice.dueDay) columns.push("Échéance");
+  if (centsOrNull(row.amountHT) !== invoice.ht) columns.push("HT");
+  if (centsOrNull(row.vatAmount) !== invoice.vat) columns.push("TVA");
+  if (cents(row.amount) !== invoice.ttc) columns.push("TTC");
+  if ((row.currency === "EUR" ? centsOrNull(row.amountForeign) : null) !== invoice.euro) columns.push("Euros");
+  return columns;
+}
 
 /**
  * « Rattacher les cellules d'origine » (§4.3, B2): each row of the file
  * against the invoice a previous import wrote from it (its `importKey`):
- * not attached yet → to attach; attached → nothing; none → listed. Pure.
+ * not attached yet → to attach, unless its figures differ from the
+ * invoice's (`attachMismatch` — listed, never attached); attached →
+ * nothing; none → listed. Pure.
  */
 export function planCellsAttach(journal: PurchaseJournal, invoices: Map<string, AttachableInvoice & { attached: boolean }>): CellsAttachPlan {
   const toAttach: CellsAttachPlan["toAttach"] = [];
   const notFound: CellsAttachPlan["notFound"] = [];
+  const mismatch: CellsAttachPlan["mismatch"] = [];
   let already = 0;
   const seen = new Set<string>();
   for (const draft of journal.drafts) {
     const invoice = invoices.get(draft.importKey);
+    const number = draft.generatedNumber ? "" : draft.invoice.number;
     if (!invoice || seen.has(invoice.id)) {
-      notFound.push({ line: draft.line, supplierName: draft.supplierName, number: draft.generatedNumber ? "" : draft.invoice.number });
+      notFound.push({ line: draft.line, supplierName: draft.supplierName, number });
       continue;
     }
     seen.add(invoice.id);
-    if (invoice.attached) already += 1;
+    if (invoice.attached) {
+      already += 1;
+      continue;
+    }
+    const columns = attachMismatch(draft, invoice);
+    if (columns.length > 0) mismatch.push({ line: draft.line, supplierName: draft.supplierName, number, columns });
     else toAttach.push({ id: invoice.id, line: draft.line, cells: attachedCellsFor(draft, invoice) });
   }
-  return { toAttach, already, notFound };
+  return { toAttach, already, notFound, mismatch };
 }

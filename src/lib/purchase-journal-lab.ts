@@ -1,5 +1,6 @@
 import type { PaymentMode } from "@/generated/prisma/enums";
 import { isoDayOf } from "./date-only";
+import { computedDueDay } from "./purchase-due";
 import { toMoney, type MoneyInput } from "./money";
 import type { SheetCell, SheetRow } from "./stock-import";
 
@@ -315,6 +316,17 @@ export function appCells(invoice: LabJournalInvoice, labDay: (date: Date) => str
   ];
 }
 
+/** The days a « Délai de paiement » cell says (60, « 60 », « 60 jours »); null when none. */
+function termDaysOfCell(cell: LabCell | undefined): number | null {
+  if (!cell) return null;
+  if (cell.t === "n") return cell.v;
+  if (cell.t === "s") {
+    const match = /\d+/.exec(cell.v);
+    return match ? Number(match[0]) : null;
+  }
+  return null;
+}
+
 export type LabJournalRow = {
   cells: LabCell[];
   /** « fichier »: the file's cells; « application »: the conventions. */
@@ -347,7 +359,14 @@ export function labJournalRow(invoice: LabJournalInvoice, labDay: (date: Date) =
     }
   };
   const C = LAB_COLUMN;
-  if (now.supplierId !== was.supplierId) take(C.supplier);
+  // Relecture du lot 7 — « Délai de paiement » follows a corrected supplier,
+  // and a due day corrected to « date + délai » (the term the correction kept):
+  // the file's term would contradict the supplier or the due day written again.
+  const dueFromTerm = invoice.paymentTermDays !== null && computedDueDay(now.issueDay, invoice.paymentTermDays) === now.dueDay;
+  const dueMoved = now.dueDay !== was.dueDay || now.issueDay !== was.issueDay;
+  const termDiffers = termDaysOfCell(kept.cells[C.term]) !== termDaysOfCell(app[C.term]);
+  if (now.supplierId !== was.supplierId) take(C.supplier, C.term);
+  else if (dueMoved && dueFromTerm && termDiffers) take(C.term);
   if (now.number !== was.number) take(C.number);
   if (now.issueDay !== was.issueDay) take(C.month, C.date);
   if (now.dueDay !== was.dueDay) take(C.due);

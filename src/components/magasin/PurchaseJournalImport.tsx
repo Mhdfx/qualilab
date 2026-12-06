@@ -31,6 +31,7 @@ type CellsReport = {
   toAttach: number;
   already: number;
   notFound: { line: number; supplierName: string; number: string }[];
+  mismatch?: { line: number; supplierName: string; number: string; columns: string[] }[];
   refused: { line: number }[];
   conflicts: { lines: number[] }[];
   written: { attached: number } | null;
@@ -286,6 +287,16 @@ export function PurchaseJournalImport() {
                   </span>
                 )}
               </li>
+              {cells.mismatch && cells.mismatch.length > 0 && (
+                <li className="text-amber-800">
+                  Non rattachées — chiffres différents de la facture enregistrée : {cells.mismatch.length}
+                  <span className="text-slate-500">
+                    {" "}
+                    ({cells.mismatch.slice(0, PREVIEW).map((row) => `ligne ${row.line} : ${row.columns.join(", ")}`).join(" ; ")}
+                    {cells.mismatch.length > PREVIEW ? "…" : ""} — donnez le même fichier que celui de l&apos;import)
+                  </span>
+                </li>
+              )}
               <li>
                 Non reprises par l&apos;import (refusées ou à trancher) : {new Set([...cells.refused.map((row) => row.line), ...cells.conflicts.flatMap((row) => row.lines)]).size}
               </li>

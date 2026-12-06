@@ -1759,10 +1759,45 @@ service in this order — no existing row rewritten:
 |---|---|---|
 | `20261206010000_lot7_echeance` (7A) | `PurchaseInvoice.paymentTermDays` INT NULL, `PurchaseInvoice.dueDateManual` BOOLEAN NULL | no |
 | `20261206020000_lot7_journal_cellules` (7B) | `PurchaseInvoice.importedCells` JSON NULL, `PurchaseInvoice.importedLine` INT NULL | no |
+| `20261206030000_lot7_fournisseurs_paiements` (7C) | `Supplier.kind` ENUM NOT NULL DEFAULT 'NATIONAL', `Supplier.currency` NULL; `PurchaseInvoice.taxCertificateAnswer` ENUM NULL + `taxCertificateAnsweredAt` NULL; `PurchasePayment.currency` / `amountForeign` / `exchangeRate` NULL | no (every supplier reads NATIONAL through the default; no UPDATE) |
 
 Read only, after the deploy: `SHOW COLUMNS FROM PurchaseInvoice LIKE 'importedCells';`
 and `… LIKE 'importedLine';` → one row each;
-`SELECT COUNT(*) FROM PurchaseInvoice WHERE importedLine IS NOT NULL;` → 0.
+`SELECT COUNT(*) FROM PurchaseInvoice WHERE importedLine IS NOT NULL;` → 0;
+`SHOW COLUMNS FROM Supplier LIKE 'kind';`, `SHOW COLUMNS FROM PurchaseInvoice LIKE 'taxCertificateAnswer';`,
+`SHOW COLUMNS FROM PurchasePayment LIKE 'exchangeRate';` → one row each;
+`SELECT kind, COUNT(*) FROM Supplier GROUP BY kind;` → NATIONAL only.
+
+### 7C — the settings of the retenue (read only, then the admin's step if they differ)
+
+The owner's rule (switch `WITHHOLDING_ANSWER_PER_INVOICE`) reads the settings' scope, base
+and both rates. **Before** opening the application to the laboratory:
+
+1. Read only: `SELECT withholdingScope, withholdingBase, withholdingRateWithCertificate,
+   withholdingRateWithoutCertificate FROM AchatStockSettings;` → expected
+   `FOURNISSEURS_SOUMIS | TVA | 75.00 | 100.00` (set by S13 on 21/11). With `AUCUN`
+   nothing is withheld and no invoice asks the answer; with another base or other
+   rates « Oui » is not « 75 % de la TVA ».
+2. If they differ: /magasin/reglages (demo « admin »), « Retenue à la source » →
+   « Fournisseurs marqués soumis », base « Montant de la TVA », 75 / 100 → save
+   (journalled). Read step 1 again. (« Tous les fournisseurs » reads as « soumis »
+   under the switch — question to the owner, see `LOT7-AVANCEMENT.md`.)
+3. **Expect « attestation à renseigner »**: once deployed, every invoice still to pay of a
+   national « soumis » supplier without an answer (all the imported ones) shows the
+   badge and **cannot be paid (409) until it is answered** (« Renseigner
+   l'attestation »). Count them, read only:
+   `SELECT COUNT(*) FROM PurchaseInvoice i JOIN Supplier s ON s.id = i.supplierId
+   WHERE i.status = 'A_PAYER' AND i.taxCertificateAnswer IS NULL AND s.kind =
+   'NATIONAL' AND s.withholdingSubject = 1;` — the same figure as the banner
+   « attestation à renseigner » and the view `vue=attestation`; tell the laboratory
+   before the deploy.
+4. **Invoices in a currency are paid in it** (`paysInCurrency`, whatever the supplier's
+   type: an amount in a currency and nothing withheld) — the payment asks the amount in
+   the currency and **the day's rate**; before lot 7C it was a DH payment. Count, read
+   only: `SELECT COUNT(*) FROM PurchaseInvoice WHERE status = 'A_PAYER' AND amountForeign
+   > 0 AND (withholdingAmount IS NULL OR withholdingAmount = 0);`. A supplier invoicing
+   in a currency is proposed « Marquer international » (/magasin/fournisseurs, « À
+   vérifier — factures en devise »): the owner's / laboratory's gesture, never automatic.
 
 ### 7B — « Rattacher les cellules d'origine » (owner's step, production, through the app)
 
@@ -1785,8 +1820,10 @@ else changed, the export against the original .xls 0 difference).
    or `POST /api/purchase-invoices/import` with `file`, `mode=cellules`, no `eurRate`
    (the import of 26/11 had none). 200 JSON `{ mode: "cellules", rows: 580,
    templateRows: 11, toAttach, already: 0, notFound: [], refused[], conflicts[],
-   written: null }`. Expected: **`toAttach` = the count of step 2, `notFound` empty**;
-   stop on anything else.
+   mismatch: [], written: null }`. Expected: **`toAttach` = the count of step 2,
+   `notFound` and `mismatch` empty**; stop on anything else. (`mismatch`: rows whose
+   date, due day, HT, TVA, TTC or euros differ from the invoice imported from them —
+   another or an edited file; such rows are never attached.)
 4. **Attachment.** « Rattacher N factures » (or `mode=cellules-commit`). 200 with
    `written: { attached }` = `toAttach`; journal `PURCHASE_IMPORT_CELLS_ATTACHED`
    (≈ 3 s). **Then once more: `written.attached` = 0, `already` = the count.**
@@ -1801,7 +1838,9 @@ else changed, the export against the original .xls 0 difference).
    active filter, .xlsx, a month's export follows the date; the three payment columns
    — or a corrected column — written again for an invoice paid or corrected in the
    application since the import). « Journal détaillé » gives the export of before
-   lot 7 (25 columns, 3 sheets).
+   lot 7 (27 columns since 7C — « Type de fournisseur » and « Attestation avec la
+   facture » added —, 3 sheets; a note under the totals when an invoice is paid in its
+   currency: Payé + Reste may differ from the net, exchange gap).
 
 Rollback of this step alone (after a dump): `UPDATE PurchaseInvoice SET importedCells =
 NULL, importedLine = NULL WHERE importedFrom LIKE '%|Journal Achat 2026.xlsx';` — the

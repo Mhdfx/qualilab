@@ -2,7 +2,8 @@ import ExcelJS from "exceljs";
 import type { PaymentMode } from "@/generated/prisma/enums";
 import { isoDayOf, parseIsoDay } from "./date-only";
 import { PURCHASE_PAYMENT_METHODS, PURCHASE_PAYMENT_METHOD_LABELS } from "./purchase-invoice";
-import { monthBounds, parseDueMonth } from "./purchase-due";
+import { addCalendarDays, monthBounds, parseDueMonth } from "./purchase-due";
+import { fromLabWallTime } from "./lab-time";
 import { SUPPLIER_KIND_LABELS, type SupplierKindCode } from "./withholding";
 
 /**
@@ -99,6 +100,17 @@ export function supplierPaymentQuery(filters: SupplierPaymentFilters, extra: Rec
 export function supplierPaymentPeriodLabel(filters: SupplierPaymentFilters): string {
   const fr = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
   return `du ${fr(filters.from)} au ${fr(filters.until)}`;
+}
+
+/**
+ * Relecture du lot 7 — the instants of the laboratory's days `from` …
+ * `until` (a legacy `paidAt` is an instant): from the lab's midnight of
+ * `from` to the lab's midnight after `until`, as the journal reads it
+ * (`labDayOf`). (`paidOn` is a calendar day.)
+ */
+export function labInstantBounds(from: string, until: string): { gte: Date; lt: Date } {
+  const after = addCalendarDays(until, 1);
+  return { gte: fromLabWallTime(`${from}T00:00`) as Date, lt: fromLabWallTime(`${after}T00:00`) as Date };
 }
 
 export type SupplierPaymentInput = {

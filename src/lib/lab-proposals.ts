@@ -655,5 +655,8 @@ export const PURCHASE_JOURNAL_LAB_LAYOUT = true;
  * and no payment is recorded until it is answered. Off: the rule of lot 3D
  * (the attestation's validity on the invoice's day, the checkbox, a rate
  * typed by hand) — `PAYMENT_REQUIRES_TAX_CERTIFICATE` acts only then.
+ * Not behind this switch: an invoice in a currency, nothing withheld, is
+ * paid in that currency at the day's rate whatever the supplier's type
+ * (`paysInCurrency`, purchase-invoice.ts).
  */
 export const WITHHOLDING_ANSWER_PER_INVOICE = true;

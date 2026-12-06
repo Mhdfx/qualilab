@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { toMoney } from "./money";
 import {
   MAX_SUPPLIER_PAYMENT_ROWS,
+  labInstantBounds,
   supplierPaymentRows,
   supplierPaymentTotals,
   type SupplierPaymentFilters,
@@ -54,7 +55,7 @@ export async function loadSupplierPayments(
       where: {
         status: "PAYEE",
         payments: { none: {} },
-        paidAt: { gte: dayStart(filters.from), lt: nextDay(filters.until) },
+        paidAt: labInstantBounds(filters.from, filters.until),
         ...(filters.method ? { paymentMethod: filters.method } : {}),
         supplier,
       },

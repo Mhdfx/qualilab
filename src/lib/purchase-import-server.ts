@@ -300,6 +300,7 @@ export function cellsAttachReport(journal: PurchaseJournal, plan: CellsAttachPla
     toAttach: plan.toAttach.length,
     already: plan.already,
     notFound: plan.notFound,
+    mismatch: plan.mismatch,
     refused: journal.refused,
     conflicts: journal.conflicts,
   };

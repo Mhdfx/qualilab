@@ -40,7 +40,8 @@ import {
  * Lot 7B (RETOUR-LABO-06-12.md §4.3, B2) — « Rattacher les cellules
  * d'origine », for the invoices imported before lot 7B: the same file given
  * again, `mode=cellules` (analysis: rows found by their `importKey` — the
- * import's own key —, already attached, not found) then
+ * import's own key —, already attached, not found, and — relecture du
+ * lot 7 — rows whose figures differ from the invoice's, never attached) then
  * `mode=cellules-commit`: writes `importedCells` / `importedLine` only, on
  * imported invoices without them; nothing else changes, no invoice is
  * created; a second pass writes 0. Journalled (PURCHASE_IMPORT_CELLS_ATTACHED)
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
           attached,
           already: attach.already,
           notFound: attach.notFound.length,
+          mismatch: attach.mismatch.length,
           ...(eurRate !== null ? { eurRate } : {}),
         },
       });

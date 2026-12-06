@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 import { toMoney } from "./money";
 import { isoDayOf } from "./date-only";
 import { labDayOf } from "./lab-time";
-import { dueState, type DueState } from "./stock";
+import type { DueState } from "./stock";
 import {
   foreignBalance,
   purchaseBalance,
@@ -37,6 +37,7 @@ import {
   compareDueRows,
   dueBadge,
   dueGap,
+  dueStateOn,
   dueSummary,
   dueWindowTotals,
   inDueWindow,
@@ -206,10 +207,11 @@ export function purchaseInvoiceView(
   }));
   const figures = purchaseFiguresOf(invoice);
   const foreign = foreignBalance(figures);
-  const due: DueState = invoice.status === "A_PAYER" ? dueState(invoice.dueDate, now) : "OK";
-  const { net, paid, remaining } = purchaseBalance(figures);
   const issueDay = isoDayOf(invoice.issueDate);
   const dueDay = isoDayOf(invoice.dueDate);
+  const today = labDayOf(now);
+  const due: DueState = invoice.status === "A_PAYER" ? dueStateOn(dueDay, today) : "OK";
+  const { net, paid, remaining } = purchaseBalance(figures);
   return {
     id: invoice.id,
     number: invoice.number,
@@ -228,7 +230,7 @@ export function purchaseInvoiceView(
     status: invoice.status,
     statusLabel: purchaseStatusLabel(figures, due),
     due,
-    dueBadge: dueBadge(dueDay, labDayOf(now), invoice.status),
+    dueBadge: dueBadge(dueDay, today, invoice.status),
     paymentTermDays: invoice.paymentTermDays,
     dueDateManual: invoice.dueDateManual,
     dueGap: dueGap({

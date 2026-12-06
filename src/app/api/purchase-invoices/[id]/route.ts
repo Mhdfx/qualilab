@@ -7,7 +7,7 @@ import { isoDayOf } from "@/lib/date-only";
 import { NOTES_MAX, validatePurchaseInvoice } from "@/lib/achat-validation";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { parseIsoDay } from "@/lib/date-only";
-import { resolveDueDay } from "@/lib/purchase-due";
+import { correctionDueInput, resolveDueDay } from "@/lib/purchase-due";
 import { correctionRefusal } from "@/lib/purchase-invoice";
 import {
   PURCHASE_INVOICE_INCLUDE,
@@ -129,7 +129,9 @@ async function cancelEntry(id: string, input: Record<string, unknown>, actorId: 
  * Lot 7A: the due date as at the recording (`resolveDueDay`) — computed
  * from the supplier's term, or kept as the explicit exception
  * `dueDateManual` (the form sends an imported or older due date that way,
- * unless « Appliquer l'échéance calculée » was chosen).
+ * unless « Appliquer l'échéance calculée » was chosen). A request without
+ * `dueDateManual` never recomputes a due date that was not computed
+ * (`correctionDueInput`, relecture du lot 7).
  */
 export async function PUT(
   request: Request,
@@ -164,11 +166,19 @@ export async function PUT(
   const settings = await loadAchatSettings();
   const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate });
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
+  // Relecture du lot 7 — a correction that does not say `dueDateManual` keeps
+  // the due date of an imported, older or hand-typed invoice (`correctionDueInput`).
   const due = resolveDueDay({
     issueDay: isoDayOf(validated.value.issueDate),
-    typedDueDay: validated.value.dueDate ? isoDayOf(validated.value.dueDate) : null,
-    manual: validated.value.dueDateManual,
     supplierTermDays: supplier.paymentTermDays,
+    ...correctionDueInput({
+      sent: input.dueDateManual !== undefined && input.dueDateManual !== null && input.dueDateManual !== "",
+      manual: validated.value.dueDateManual,
+      typedDueDay: validated.value.dueDate ? isoDayOf(validated.value.dueDate) : null,
+      issueDay: isoDayOf(validated.value.issueDate),
+      existingManual: existing.dueDateManual,
+      existingDueDay: isoDayOf(existing.dueDate),
+    }),
   });
   if (!due.ok) return NextResponse.json({ error: due.error }, { status: 400 });
   const dueDate = parseIsoDay(due.dueDay) as Date;

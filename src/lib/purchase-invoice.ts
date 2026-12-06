@@ -53,6 +53,13 @@ export type PurchaseFigures = {
  * currency: an amount in a foreign currency, and nothing withheld (an
  * international supplier withholds nothing; an invoice in a currency that
  * kept a retenue of before is paid in DH, on its net à payer).
+ *
+ * Deliberately NOT limited to an international supplier (relecture du lot
+ * 7): an invoice in a currency is owed in that currency whoever sends it —
+ * the supplier's type only decides the retenue. So an invoice in a currency
+ * of a supplier still « National » (every supplier after the migration, until
+ * « Marquer international ») is paid in the currency, at the payment day's
+ * rate, where before lot 7C it was a DH payment (DEPLOY.md « Lot 7 », 7C).
  */
 export function paysInCurrency(invoice: Pick<PurchaseFigures, "amount" | "withholdingAmount" | "amountForeign">): boolean {
   return !!invoice.amountForeign && invoice.amountForeign > 0 && invoice.amount > 0 && !(invoice.withholdingAmount && invoice.withholdingAmount > 0);

@@ -44,7 +44,9 @@ export function certificateAnswerRefusal(
       error:
         facts.supplier.kind === "INTERNATIONAL"
           ? "Fournisseur international : jamais de retenue à la source, aucune attestation à renseigner."
-          : "Ce fournisseur n'est pas soumis à la retenue à la source : aucune attestation à renseigner.",
+          : scope === "AUCUN"
+            ? "Les réglages indiquent « Aucune retenue » : aucune attestation à renseigner (voir Réglages du magasin)."
+            : "Ce fournisseur n'est pas soumis à la retenue à la source : aucune attestation à renseigner.",
     };
   }
   if (facts.answer !== null && facts.answer !== answer && (facts.status !== "A_PAYER" || facts.paymentCount > 0)) {
