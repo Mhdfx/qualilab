@@ -1183,6 +1183,29 @@ Built 21/10 on branch `lot2-retour-16-10`, on top of `d4bff04`, committed and pu
 - [ ] Still six migrations applied (none added on 21/10); the laboratory told to reload every tab (the 35-minute bound).
 - [ ] Then the production lines of V18-A to V18-H above, on « TEST UI » data only.
 
+## Checkpoint V25 — Lot 7, journal des achats du 06/12 (7A échéances, 7B journal au format du laboratoire, 7C fournisseurs / paiements, `RETOUR-LABO-06-12.md`) + corrections de l'audit du 06/12 — final verification 06/12 on `lot2-retour-16-10`, **ready for production, not deployed**
+
+Local server http://localhost:3210 (`BASE`, `MSYS_NO_PATHCONV=1`), database `qualilab_local`, invented values only. Production steps and recette: `DEPLOY.md` « Lot 7 ».
+
+**Gates (06/12)**
+- [x] `npx tsc --noEmit -p .` 0 · `npx eslint src` 0 · `npx vitest run` 237 files / 4 214 · `npm run build` OK (next 16.2.9, main tree).
+- [x] next 16.4.6 (the lock file, what production installs), throwaway worktree: `npm ci`, `npm run build`, `next start` on 3221 (`AUTH_COOKIE_SECURE=false`) → v25-lot7a 46/46, v25-lot7c 58/58, v23-lot5 74/74, `v25-lot7-prod.mjs` (pointed at it by a local shim) 38/38 twice.
+
+**Lot 7 (scripts `.ui-tests/v25-*`)**
+- [x] 7A `v25-lot7a-local` 46/46 — due date computed in the form (date + supplier's term), recomputed on supplier / date change, stored non-manual; « Modifier l'échéance » exception; list column, bold date and badge; banner (late / within 7 days / total); « Échéances du mois » route, page, export, payment; guards.
+- [x] 7B `v25-lot7b-ui-local` 24/24 — the two export buttons, the laboratory's 13 columns, one sheet; « Journal détaillé ».
+- [x] 7B `v25-lot7b-roundtrip-local` 19/19 (the real « Journal Achat 2026 », counts only, `DUMP` outside the repository) — « Rattacher les cellules d'origine »: analysis, attachment, second pass 0, nothing else changed; the export against the original .xls: 0 unexplained difference.
+- [x] 7C `v25-lot7c-local` 58/58 — Oui 75 % / Non 100 % of the VAT, answer required (route and form), « attestation à renseigner » and its payment block, international without retenue, payment in EUR with the day's rate, « Paiements fournisseurs » filters / totals / export / page, « Marquer international », guards.
+- [x] Review fixes `v25-lot7-relecture-local` 4/4.
+
+**Regressions (06/12, BASE 3210)**
+- [x] login-all 19/19, v16-1 64/64, v17 78/78, v19 73/73, v19-serie 50/50, v20-prix 99/99, v21-lot3 127/127, v22-lot4 93/93, v23-lot5 74/74, v24-refresh-back 29/29, v24-lot6 51/51, v24-lot6c 19/19.
+- [x] Scripts adapted to intended changes only (`.ui-tests/` is not tracked): v25-lot7a and v25-lot7c (saved-invoice notice « … enregistrée — affichée ci-dessous », audit AM5); v19 (« à envoyer » paged by 50 since the audit: the série's send button taken from the sample's « Toute la série » card when the série is past the page); v21-lot3 (`taxCertificateAnswer` required, 7C; `format=detaille` for the detailed journal, 7B; `format=extrait` for the lot 3E ONSSA workbook, 6C; « Bon de commande » in the stock journal export, 6A); v25-lot7b-roundtrip needs `DUMP` set.
+
+**Production (after the deploy — the operator)**
+- [ ] `DEPLOY.md` « Lot 7 » steps 0–2, then 7C (settings read) and 7B (cells attached: `toAttach` = imported count, `notFound` / `mismatch` empty, second pass 0).
+- [ ] `node .ui-tests/v25-lot7-prod.mjs` — demo-panel sign-in only; « TEST UI Fournisseur national / international » only; real data compared before / after (must be equal); its TEST UI data cancelled / archived at the end.
+
 ## Checkpoint V24 — Lot 6, fichiers du laboratoire du 25/11 (6A fiche de stock « un onglet par article », 6B journal des achats, 6C nouveau canevas ONSSA, `RETOUR-LABO-25-11.md` §5–§7) — final verification 26/11 on `lot2-retour-16-10`, **ready for production, not deployed** (not to be confused with the older « Checkpoint V24 — Lot 3D » below)
 
 Local server http://localhost:3210, database `qualilab_local`; scripts `.ui-tests/v24-lot6-local.mjs` (synthetic files, 51/51) and `.ui-tests/v24-lot6-real-local.mjs` (the laboratory's files, counts only, 21/21); `.ui-tests/v24-lot6c-local.mjs` (ONSSA, 19/19). Production steps: `DEPLOY.md` « Lot 6 ».

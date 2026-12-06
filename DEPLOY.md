@@ -1748,12 +1748,17 @@ and the articles created by the import (same minute, no other movement). A singl
 behaviour can be turned back by its switch instead (`ONSSA_EXPORT_LAYOUT` « EXTRAIT_2025 »
 makes the lot 3E workbook the default again).
 
-## Lot 7 (06/12, in progress) — the purchase journal of 06/12: due dates (7A), the journal as the laboratory's file (7B), suppliers' payments (7C)
+## Lot 7 (06/12) — the purchase journal of 06/12: due dates (7A), the journal as the laboratory's file (7B), suppliers' payments (7C), plus the audit fixes of 06/12
 
-Being built on `lot2-retour-16-10` (`RETOUR-LABO-06-12.md`, `LOT7-AVANCEMENT.md`); this
-section is completed by the lot's verification step (gates, restore tag, dump, recette).
-Production runs `b375783`. **Additive migrations** so far, applied by the `migrate`
-service in this order — no existing row rewritten:
+Built and verified locally on `lot2-retour-16-10` (`RETOUR-LABO-06-12.md`,
+`LOT7-AVANCEMENT.md`, `HANDOFF.md` §8 « 2026-12-06 — lot 7 + audit », TESTPLAN
+« Checkpoint V25 »): plan `92fbc94`, 7A `2d89a65`, 7B `08e9df7`, 7C `68402ae`, review
+fixes `ce07ac5`, audit fixes `1a4feb5` `8e08bc1` `5ec6511` `19526d8` `dd4b520`, then
+« Lot 7 : vérification finale, DEPLOY « Lot 7 » ». Production runs `b375783` (lot 6).
+**Three additive migrations**, applied by the `migrate` service in this order — no
+existing row rewritten (the audit fixes add none). Order of the window: steps 0–2
+below, then the owner's steps « 7C » (read the settings) and « 7B » (attach the cells),
+then the recette (step 3), rollback in step 4.
 
 | Migration | What | Touches existing rows? |
 |---|---|---|
@@ -1856,6 +1861,99 @@ export then writes those invoices in the conventions again. The switch
   `scripts/purge-expired-sessions.sh` deletes them (cron line in its header, once a week
   after the backup). Nothing a user sees changes.
 - Dependencies: see LOT7-AVANCEMENT.md « Audit 06/12 » (security advisories, versions).
+
+### Lot 7 — 0. Before the window
+
+- Gates on the branch's head (06/12): `npx tsc --noEmit -p .` 0, `npx eslint src` 0,
+  `npx vitest run` (237 files / 4 214), `npm run build`; `npm run scan:labo -- --range
+  5448da7..HEAD` (the repository is public: no real supplier, number or amount — on 06/12
+  4 known coincidences: a common French word in three places and the synthetic product 1 000 € × 10,8);
+  local recette V25 (`v25-lot7a-local` 46/46, `v25-lot7b-ui-local` 24/24, `v25-lot7b-roundtrip-local` 19/19 with
+  `DUMP=<a directory outside the repo>`, `v25-lot7c-local` 58/58, `v25-lot7-relecture-local` 4/4) and the
+  regressions (TESTPLAN « Checkpoint V25 »).
+- **Dependencies change with this deploy**: `package-lock.json` moves next 16.2.9 →
+  **16.4.6** and mariadb → 3.5.x (adapter's copy pinned 3.4.8 by `overrides`) — the
+  image's `npm ci` installs them. Verified on 06/12 in a separate worktree: `npm ci`,
+  tsc, eslint, vitest, `next build`, and on 06/12 that build served with `next start` (port 3221,
+  `AUTH_COOKIE_SECURE=false` as production over HTTP, local database): `v25-lot7a-local` 46/46,
+  `v25-lot7c-local` 58/58, `v23-lot5-local` 74/74, the production recette script 38/38 (twice:
+  creation, then the restore path). The operator's main tree still has next
+  16.2.9 in `node_modules` until `npm ci` is run there (the local dev server held it).
+- Tell the laboratory **before** the deploy (7C step 3 below): every invoice still to
+  pay of a national « soumis » supplier without an answer shows « attestation à
+  renseigner » and cannot be paid until « Oui » / « Non » is given.
+
+### Lot 7 — 1. Restore point
+
+- **Code:** `git tag v1.12-avant-lot7 b375783 && git push origin v1.12-avant-lot7`; then
+  `git checkout master && git merge --ff-only lot2-retour-16-10 && git push origin master`.
+- **Database:** `/var/backups/qualilab/qualilab_avant-lot7.sql.gz`, the app stopped,
+  right before `deploy.sh` (the commands of « Lot 2 du 16/10 » step 2 with this name:
+  `gzip -t`, « -- Dump completed », `chown qualilab:`).
+
+### Lot 7 — 2. Deploy and check (on the VPS, as root)
+
+- `sudo -u qualilab git rev-parse --short HEAD` → `b375783` (or `5448da7`, its docs
+  commit); the last migration `20261125020000_lot6_purchase_import_key`, none unfinished.
+- Read only, written down for step 4: `SELECT COUNT(*) FROM Supplier`, `PurchaseInvoice`,
+  `PurchasePayment`; `SELECT COUNT(*) FROM PurchaseInvoice WHERE importedFrom IS NOT NULL;`
+  (486 on 26/11); `SELECT status, COUNT(*) FROM PurchaseInvoice GROUP BY status;`.
+- `sudo -u qualilab git pull --ff-only`; `docker compose build` (installs next 16.4.6);
+  `docker compose stop app`; the dump of step 1; `bash scripts/deploy.sh`.
+- Then:
+
+```bash
+docker compose ps -a migrate                     # Exited (0)
+docker compose logs migrate | tail -12           # the three 20261206…_lot7_* migrations applied
+curl -s localhost:3000/api/health                # {"status":"ok","database":"connected"}
+docker compose logs app --since 10m              # no error
+docker compose exec app node -e "console.log(require('next/package.json').version)"   # 16.4.6
+curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3000/_next/image?url=%2Fqualilab-logo.png&w=64&q=75"   # 404
+```
+
+- Read only: the `SHOW COLUMNS` / `COUNT` lines under the migrations' table above;
+  the counts written down before the deploy **unchanged** (the migrations add columns
+  only; every supplier reads `NATIONAL`).
+- **No backfill runs with the deploy.** The only data steps are the owner's, through the
+  app, after reading: 7C (settings of the retenue, read only first) and 7B (« Rattacher
+  les cellules d'origine »), both described above with their exact route
+  (`POST /api/purchase-invoices/import`, `mode=cellules` then `mode=cellules-commit`)
+  and expected figures. Order: 7C step 1 (read) → 7B steps 1–6 → the recette (step 3
+  below).
+
+### Lot 7 — 3. Production recette (« TEST UI » only, demo panel — never a password typed)
+
+- From the operator's machine, after the deploy: `node .ui-tests/v25-lot7-prod.mjs`
+  (`.ui-tests/` is git-ignored: the script stays on the operator's machine). It signs in
+  `magasin1` by the demo panel (`prod-session.mjs`), takes a **read-only snapshot** of
+  the real data (suppliers, invoices by status, imported rows, the default « Journal des
+  achats »: one sheet, exactly the 13 headers, row count) and the retenue settings
+  (expects `FOURNISSEURS_SOUMIS` / TVA / 75 / 100), then works only on « TEST UI
+  Fournisseur national » (soumis, 30 j) and « TEST UI Fournisseur international » (EUR,
+  60 j): due date computed in the form, Oui 75 % / Non 100 %, badges, « Échéances du
+  mois », an EUR invoice paid in EUR with the day's rate, « Paiements fournisseurs »
+  filters (type, supplier, mode, period) and page, both exports downloaded from
+  /magasin/factures. Clean-up: payments removed (« Rouvrir »), the invoices cancelled
+  (« Annuler la saisie », reason « TEST UI … »), both suppliers archived; the snapshot is
+  taken again and must equal the first. **What stays on production** (no hard delete in
+  the app, by design): the two archived « TEST UI » suppliers, their cancelled invoices
+  (out of every total, alert and export) and the audit-journal lines. A second run
+  restores and reuses the two suppliers.
+- Then the 5-minute check below and the regression smoke of the other roles
+  (`demo-login-all-prod.mjs`).
+
+### Lot 7 — 4. Rollback
+
+`git checkout v1.12-avant-lot7` + `docker compose build` (next 16.2.9 again from that
+lock file) + `bash scripts/deploy.sh`, then restore the dump of step 1 — the columns
+added by the three migrations are ignored by the old code; restoring the dump removes
+them, every answer « Oui / Non », every payment in a currency and every attached cell.
+Without restoring the dump (keeping what was typed since): the old code simply ignores
+the new columns; only payments typed in a currency since the deploy would read as DH
+payments of their DH amount. A single behaviour can be turned back by its switch in
+`src/lib/lab-proposals.ts` (`PURCHASE_JOURNAL_LAB_LAYOUT` off: the detailed journal is
+the default export again; `WITHHOLDING_ANSWER_PER_INVOICE` off: the retenue follows the
+supplier's attestation as before 7C), then a deploy. 7B alone: the `UPDATE` above.
 
 ## After every deploy — 5-minute check
 
