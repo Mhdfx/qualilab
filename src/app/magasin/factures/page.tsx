@@ -9,12 +9,13 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { isoDayOf } from "@/lib/date-only";
 import { labDayOf } from "@/lib/lab-time";
 import { loadAchatSettings } from "@/lib/achat-settings";
-import { PAYMENT_REQUIRES_TAX_CERTIFICATE, PURCHASE_PARTIAL_PAYMENTS } from "@/lib/lab-proposals";
+import { PAYMENT_REQUIRES_TAX_CERTIFICATE, PURCHASE_DUE_AUTO, PURCHASE_PARTIAL_PAYMENTS } from "@/lib/lab-proposals";
 import {
   PURCHASE_INVOICE_INCLUDE,
-  PURCHASE_LIST_ORDER,
+  purchaseDueBanner,
   purchaseInvoiceView,
   purchaseListFilters,
+  purchaseListOrder,
   purchaseListSummary,
   purchaseListWhere,
 } from "@/lib/purchase-invoices-server";
@@ -26,7 +27,10 @@ export const metadata = { title: "Factures fournisseurs" };
  * payer » and « Reste à payer » (« comme un tri »): the unpaid invoices,
  * the ones the amount adds up. Lot 3D: filters (vue, fournisseur, période,
  * numéro), pages without a ceiling, the « Journal des achats » export, the
- * payments, the correction and « Annuler la saisie ».
+ * payments, the correction and « Annuler la saisie ». Lot 7A
+ * (RETOUR-LABO-06-12.md §3): the due date computed and shown first, its
+ * badge, the order (`tri`), the banner (late, within 7 days, total — each
+ * a link that filters the list) and the link to « Échéances du mois ».
  */
 export default async function FacturesFournisseursPage({
   searchParams,
@@ -39,19 +43,21 @@ export default async function FacturesFournisseursPage({
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
   const tileView = parseView(query.vue, PURCHASE_INVOICE_VIEWS);
-  const filters = purchaseListFilters(params);
-  const where = purchaseListWhere(filters);
-  const settings = await loadAchatSettings();
   const now = new Date();
+  const today = labDayOf(now);
+  const filters = purchaseListFilters(params);
+  const where = purchaseListWhere(filters, today);
+  const settings = await loadAchatSettings();
 
-  const [invoices, summary, suppliers] = await Promise.all([
+  const [invoices, summary, due, suppliers] = await Promise.all([
     prisma.purchaseInvoice.findMany({
       where,
-      orderBy: PURCHASE_LIST_ORDER,
+      orderBy: purchaseListOrder(filters.sort),
       take: DEFAULT_PAGE_SIZE + 1,
       include: PURCHASE_INVOICE_INCLUDE,
     }),
     purchaseListSummary(where),
+    purchaseDueBanner(today),
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
       select: {
@@ -91,12 +97,14 @@ export default async function FacturesFournisseursPage({
           items: shown.map((invoice) => purchaseInvoiceView(invoice, settings.withholding.certificateValidityMonths, now)),
           nextCursor: hasMore ? (shown.at(-1)?.id ?? null) : null,
           summary,
+          due,
         }}
         initialFilters={{
           vue: filters.view ?? "",
           fournisseur: filters.supplierId ?? "",
           periode: filters.period ?? "",
           q: filters.q ?? "",
+          tri: filters.sort === "echeance" ? "" : filters.sort,
         }}
         suppliers={suppliers.map((supplier) => ({
           id: supplier.id,
@@ -108,7 +116,8 @@ export default async function FacturesFournisseursPage({
           taxCertificateValidUntil: supplier.taxCertificateValidUntil ? isoDayOf(supplier.taxCertificateValidUntil) : null,
         }))}
         settings={settings}
-        today={labDayOf(now)}
+        today={today}
+        dueAuto={PURCHASE_DUE_AUTO}
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
       />

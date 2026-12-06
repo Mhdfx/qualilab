@@ -173,6 +173,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   SUPPLIERS_IMPORTED: "Fournisseurs importés",
   PURCHASE_INVOICES_IMPORTED: "Factures fournisseurs importées (journal des achats)",
   ACHAT_SETTINGS_UPDATED: "Réglages Achat & Stock modifiés",
+  // Lot 7A — « Échéances du mois » (RETOUR-LABO-06-12.md §3.2).
+  PURCHASE_DUE_LIST_EXPORTED: "Échéances du mois exportées",
 };
 
 /** The French wording of an action; an unknown code is shown as it was written. */

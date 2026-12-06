@@ -3,15 +3,18 @@ import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { validatePurchaseInvoice } from "@/lib/achat-validation";
-import { dueDateFor } from "@/lib/stock";
+import { isoDayOf, parseIsoDay } from "@/lib/date-only";
+import { labDayOf } from "@/lib/lab-time";
+import { resolveDueDay } from "@/lib/purchase-due";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { pageParams, toPage } from "@/lib/pagination";
 import {
   PURCHASE_INVOICE_INCLUDE,
-  PURCHASE_LIST_ORDER,
+  purchaseDueBanner,
   purchaseInvoiceData,
   purchaseInvoiceView,
   purchaseListFilters,
+  purchaseListOrder,
   purchaseListSummary,
   purchaseListWhere,
   withholdingFor,
@@ -29,20 +32,29 @@ import {
  * annulees), `fournisseur`, `periode` (AAAA-MM or AAAA) and `q` (number),
  * paged by `cursor`. Without `paged`, the first 200 rows as a bare array,
  * as before.
+ *
+ * Lot 7A (RETOUR-LABO-06-12.md §3.1): `tri` (echeance, echeance_desc,
+ * date_desc, date_asc), the views « en_retard » / « sous_7j », and with
+ * `paged` the banner `due` (late, within 7 days, total — every invoice
+ * still to pay). POST computes the due date itself (`resolveDueDay`): the
+ * day typed is kept only as the explicit exception `dueDateManual`.
  */
 export async function GET(request: Request) {
   const session = await requireApiRole("MAGASINIER", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const params = new URL(request.url).searchParams;
-  const where = purchaseListWhere(purchaseListFilters(params));
+  const today = labDayOf(new Date());
+  const filters = purchaseListFilters(params);
+  const where = purchaseListWhere(filters, today);
+  const orderBy = purchaseListOrder(filters.sort);
   const settings = await loadAchatSettings();
   const months = settings.withholding.certificateValidityMonths;
 
   if (params.get("paged") !== "1") {
     const invoices = await prisma.purchaseInvoice.findMany({
       where,
-      orderBy: PURCHASE_LIST_ORDER,
+      orderBy,
       take: 200,
       include: PURCHASE_INVOICE_INCLUDE,
     });
@@ -50,18 +62,19 @@ export async function GET(request: Request) {
   }
 
   const page = pageParams(request);
-  const [invoices, summary] = await Promise.all([
+  const [invoices, summary, due] = await Promise.all([
     prisma.purchaseInvoice.findMany({
       where,
-      orderBy: PURCHASE_LIST_ORDER,
+      orderBy,
       take: page.take + 1,
       ...(page.cursor ? { cursor: page.cursor, skip: page.skip } : {}),
       include: PURCHASE_INVOICE_INCLUDE,
     }),
     purchaseListSummary(where),
+    purchaseDueBanner(today),
   ]);
   const { items, nextCursor } = toPage(invoices, page.take);
-  return NextResponse.json({ items: items.map((invoice) => purchaseInvoiceView(invoice, months)), nextCursor, summary });
+  return NextResponse.json({ items: items.map((invoice) => purchaseInvoiceView(invoice, months)), nextCursor, summary, due });
 }
 
 export async function POST(request: Request) {
@@ -101,9 +114,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
-  const dueDate =
-    validated.value.dueDate ??
-    dueDateFor(validated.value.issueDate, supplier.paymentTermDays);
+  const due = resolveDueDay({
+    issueDay: isoDayOf(validated.value.issueDate),
+    typedDueDay: validated.value.dueDate ? isoDayOf(validated.value.dueDate) : null,
+    manual: validated.value.dueDateManual,
+    supplierTermDays: supplier.paymentTermDays,
+  });
+  if (!due.ok) return NextResponse.json({ error: due.error }, { status: 400 });
+  const dueDate = parseIsoDay(due.dueDay) as Date;
   const withholding = withholdingFor(validated.value, supplier, settings.withholding);
   if (withholding.refusal) return NextResponse.json({ error: withholding.refusal }, { status: 400 });
 
@@ -113,6 +131,8 @@ export async function POST(request: Request) {
         supplierId: supplier.id,
         ...purchaseInvoiceData(validated.value, withholding),
         dueDate,
+        paymentTermDays: due.termDays,
+        dueDateManual: due.manual,
         createdById: session.id,
       },
       include: PURCHASE_INVOICE_INCLUDE,
@@ -130,6 +150,8 @@ export async function POST(request: Request) {
         amountHT: validated.value.amountHT,
         vatAmount: validated.value.vatAmount,
         dueDate: invoice.dueDate,
+        paymentTermDays: due.termDays,
+        dueDateManual: due.manual,
         ...(validated.value.currency ? { currency: validated.value.currency, amountForeign: validated.value.amountForeign } : {}),
         certificate: withholding.certificate,
         ...(withholding.amount ? { withholdingRate: withholding.rate, withholdingAmount: withholding.amount } : {}),

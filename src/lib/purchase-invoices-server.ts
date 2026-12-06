@@ -16,6 +16,20 @@ import {
 import type { CleanPurchaseInvoice } from "./achat-validation";
 import { purchasePeriod } from "./purchase-journal";
 import { importedFromLabel } from "./purchase-import";
+import {
+  addCalendarDays,
+  compareDueRows,
+  dueBadge,
+  dueGap,
+  dueSummary,
+  dueWindowTotals,
+  inDueWindow,
+  monthBounds,
+  type DueBadge,
+  type DueWindowOptions,
+  type DueWindowTotals,
+} from "./purchase-due";
+import { DUE_SOON_DAYS } from "./stock";
 
 /**
  * The supplier invoices as the magasin reads them (lot 3D): one query
@@ -71,6 +85,18 @@ export type PurchaseInvoiceView = {
   status: PurchaseStatus;
   statusLabel: PurchaseStatusLabel;
   due: DueState;
+  /** Lot 7A — the badge of the list, judged on the laboratory's day. */
+  dueBadge: DueBadge;
+  /** Lot 7A — the term kept at the recording; null = before lot 7 or imported. */
+  paymentTermDays: number | null;
+  /** Lot 7A — false = computed, true = typed by hand, null = before lot 7 or imported. */
+  dueDateManual: boolean | null;
+  /**
+   * Lot 7A — the computed due day (date + the term kept, else the
+   * supplier's of today) when it differs from the one stored; never
+   * rewritten, shown « écart ».
+   */
+  dueGap: { computedDay: string; days: number } | null;
   paidAt: string | null;
   paymentMethod: PaymentMode | null;
   paymentReference: string | null;
@@ -125,6 +151,8 @@ export function purchaseInvoiceView(invoice: LoadedPurchaseInvoice, validityMont
   };
   const due: DueState = invoice.status === "A_PAYER" ? dueState(invoice.dueDate, now) : "OK";
   const { net, paid, remaining } = purchaseBalance(figures);
+  const issueDay = isoDayOf(invoice.issueDate);
+  const dueDay = isoDayOf(invoice.dueDate);
   return {
     id: invoice.id,
     number: invoice.number,
@@ -138,11 +166,20 @@ export function purchaseInvoiceView(invoice: LoadedPurchaseInvoice, validityMont
     exchangeRate: invoice.exchangeRate === null ? null : Number(invoice.exchangeRate.toString()),
     issueDate: invoice.issueDate.toISOString(),
     dueDate: invoice.dueDate.toISOString(),
-    issueDay: isoDayOf(invoice.issueDate),
-    dueDay: isoDayOf(invoice.dueDate),
+    issueDay,
+    dueDay,
     status: invoice.status,
     statusLabel: purchaseStatusLabel(figures, due),
     due,
+    dueBadge: dueBadge(dueDay, labDayOf(now), invoice.status),
+    paymentTermDays: invoice.paymentTermDays,
+    dueDateManual: invoice.dueDateManual,
+    dueGap: dueGap({
+      issueDay,
+      dueDay,
+      manual: invoice.dueDateManual,
+      termDays: invoice.paymentTermDays ?? invoice.supplier.paymentTermDays,
+    }),
     paidAt: invoice.paidAt?.toISOString() ?? null,
     paymentMethod: invoice.paymentMethod,
     paymentReference: invoice.paymentReference,
@@ -167,16 +204,25 @@ export function purchaseInvoiceView(invoice: LoadedPurchaseInvoice, validityMont
 // ————— The list's filters —————
 
 export type PurchaseListFilters = {
-  /** « a_payer », « payees », « annulees », or null = every invoice but the cancelled ones. */
-  view: "a_payer" | "payees" | "annulees" | null;
+  /**
+   * « a_payer », « payees », « annulees », or null = every invoice but the
+   * cancelled ones. Lot 7A, the banner's links: « en_retard » (still to
+   * pay, due before today) and « sous_7j » (still to pay, due within
+   * `DUE_SOON_DAYS`, today included).
+   */
+  view: "a_payer" | "payees" | "annulees" | "en_retard" | "sous_7j" | null;
   supplierId: string | null;
   /** « AAAA-MM » or « AAAA ». */
   period: string | null;
   /** The invoice number, contained. */
   q: string | null;
+  /** Lot 7A — the order: « echeance » (default), « echeance_desc », « date_desc », « date_asc ». */
+  sort: PurchaseListSort;
 };
 
-const VIEWS = ["a_payer", "payees", "annulees"] as const;
+const VIEWS = ["a_payer", "payees", "annulees", "en_retard", "sous_7j"] as const;
+export const PURCHASE_LIST_SORTS = ["echeance", "echeance_desc", "date_desc", "date_asc"] as const;
+export type PurchaseListSort = (typeof PURCHASE_LIST_SORTS)[number];
 
 export function purchaseListFilters(params: URLSearchParams): PurchaseListFilters {
   const view = params.get("vue") ?? params.get("status");
@@ -186,12 +232,23 @@ export function purchaseListFilters(params: URLSearchParams): PurchaseListFilter
     supplierId: params.get("fournisseur")?.trim() || null,
     period: params.get("periode")?.trim() || null,
     q: params.get("q")?.trim().slice(0, 191) || null,
+    sort: (PURCHASE_LIST_SORTS as readonly string[]).includes(params.get("tri") ?? "") ? (params.get("tri") as PurchaseListSort) : "echeance",
   };
 }
 
-export function purchaseListWhere(filters: PurchaseListFilters): Prisma.PurchaseInvoiceWhereInput {
+/** The UTC midnight of a day « AAAA-MM-JJ » — how a due day is stored. */
+const dayStart = (day: string) => new Date(`${day}T00:00:00.000Z`);
+
+/** `today`: the laboratory's day « AAAA-MM-JJ » (the views « en_retard », « sous_7j »). */
+export function purchaseListWhere(filters: PurchaseListFilters, today: string = labDayOf(new Date())): Prisma.PurchaseInvoiceWhereInput {
   const where: Prisma.PurchaseInvoiceWhereInput = {};
-  if (filters.view === "a_payer") where.status = "A_PAYER";
+  if (filters.view === "en_retard") {
+    where.status = "A_PAYER";
+    where.dueDate = { lt: dayStart(today) };
+  } else if (filters.view === "sous_7j") {
+    where.status = "A_PAYER";
+    where.dueDate = { gte: dayStart(today), lt: dayStart(addCalendarDays(today, DUE_SOON_DAYS + 1)) };
+  } else if (filters.view === "a_payer") where.status = "A_PAYER";
   else if (filters.view === "payees") where.status = "PAYEE";
   else if (filters.view === "annulees") where.status = "ANNULEE";
   else where.status = { not: "ANNULEE" };
@@ -212,6 +269,19 @@ export const PURCHASE_LIST_ORDER = [
   { id: "asc" },
 ] satisfies Prisma.PurchaseInvoiceOrderByWithRelationInput[];
 
+/**
+ * Lot 7A — the list's order. « echeance » is the order of before (still to
+ * pay first, by due date ascending); « echeance_desc » the same, latest due
+ * first; « date_* » by the invoice's day. Always ended by the id, so the
+ * cursor pages follow the order chosen.
+ */
+export function purchaseListOrder(sort: PurchaseListSort): Prisma.PurchaseInvoiceOrderByWithRelationInput[] {
+  if (sort === "echeance_desc") return [{ status: "asc" }, { dueDate: "desc" }, { id: "desc" }];
+  if (sort === "date_desc") return [{ issueDate: "desc" }, { id: "desc" }];
+  if (sort === "date_asc") return [{ issueDate: "asc" }, { id: "asc" }];
+  return PURCHASE_LIST_ORDER;
+}
+
 /** What is left to pay on the invoices of a filter (every page, not only the one shown). */
 export async function purchaseListSummary(where: Prisma.PurchaseInvoiceWhereInput) {
   const [unpaid, paidCount] = await Promise.all([
@@ -231,6 +301,64 @@ export async function purchaseListSummary(where: Prisma.PurchaseInvoiceWhereInpu
     return sum + Math.round(left * 100);
   }, 0);
   return { unpaidCount: unpaid.length, paidCount, remaining: remaining / 100 };
+}
+
+/**
+ * Lot 7A — the banner above the list (`dueSummary`): every invoice still to
+ * pay, whatever the filters — late, due within `DUE_SOON_DAYS`, the total.
+ */
+export async function purchaseDueBanner(today: string = labDayOf(new Date())) {
+  const unpaid = await prisma.purchaseInvoice.findMany({
+    where: { status: "A_PAYER" },
+    select: { dueDate: true, amount: true, withholdingAmount: true, payments: { select: { amount: true } } },
+  });
+  return dueSummary(
+    unpaid.map((invoice) => ({
+      dueDay: isoDayOf(invoice.dueDate),
+      remaining: purchaseBalance({
+        status: "A_PAYER",
+        amount: toMoney(invoice.amount),
+        withholdingAmount: optional(invoice.withholdingAmount),
+        payments: invoice.payments.map((payment) => toMoney(payment.amount)),
+      }).remaining,
+    })),
+    today
+  );
+}
+
+// ————— « Échéances du mois » (lot 7A, point 3) —————
+
+/** Far beyond a month of the laboratory's invoices: a bound, not a page. */
+export const MAX_DUE_WINDOW_ROWS = 5_000;
+
+/**
+ * The invoices of the window « Échéances du mois » (`inDueWindow`) as the
+ * screens read them, by due day, with their totals — the page, its JSON
+ * route and its Excel export read exactly these. Null when the month holds
+ * more than `MAX_DUE_WINDOW_ROWS`.
+ */
+export async function loadDueWindow(
+  options: DueWindowOptions,
+  validityMonths: number,
+  now = new Date()
+): Promise<{ rows: PurchaseInvoiceView[]; totals: DueWindowTotals } | null> {
+  const { first, next } = monthBounds(options.month);
+  const inMonth: Prisma.PurchaseInvoiceWhereInput = {
+    dueDate: { gte: dayStart(first), lt: dayStart(next) },
+    status: options.includePaid ? { in: ["A_PAYER", "PAYEE"] } : "A_PAYER",
+  };
+  const invoices = await prisma.purchaseInvoice.findMany({
+    where: options.includeOverdue ? { OR: [inMonth, { status: "A_PAYER", dueDate: { lt: dayStart(first) } }] } : inMonth,
+    orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+    take: MAX_DUE_WINDOW_ROWS + 1,
+    include: PURCHASE_INVOICE_INCLUDE,
+  });
+  if (invoices.length > MAX_DUE_WINDOW_ROWS) return null;
+  const rows = invoices
+    .map((invoice) => purchaseInvoiceView(invoice, validityMonths, now))
+    .filter((row) => inDueWindow(row, options))
+    .sort(compareDueRows);
+  return { rows, totals: dueWindowTotals(rows) };
 }
 
 // ————— Recording / correcting: the retenue (M7) —————

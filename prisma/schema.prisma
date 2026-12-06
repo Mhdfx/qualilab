@@ -1633,7 +1633,8 @@ model PurchaseInvoice {
   label       String?
   amount      Decimal               @db.Decimal(12, 2)
   issueDate   DateTime
-  /// Defaults to issueDate + the supplier's payment term; editable.
+  /// issueDate + the supplier's payment term (lot 7A: computed by the
+  /// routes, an exception typed by hand flagged by `dueDateManual`).
   dueDate     DateTime
   status      PurchaseInvoiceStatus @default(A_PAYER)
   paidAt      DateTime?
@@ -1683,6 +1684,13 @@ model PurchaseInvoice {
   /// supplier, day and amounts. A re-import finds the invoice by it, whatever
   /// the supplier is called now; null = typed on the screen.
   importKey              String?      @unique @db.VarChar(64)
+  /// Lot 7A (RETOUR-LABO-06-12.md §3.1) — the supplier's payment term used
+  /// for the due date at the recording, kept (a later change of the
+  /// supplier's term rewrites nothing); null = before lot 7 or imported.
+  paymentTermDays        Int?
+  /// Lot 7A — false = the due date is computed (date + term), true = an
+  /// explicit exception typed by hand; null = before lot 7 or imported.
+  dueDateManual          Boolean?
 
   payments PurchasePayment[]
 

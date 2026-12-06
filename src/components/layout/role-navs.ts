@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   LayoutDashboard,
   Inbox,
   FlaskConical,
@@ -140,6 +141,8 @@ export const magasinNav: NavSection[] = [
       { label: "Journal du stock", href: "/magasin/stock/journal", icon: History },
       { label: "Fournisseurs", href: "/magasin/fournisseurs", icon: Truck },
       { label: "Factures fournisseurs", href: "/magasin/factures", icon: ReceiptText },
+      // Lot 7A (point 3 of 06/12): the invoices due in a month.
+      { label: "Échéances du mois", href: "/magasin/factures/echeances", icon: CalendarClock },
     ],
   },
   {

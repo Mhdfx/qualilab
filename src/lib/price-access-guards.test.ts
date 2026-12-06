@@ -274,6 +274,9 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       "api/purchase-invoices/[id]/payments/route.ts",
       "api/suppliers/import/route.ts",
       "api/purchase-invoices/import/route.ts",
+      // Lot 7A — « Échéances du mois » (point 3 of 06/12): its route (JSON and Excel) and its page.
+      "api/purchase-invoices/echeances/route.ts",
+      "magasin/factures/echeances/page.tsx",
       "magasin/stock/journal/page.tsx",
       "magasin/reglages/page.tsx",
       "magasin/import/page.tsx",
@@ -564,9 +567,10 @@ describe("navigation: no menu of another role leads to an invoice or a price", (
       const hrefs = navFor(role).flatMap((section) => section.items.flatMap((item) => (item.href ? [item.href] : [])));
       expect(hrefs.length, role).toBeGreaterThan(0);
       expect(hrefs.filter((href) => BILLING_PATHS.test(href)), role).toEqual([]);
-      // The stock module's supplier invoices: the magasinier's own menu, pending the owner's decision.
+      // The stock module's supplier invoices: the magasinier's own menu, pending the owner's decision
+      // (lot 7A: « Échéances du mois », inside the same module).
       const invoices = hrefs.filter((href) => /factur/i.test(href));
-      expect(invoices, role).toEqual(role === "MAGASINIER" ? ["/magasin/factures"] : []);
+      expect(invoices, role).toEqual(role === "MAGASINIER" ? ["/magasin/factures", "/magasin/factures/echeances"] : []);
     }
   });
 });

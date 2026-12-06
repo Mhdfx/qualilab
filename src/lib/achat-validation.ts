@@ -167,6 +167,11 @@ export type CleanPurchaseInvoice = {
   vatAmount: number | null;
   issueDate: Date;
   dueDate: Date | null;
+  /**
+   * Lot 7A — « Modifier l'échéance »: the due date typed is an explicit
+   * exception to the computed one (`resolveDueDay`, purchase-due.ts).
+   */
+  dueDateManual: boolean;
   /** Lot 3D (M6) — a foreign currency (ISO code), its amount and rate. */
   currency: string | null;
   amountForeign: number | null;
@@ -304,6 +309,7 @@ export function validatePurchaseInvoice(
       vatAmount,
       issueDate,
       dueDate,
+      dueDateManual: flag(input.dueDateManual),
       currency: foreign ? currency : null,
       amountForeign,
       exchangeRate,

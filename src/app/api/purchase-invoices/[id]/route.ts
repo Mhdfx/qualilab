@@ -6,7 +6,8 @@ import { toMoney } from "@/lib/money";
 import { isoDayOf } from "@/lib/date-only";
 import { NOTES_MAX, validatePurchaseInvoice } from "@/lib/achat-validation";
 import { loadAchatSettings } from "@/lib/achat-settings";
-import { dueDateFor } from "@/lib/stock";
+import { parseIsoDay } from "@/lib/date-only";
+import { resolveDueDay } from "@/lib/purchase-due";
 import { correctionRefusal } from "@/lib/purchase-invoice";
 import {
   PURCHASE_INVOICE_INCLUDE,
@@ -124,6 +125,10 @@ async function cancelEntry(id: string, input: Record<string, unknown>, actorId: 
  * Correcting an invoice still to pay, with no payment (lot 3D, M1): every
  * field of the form, the supplier included, with a reason. The retenue is
  * recomputed as at the recording (the rate typed, else the settings').
+ * Lot 7A: the due date as at the recording (`resolveDueDay`) — computed
+ * from the supplier's term, or kept as the explicit exception
+ * `dueDateManual` (the form sends an imported or older due date that way,
+ * unless « Appliquer l'échéance calculée » was chosen).
  */
 export async function PUT(
   request: Request,
@@ -158,7 +163,14 @@ export async function PUT(
   const settings = await loadAchatSettings();
   const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate });
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
-  const dueDate = validated.value.dueDate ?? dueDateFor(validated.value.issueDate, supplier.paymentTermDays);
+  const due = resolveDueDay({
+    issueDay: isoDayOf(validated.value.issueDate),
+    typedDueDay: validated.value.dueDate ? isoDayOf(validated.value.dueDate) : null,
+    manual: validated.value.dueDateManual,
+    supplierTermDays: supplier.paymentTermDays,
+  });
+  if (!due.ok) return NextResponse.json({ error: due.error }, { status: 400 });
+  const dueDate = parseIsoDay(due.dueDay) as Date;
   const withholding = withholdingFor(validated.value, supplier, settings.withholding);
   if (withholding.refusal) return NextResponse.json({ error: withholding.refusal }, { status: 400 });
 
@@ -179,6 +191,8 @@ export async function PUT(
           supplierId: supplier.id,
           ...purchaseInvoiceData(validated.value, withholding),
           dueDate,
+          paymentTermDays: due.termDays,
+          dueDateManual: due.manual,
           correctedAt: new Date(),
         },
       });
@@ -200,6 +214,8 @@ export async function PUT(
     vatAmount: number | null;
     issueDay: string;
     dueDay: string;
+    /** Lot 7A — true = typed by hand, false = computed, null = before lot 7 or imported. */
+    dueDateManual: boolean | null;
     withholdingAmount: number | null;
   }) => value;
   await logAudit({
@@ -217,6 +233,7 @@ export async function PUT(
         vatAmount: existing.vatAmount === null ? null : toMoney(existing.vatAmount),
         issueDay: isoDayOf(existing.issueDate),
         dueDay: isoDayOf(existing.dueDate),
+        dueDateManual: existing.dueDateManual,
         withholdingAmount: existing.withholdingAmount === null ? null : toMoney(existing.withholdingAmount),
       }),
       after: snapshot({
@@ -226,7 +243,8 @@ export async function PUT(
         amountHT: validated.value.amountHT,
         vatAmount: validated.value.vatAmount,
         issueDay: isoDayOf(validated.value.issueDate),
-        dueDay: isoDayOf(dueDate),
+        dueDay: due.dueDay,
+        dueDateManual: due.manual,
         withholdingAmount: withholding.amount,
       }),
     },

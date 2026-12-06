@@ -317,6 +317,11 @@ function SupplierForm({
               inputMode={field.key === "paymentTermDays" ? "numeric" : undefined}
               className={`mt-1 ${inputClass}`}
             />
+            {field.key === "paymentTermDays" && (
+              <span className="mt-1 block text-xs text-slate-500">
+                L&apos;échéance des factures = date + ce délai. {supplier ? "Le changer ne modifie pas l'échéance des factures déjà saisies." : ""}
+              </span>
+            )}
           </label>
         ))}
       </div>

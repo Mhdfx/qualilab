@@ -617,3 +617,16 @@ export const ONSSA_SECTIONS_FROM_APP = true;
  * its own list is not the catalogue's): IV is left empty, to fill.
  */
 export const ONSSA_IV_NON_ACCREDITED = false;
+
+// ————— Lot 7 — le journal des achats (RETOUR-LABO-06-12.md §3, §8) —————
+
+/**
+ * Lot 7A, point 1 of 06/12: the due date of a supplier invoice is COMPUTED
+ * — the invoice's day + the supplier's payment term, in calendar days —
+ * shown and recomputed live in the form, and recomputed by the routes
+ * whatever the browser sent; « Modifier l'échéance » is an explicit,
+ * journalled exception (`dueDateManual`). Off: the field of before lot 7
+ * (a day typed is kept, an empty one is the supplier's term). The days kept
+ * on the invoice (`paymentTermDays`, `dueDateManual`) are written either way.
+ */
+export const PURCHASE_DUE_AUTO = true;

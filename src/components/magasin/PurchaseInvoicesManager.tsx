@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "@/components/ui/AppLink";
 import {
   Ban,
+  CalendarClock,
   CheckCircle2,
   Download,
   FileWarning,
@@ -15,9 +17,12 @@ import {
 import type { PaymentMode } from "@/generated/prisma/enums";
 import { Card } from "@/components/ui/Card";
 import { formatCurrency, formatDate, formatDecimal } from "@/lib/labels";
-import { formatDateOnly, parseIsoDay } from "@/lib/date-only";
+import { parseIsoDay } from "@/lib/date-only";
 import type { DueState } from "@/lib/stock";
-import { PURCHASE_PAYMENT_METHODS, PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "@/lib/purchase-invoice";
+import { DUE_SOON_DAYS } from "@/lib/stock";
+import { PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "@/lib/purchase-invoice";
+import { computedDueDay, termLabel, type DueBadge, type DueSummaryLine } from "@/lib/purchase-due";
+import { DueCell, PurchasePaymentForm, day, inputClass, primaryButton, secondaryButton, send } from "./purchase-shared";
 import {
   CERTIFICATE_STATE_LABELS,
   WITHHOLDING_BASE_LABELS,
@@ -40,8 +45,11 @@ import { monthOf, purchaseJournalHref } from "@/lib/purchase-journal";
  * retenue à la source; paid in one or several payments (day, method,
  * reference); corrected or cancelled (« Annuler la saisie ») while nothing
  * is paid. The list is filtered and paged without a ceiling; the « Journal
- * des achats » exports a month or a year. The due badges use the same
- * dueState() the dashboard alerts use.
+ * des achats » exports a month or a year. Lot 7A (RETOUR-LABO-06-12.md
+ * §3): the due date is computed from the supplier's term and recomputed
+ * live in the form (« Modifier l'échéance » = an explicit exception), shown
+ * second in the list with its badge (`dueBadge`, the laboratory's day), the
+ * banner above the list and the link to « Échéances du mois ».
  */
 
 export type PurchasePaymentRow = { id: string; paidOn: string; amount: number; method: PaymentMode; reference: string | null };
@@ -64,6 +72,14 @@ export type PurchaseInvoiceRow = {
   status: PurchaseStatus;
   statusLabel: string;
   due: DueState;
+  /** Lot 7A — the badge, judged on the laboratory's day. */
+  dueBadge: DueBadge;
+  /** Lot 7A — the term kept at the recording; null = before lot 7 or imported. */
+  paymentTermDays: number | null;
+  /** Lot 7A — false = computed, true = typed by hand, null = before lot 7 or imported. */
+  dueDateManual: boolean | null;
+  /** Lot 7A — the computed day when it differs from the one stored (never rewritten). */
+  dueGap: { computedDay: string; days: number } | null;
   paidAt: string | null;
   paymentMethod: PaymentMode | null;
   paymentReference: string | null;
@@ -96,17 +112,11 @@ export type SupplierOption = {
 };
 
 type Summary = { unpaidCount: number; paidCount: number; remaining: number };
-type ListPage = { items: PurchaseInvoiceRow[]; nextCursor: string | null; summary: Summary };
-type Filters = { vue: string; fournisseur: string; periode: string; q: string };
+type DueBanner = { late: DueSummaryLine; soon: DueSummaryLine; total: DueSummaryLine };
+type ListPage = { items: PurchaseInvoiceRow[]; nextCursor: string | null; summary: Summary; due: DueBanner };
+type Filters = { vue: string; fournisseur: string; periode: string; q: string; tri: string };
 type Settings = { defaultVatRate: number; withholding: WithholdingSettings };
 
-const inputClass = "input-field px-3 text-sm" as const;
-const primaryButton =
-  "inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50";
-const secondaryButton =
-  "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
-
-const day = (iso: string | null) => (iso ? formatDateOnly(parseIsoDay(iso) ?? new Date(iso)) : "");
 const toNumber = (value: string) => Number(value.trim().replace(/\s/g, "").replace(",", "."));
 const cents = (value: number) => Math.round(value * 100);
 
@@ -117,27 +127,13 @@ function query(filters: Filters, cursor?: string | null) {
   return `/api/purchase-invoices?${params.toString()}`;
 }
 
-async function send(url: string, method: string, body?: unknown): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: (data as { error?: string }).error ?? "Action impossible." };
-    return { ok: true, data };
-  } catch {
-    return { ok: false, error: "Une erreur réseau est survenue. Réessayez." };
-  }
-}
-
 export function PurchaseInvoicesManager({
   initial,
   initialFilters,
   suppliers,
   settings,
   today,
+  dueAuto,
   partialPayments,
   paymentRequiresCertificate,
 }: {
@@ -147,6 +143,8 @@ export function PurchaseInvoicesManager({
   settings: Settings;
   /** The lab's today, « AAAA-MM-JJ ». */
   today: string;
+  /** `PURCHASE_DUE_AUTO` (lab-proposals.ts). */
+  dueAuto: boolean;
   /** `PURCHASE_PARTIAL_PAYMENTS` (lab-proposals.ts). */
   partialPayments: boolean;
   /** `PAYMENT_REQUIRES_TAX_CERTIFICATE` (lab-proposals.ts). */
@@ -184,7 +182,7 @@ export function PurchaseInvoicesManager({
       const response = await fetch(query(filters, page.nextCursor));
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Chargement impossible.");
-      setPage((current) => ({ items: [...current.items, ...data.items], nextCursor: data.nextCursor, summary: data.summary }));
+      setPage((current) => ({ items: [...current.items, ...data.items], nextCursor: data.nextCursor, summary: data.summary, due: data.due }));
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -206,7 +204,7 @@ export function PurchaseInvoicesManager({
     void fetch(`${query(filters)}&limit=1`)
       .then((response) => (response.ok ? response.json() : null))
       .then((data: ListPage | null) => {
-        if (data) setPage((current) => ({ ...current, summary: data.summary }));
+        if (data) setPage((current) => ({ ...current, summary: data.summary, due: data.due }));
       })
       .catch(() => undefined);
   }
@@ -219,19 +217,30 @@ export function PurchaseInvoicesManager({
           <span className="font-semibold text-slate-700">{formatCurrency(page.summary.remaining)}</span> ·{" "}
           {page.summary.paidCount} payée{page.summary.paidCount > 1 ? "s" : ""}
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            setCreating((current) => !current);
-            setNotice("");
-          }}
-          disabled={activeSuppliers.length === 0}
-          className={primaryButton}
-        >
-          <ReceiptText className="h-4 w-4" aria-hidden="true" />
-          {creating ? "Fermer" : "Nouvelle facture"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/magasin/factures/echeances"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand/30 bg-white px-4 text-sm font-semibold text-brand transition hover:border-brand hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          >
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            Échéances du mois
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setCreating((current) => !current);
+              setNotice("");
+            }}
+            disabled={activeSuppliers.length === 0}
+            className={primaryButton}
+          >
+            <ReceiptText className="h-4 w-4" aria-hidden="true" />
+            {creating ? "Fermer" : "Nouvelle facture"}
+          </button>
+        </div>
       </div>
+
+      <DueBannerTiles due={page.due} active={filters.vue} />
 
       {activeSuppliers.length === 0 && (
         <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -248,6 +257,7 @@ export function PurchaseInvoicesManager({
           suppliers={activeSuppliers}
           settings={settings}
           today={today}
+          dueAuto={dueAuto}
           onDone={(row) => {
             setCreating(false);
             setNotice(`Facture ${row.number} enregistrée.`);
@@ -283,8 +293,8 @@ export function PurchaseInvoicesManager({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <th scope="col" className="px-4 py-3 font-semibold">Fournisseur</th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-slate-700">Échéance</th>
                   <th scope="col" className="px-4 py-3 font-semibold">N°</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Échéance</th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">Montant</th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">Reste</th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">Statut</th>
@@ -315,7 +325,7 @@ export function PurchaseInvoicesManager({
                     panel={
                       open?.id === invoice.id ? (
                         open.panel === "pay" ? (
-                          <PaymentForm
+                          <PurchasePaymentForm
                             invoice={invoice}
                             today={today}
                             partialPayments={partialPayments}
@@ -329,6 +339,7 @@ export function PurchaseInvoicesManager({
                             suppliers={suppliers.filter((supplier) => !supplier.archived || supplier.id === invoice.supplier.id)}
                             settings={settings}
                             today={today}
+                            dueAuto={dueAuto}
                             onDone={(row) => replaced(row, `Facture ${row.number} corrigée.`)}
                             onError={setError}
                           />
@@ -411,7 +422,7 @@ function FilterBar({ filters, suppliers, onApply }: { filters: Filters; supplier
   const set = (patch: Partial<Filters>) => onApply({ ...filters, ...patch });
   return (
     <form
-      className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
       onSubmit={(event) => {
         event.preventDefault();
         set({ q: q.trim() });
@@ -423,6 +434,8 @@ function FilterBar({ filters, suppliers, onApply }: { filters: Filters; supplier
         <select value={filters.vue} onChange={(event) => set({ vue: event.target.value })} className={`mt-1 ${inputClass} bg-white`}>
           <option value="">Toutes (sauf annulées)</option>
           <option value="a_payer">À payer</option>
+          <option value="en_retard">En retard</option>
+          <option value="sous_7j">À échoir sous {DUE_SOON_DAYS} jours</option>
           <option value="payees">Payées</option>
           <option value="annulees">Saisies annulées</option>
         </select>
@@ -442,6 +455,15 @@ function FilterBar({ filters, suppliers, onApply }: { filters: Filters; supplier
       <label className="block text-sm">
         <span className="font-medium text-slate-700">Mois de la facture</span>
         <input type="month" value={filters.periode} onChange={(event) => set({ periode: event.target.value })} className={`mt-1 ${inputClass}`} />
+      </label>
+      <label className="block text-sm">
+        <span className="font-medium text-slate-700">Trier par</span>
+        <select value={filters.tri} onChange={(event) => set({ tri: event.target.value })} className={`mt-1 ${inputClass} bg-white`}>
+          <option value="">Échéance, proche d&apos;abord</option>
+          <option value="echeance_desc">Échéance, lointaine d&apos;abord</option>
+          <option value="date_desc">Date, récente d&apos;abord</option>
+          <option value="date_asc">Date, ancienne d&apos;abord</option>
+        </select>
       </label>
       <label className="block text-sm">
         <span className="font-medium text-slate-700">N° de facture</span>
@@ -485,12 +507,12 @@ function InvoiceRow({
             </span>
           )}
         </td>
+        <td className="px-4 py-3">
+          <DueCell invoice={invoice} />
+        </td>
         <td className="px-4 py-3 font-mono text-xs text-slate-600">
           {invoice.number}
           {invoice.correctedAt && <span className="block font-sans text-[11px] text-slate-400">corrigée</span>}
-        </td>
-        <td className="px-4 py-3">
-          <DueBadge invoice={invoice} />
         </td>
         <td className="px-4 py-3 text-right tabular-nums">
           <span className="font-semibold text-slate-800">{formatCurrency(invoice.amount)}</span>
@@ -588,26 +610,34 @@ function StatusBadge({ invoice }: { invoice: PurchaseInvoiceRow }) {
   return <span className="text-xs font-medium text-slate-500">{invoice.statusLabel}</span>;
 }
 
-function DueBadge({ invoice }: { invoice: PurchaseInvoiceRow }) {
-  const date = day(invoice.dueDay);
-  if (invoice.status !== "A_PAYER") {
-    return <span className="text-xs text-slate-400">{date}</span>;
-  }
-  if (invoice.due === "RETARD") {
-    return (
-      <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
-        En retard · {date}
-      </span>
-    );
-  }
-  if (invoice.due === "BIENTOT") {
-    return (
-      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-        Bientôt · {date}
-      </span>
-    );
-  }
-  return <span className="text-xs text-slate-500">{date}</span>;
+/**
+ * Lot 7A — the banner above the list: every invoice still to pay, whatever
+ * the filters; each tile filters the list.
+ */
+function DueBannerTiles({ due, active }: { due: DueBanner; active: string }) {
+  const tiles = [
+    { vue: "en_retard", title: "En retard", line: due.late, tone: "border-rose-200 bg-rose-50/70 text-rose-800" },
+    { vue: "sous_7j", title: `À échoir sous ${DUE_SOON_DAYS} jours`, line: due.soon, tone: "border-amber-200 bg-amber-50/70 text-amber-900" },
+    { vue: "a_payer", title: "Total à payer", line: due.total, tone: "border-slate-200 bg-white text-slate-800" },
+  ];
+  return (
+    <nav aria-label="Échéances des factures à payer" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {tiles.map((tile) => (
+        <Link
+          key={tile.vue}
+          href={`/magasin/factures?vue=${tile.vue}`}
+          aria-current={active === tile.vue ? "true" : undefined}
+          className={`rounded-xl border px-4 py-3 transition hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${tile.tone} ${active === tile.vue ? "ring-2 ring-brand/40" : ""}`}
+        >
+          <span className="block text-xs font-semibold uppercase tracking-wide opacity-80">{tile.title}</span>
+          <span className="mt-1 block text-lg font-bold tabular-nums">{formatCurrency(tile.line.remaining)}</span>
+          <span className="block text-xs opacity-80">
+            {tile.line.count} facture{tile.line.count > 1 ? "s" : ""} · reste à payer
+          </span>
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 // ————— Recording or correcting an invoice —————
@@ -624,6 +654,7 @@ function InvoiceForm({
   suppliers,
   settings,
   today,
+  dueAuto,
   onDone,
   onError,
 }: {
@@ -632,6 +663,8 @@ function InvoiceForm({
   suppliers: SupplierOption[];
   settings: Settings;
   today: string;
+  /** `PURCHASE_DUE_AUTO`: the due date computed live, « Modifier l'échéance » an explicit exception. */
+  dueAuto: boolean;
   onDone: (row: PurchaseInvoiceRow) => void;
   onError: (message: string) => void;
 }) {
@@ -655,10 +688,15 @@ function InvoiceForm({
     reason: "",
   });
   const [saving, setSaving] = useState(false);
+  // Lot 7A — computed (« auto ») or the explicit exception typed by hand. A
+  // correction keeps a due date that was not computed (typed by hand, or
+  // imported / older): « Appliquer l'échéance calculée » is offered, never forced.
+  const [dueMode, setDueMode] = useState<"auto" | "manual">(invoice && invoice.dueDateManual !== false ? "manual" : "auto");
   const set = (field: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
   const supplier = suppliers.find((option) => option.id === values.supplierId);
+  const computedDue = supplier && parseIsoDay(values.issueDate) ? computedDueDay(values.issueDate, supplier.paymentTermDays) : null;
   const preview = useMemo(() => {
     const ht = toNumber(values.amountHT);
     const hasHT = values.amountHT.trim() !== "" && Number.isFinite(ht) && ht > 0;
@@ -696,7 +734,14 @@ function InvoiceForm({
     if (saving) return;
     setSaving(true);
     onError("");
-    const body = { ...values, amount: preview.hasHT ? "" : values.amount };
+    const manual = dueAuto ? dueMode === "manual" : false;
+    const body = {
+      ...values,
+      amount: preview.hasHT ? "" : values.amount,
+      // Computed: the route computes it itself; only an exception carries a day.
+      dueDate: dueAuto && !manual ? "" : values.dueDate,
+      dueDateManual: manual,
+    };
     const result = invoice
       ? await send(`/api/purchase-invoices/${invoice.id}`, "PUT", body)
       : await send("/api/purchase-invoices", "POST", body);
@@ -735,15 +780,32 @@ function InvoiceForm({
           <span className="font-medium text-slate-700">Date d&apos;émission</span>
           <input type="date" value={values.issueDate} max={today} onChange={set("issueDate")} className={`mt-1 ${inputClass}`} />
         </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Échéance</span>
-          <input type="date" value={values.dueDate} onChange={set("dueDate")} className={`mt-1 ${inputClass}`} />
-          <span className="mt-1 block text-xs text-slate-500">
-            {supplier
-              ? `Vide = ${supplier.paymentTermDays === 0 ? "comptant" : `${supplier.paymentTermDays} jours`} (convention du fournisseur)`
-              : "Vide = convention du fournisseur"}
-          </span>
-        </label>
+        {dueAuto ? (
+          <DueField
+            mode={dueMode}
+            value={values.dueDate}
+            issueDate={values.issueDate}
+            computed={computedDue}
+            termDays={supplier?.paymentTermDays ?? null}
+            original={invoice && invoice.dueDateManual === null ? invoice.dueDay : null}
+            onChange={(next) => setValues((current) => ({ ...current, dueDate: next }))}
+            onManual={() => {
+              setDueMode("manual");
+              setValues((current) => ({ ...current, dueDate: current.dueDate || computedDue || "" }));
+            }}
+            onAuto={() => setDueMode("auto")}
+          />
+        ) : (
+          <label className="block text-sm">
+            <span className="font-medium text-slate-700">Échéance</span>
+            <input type="date" value={values.dueDate} onChange={set("dueDate")} className={`mt-1 ${inputClass}`} />
+            <span className="mt-1 block text-xs text-slate-500">
+              {supplier
+                ? `Vide = ${supplier.paymentTermDays === 0 ? "comptant" : `${supplier.paymentTermDays} jours`} (convention du fournisseur)`
+                : "Vide = convention du fournisseur"}
+            </span>
+          </label>
+        )}
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Montant HT (DH)</span>
           <input value={values.amountHT} onChange={set("amountHT")} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="1042,08" />
@@ -877,95 +939,78 @@ function InvoiceForm({
   );
 }
 
-// ————— Paying —————
+// ————— The due date (lot 7A) —————
 
-function PaymentForm({
-  invoice,
-  today,
-  partialPayments,
-  paymentRequiresCertificate,
-  onDone,
-  onError,
+/**
+ * Point 1 of 06/12: the due date shown and recomputed live (date + the
+ * supplier's term); « Modifier l'échéance » turns it into a field — the
+ * exception, flagged « saisie à la main » — and « Revenir au calcul »
+ * cancels it. A correction of an imported or older invoice keeps its due
+ * date, with « Appliquer l'échéance calculée ».
+ */
+function DueField({
+  mode,
+  value,
+  issueDate,
+  computed,
+  termDays,
+  original,
+  onChange,
+  onManual,
+  onAuto,
 }: {
-  invoice: PurchaseInvoiceRow;
-  today: string;
-  partialPayments: boolean;
-  paymentRequiresCertificate: boolean;
-  onDone: (row: PurchaseInvoiceRow) => void;
-  onError: (message: string) => void;
+  mode: "auto" | "manual";
+  value: string;
+  issueDate: string;
+  computed: string | null;
+  termDays: number | null;
+  /** The due day of an imported or older invoice under correction (never computed); null otherwise. */
+  original: string | null;
+  onChange: (next: string) => void;
+  onManual: () => void;
+  onAuto: () => void;
 }) {
-  const [paidOn, setPaidOn] = useState(today);
-  const [method, setMethod] = useState<PaymentMode | "">("");
-  const [reference, setReference] = useState("");
-  const [amount, setAmount] = useState(String(invoice.remaining).replace(".", ","));
-  const [saving, setSaving] = useState(false);
-  const blocked = paymentRequiresCertificate && invoice.certificate !== "VALIDE";
-
-  async function save() {
-    if (saving) return;
-    setSaving(true);
-    onError("");
-    const result = await send(`/api/purchase-invoices/${invoice.id}/payments`, "POST", {
-      paidOn,
-      method,
-      reference,
-      amount: partialPayments ? amount : "",
-    });
-    setSaving(false);
-    if (!result.ok) {
-      onError(result.error);
-      return;
-    }
-    onDone(result.data as PurchaseInvoiceRow);
-  }
-
-  return (
-    <div>
-      <p className="mb-3 text-sm text-slate-700">
-        Payer la facture {invoice.number} — reste à payer <span className="font-semibold">{formatCurrency(invoice.remaining)}</span>
-        {invoice.withholdingAmount ? ` (net de la retenue de ${formatCurrency(invoice.withholdingAmount)})` : ""}.
-      </p>
-      {invoice.certificate !== "VALIDE" && (
-        <p className={`mb-3 rounded-xl border px-3 py-2 text-sm ${blocked ? "border-rose-200 bg-rose-50 text-rose-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-          {`${CERTIFICATE_STATE_LABELS[invoice.certificate]} : l'attestation de régularité fiscale doit accompagner chaque facture`}
-          {blocked ? " — enregistrez-la (sur la facture ou le fournisseur) avant le paiement." : " pour appliquer correctement la retenue à la source."}
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Date du paiement</span>
-          <input type="date" value={paidOn} min={invoice.issueDay} max={today} onChange={(event) => setPaidOn(event.target.value)} className={`mt-1 ${inputClass}`} />
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Mode de paiement</span>
-          <select value={method} onChange={(event) => setMethod(event.target.value as PaymentMode)} className={`mt-1 ${inputClass} bg-white`}>
-            <option value="">Sélectionner</option>
-            {PURCHASE_PAYMENT_METHODS.map((mode) => (
-              <option key={mode} value={mode}>
-                {PURCHASE_PAYMENT_METHOD_LABELS[mode]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Référence (n° de chèque, virement…)</span>
-          <input value={reference} onChange={(event) => setReference(event.target.value)} className={`mt-1 ${inputClass}`} placeholder="Facultatif" />
-        </label>
-        {partialPayments && (
-          <label className="block text-sm">
-            <span className="font-medium text-slate-700">Montant payé (DH)</span>
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} />
-            <span className="mt-1 block text-xs text-slate-500">Moins que le reste : paiement partiel.</span>
-          </label>
-        )}
+  const how = termDays === null ? "" : termDays === 0 ? "comptant, délai du fournisseur" : `date + ${termLabel(termDays)}, délai du fournisseur`;
+  if (mode === "auto") {
+    return (
+      <div className="block text-sm">
+        <span className="font-medium text-slate-700" id="due-label">
+          Échéance
+        </span>
+        <output
+          aria-labelledby="due-label"
+          aria-live="polite"
+          data-testid="due-computed"
+          className="mt-1 flex min-h-[40px] items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-bold tabular-nums text-emerald-900"
+        >
+          {computed ? day(computed) : "—"}
+        </output>
+        <span className="mt-1 block text-xs text-slate-500">
+          {computed ? `Calculée (${how}).` : "Choisissez le fournisseur et la date : l'échéance se calcule."}{" "}
+          <button type="button" onClick={onManual} className="font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            Modifier l&apos;échéance
+          </button>
+        </span>
       </div>
-      <button type="button" onClick={save} disabled={saving || blocked} className={`mt-3 ${primaryButton}`}>
-        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-        {saving ? "Enregistrement…" : "Enregistrer le paiement"}
-      </button>
-    </div>
+    );
+  }
+  const keptOriginal = original !== null && value === original;
+  return (
+    <label className="block text-sm">
+      <span className="font-medium text-slate-700">Échéance</span>
+      <input type="date" value={value} min={issueDate || undefined} onChange={(event) => onChange(event.target.value)} className={`mt-1 ${inputClass} border-violet-300`} />
+      <span className="mt-1 block text-xs text-violet-700">
+        {keptOriginal ? "Échéance d'origine conservée (reprise ou saisie avant le calcul automatique)" : "Saisie à la main (dérogation, journalisée)"}
+        {computed && computed !== value ? ` — calculée : ${day(computed)}` : ""}.{" "}
+        <button type="button" onClick={onAuto} className="font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          {original !== null ? "Appliquer l'échéance calculée" : "Revenir au calcul"}
+        </button>
+      </span>
+    </label>
   );
 }
+
+// ————— Paying —————
 
 function PaymentsList({ invoice, onDone, onError }: { invoice: PurchaseInvoiceRow; onDone: (row: PurchaseInvoiceRow) => void; onError: (message: string) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
