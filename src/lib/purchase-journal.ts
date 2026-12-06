@@ -360,6 +360,9 @@ const nextDay = (day: Date) => new Date(day.getTime() + 86_400_000);
  * (inclusive days, either side optional); nothing = every invoice. A value
  * present but unreadable is refused rather than widened to everything.
  */
+/** Review 06/12: a year beyond 9999 (« 9999-12-31 » + 1 day) is refused by the database → 500. */
+const yearInRange = (year: number) => year >= 2000 && year <= 2100;
+
 export function purchasePeriod(params: {
   mois?: string | null;
   annee?: string | null;
@@ -372,6 +375,7 @@ export function purchasePeriod(params: {
     const month = match ? Number(match[2]) : 0;
     if (!match || month < 1 || month > 12) return { ok: false, error: "Le mois est invalide (AAAA-MM)." };
     const year = Number(match[1]);
+    if (!yearInRange(year)) return { ok: false, error: "Le mois est invalide (années 2000 à 2100)." };
     return {
       ok: true,
       period: { from: new Date(Date.UTC(year, month - 1, 1)), until: new Date(Date.UTC(year, month, 1)), slug: mois },
@@ -381,6 +385,7 @@ export function purchasePeriod(params: {
   if (annee) {
     if (!/^\d{4}$/.test(annee)) return { ok: false, error: "L'année est invalide (AAAA)." };
     const year = Number(annee);
+    if (!yearInRange(year)) return { ok: false, error: "L'année est invalide (2000 à 2100)." };
     return { ok: true, period: { from: new Date(Date.UTC(year, 0, 1)), until: new Date(Date.UTC(year + 1, 0, 1)), slug: annee } };
   }
   const du = params.du?.trim() || null;
@@ -389,6 +394,9 @@ export function purchasePeriod(params: {
   const to = au ? parseIsoDay(au) : null;
   if (du && !from) return { ok: false, error: "La date de début est invalide (AAAA-MM-JJ)." };
   if (au && !to) return { ok: false, error: "La date de fin est invalide (AAAA-MM-JJ)." };
+  if ((from && !yearInRange(from.getUTCFullYear())) || (to && !yearInRange(to.getUTCFullYear()))) {
+    return { ok: false, error: "Les dates de la période doivent être entre 2000 et 2100." };
+  }
   if (from && to && to.getTime() < from.getTime()) return { ok: false, error: "La fin de la période précède son début." };
   const slug = from && to ? `${du}-au-${au}` : from ? `depuis-${du}` : to ? `jusqu-au-${au}` : null;
   return { ok: true, period: { from, until: to ? nextDay(to) : null, slug } };

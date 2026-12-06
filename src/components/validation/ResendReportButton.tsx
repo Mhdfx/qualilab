@@ -43,8 +43,9 @@ export function ResendReportButton({
   const verb = sent ? "Renvoyer" : "Envoyer";
 
   function close() {
-    // The send is under way: keep the dialog until its answer is shown.
-    if (busy) return;
+    // The send is under way: keep the dialog until its answer is shown. The
+    // refresh that follows does not hold it (review 06/12: « Fermer » looked dead).
+    if (sending) return;
     setOpen(false);
     setError("");
     setOutcome(null);

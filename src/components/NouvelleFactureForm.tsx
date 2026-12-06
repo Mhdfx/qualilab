@@ -392,11 +392,16 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
               {clientId && (
                 <Link
                   href={`/comptabilite/clients/${clientId}/prix`}
+                  // A new tab: the lines of this invoice, not yet saved, stay (review 06/12).
+                  target="_blank"
+                  rel="noopener"
                   className="mt-1 inline-block rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  {ownPrices.length > 0
-                    ? `${ownPrices.length} prix propre${ownPrices.length > 1 ? "s" : ""} à ce client`
-                    : "Prix propres à ce client (aucun) — en ajouter"}
+                  {!pricesReady
+                    ? "Prix propres à ce client…"
+                    : ownPrices.length > 0
+                      ? `${ownPrices.length} prix propre${ownPrices.length > 1 ? "s" : ""} à ce client (nouvel onglet)`
+                      : "Prix propres à ce client (aucun) — en ajouter (nouvel onglet)"}
                 </Link>
               )}
             </div>

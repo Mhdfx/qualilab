@@ -229,3 +229,5 @@ Portail, Admin + Magasinier, Technique). Corrigé = commit ; rejeté = raison ; 
   tolérance ? *Par défaut* : inchangé (la devise est une information).
 - **D13 (propriétaire)** — L'adresse IP de production figure dans des documents suivis d'un dépôt public (DEPLOY.md,
   PROGRESS.md, PLAN.md). La retirer ? *Par défaut* : inchangé.
+
+- 06/12 — relecture hostile des corrections de l’audit (3 relecteurs + contre-vérification) : 5 défauts mineurs confirmés et corrigés — « Fermer » du renvoi de rapport bloqué seulement pendant l’envoi ; périodes des paiements et du journal des achats limitées aux années 2000–2100 (année 9999 → 500) ; lien « Prix propres » : « … » pendant le chargement et nouvel onglet (lignes non enregistrées gardées) ; champs verrouillés du préleveur : message honnête (« se signale à la réception »). Tests `review-0612.test.ts` ; vitest 4222/4222.

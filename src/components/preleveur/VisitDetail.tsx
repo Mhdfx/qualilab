@@ -400,7 +400,7 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                 />
                 {arrivalLocked && (
                   <p id="endedAt-locked" className="mt-1 text-xs text-slate-500">
-                    La série est réceptionnée : le laboratoire seul peut encore corriger l&apos;heure de fin.
+                    La série est réceptionnée : ce champ n&apos;est plus modifiable ici. Une erreur se signale à la réception du laboratoire.
                   </p>
                 )}
               </div>
@@ -417,7 +417,7 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                 />
                 {arrivalLocked && (
                   <p id="arrivedAt-locked" className="mt-1 text-xs text-slate-500">
-                    La série est réceptionnée : le laboratoire seul peut encore corriger l&apos;heure d&apos;arrivée.
+                    La série est réceptionnée : ce champ n&apos;est plus modifiable ici. Une erreur se signale à la réception du laboratoire.
                   </p>
                 )}
               </div>
@@ -479,7 +479,7 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                 />
                 {arrivalLocked && (
                   <p id="cooler-locked" className="mt-1 text-xs text-slate-500">
-                    La série est réceptionnée : le laboratoire seul peut encore corriger la température.
+                    La série est réceptionnée : ce champ n&apos;est plus modifiable ici. Une erreur se signale à la réception du laboratoire.
                   </p>
                 )}
               </div>

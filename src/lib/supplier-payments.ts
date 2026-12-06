@@ -34,7 +34,12 @@ export type SupplierPaymentFilters = {
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const isDay = (value: string) => DAY.test(value) && parseIsoDay(value) !== null;
+// Same years as `parseDueMonth` (review 06/12: « au=9999-12-31 » ran into the year 10000 → 500).
+const isDay = (value: string) => {
+  if (!DAY.test(value) || parseIsoDay(value) === null) return false;
+  const year = Number(value.slice(0, 4));
+  return year >= 2000 && year <= 2100;
+};
 
 /** The day before « AAAA-MM-JJ ». */
 function dayBefore(day: string): string {
@@ -65,7 +70,7 @@ export function supplierPaymentFilters(
   const du = (params.get("du") ?? "").trim();
   const au = (params.get("au") ?? "").trim();
   if (du || au) {
-    if ((du && !isDay(du)) || (au && !isDay(au))) return { ok: false, error: "Les dates de la période doivent être au format AAAA-MM-JJ." };
+    if ((du && !isDay(du)) || (au && !isDay(au))) return { ok: false, error: "Les dates de la période doivent être au format AAAA-MM-JJ, entre 2000 et 2100." };
     const from = du || `${(au || today).slice(0, 7)}-01`;
     const until = au || today;
     if (until < from) return { ok: false, error: "La fin de la période précède son début." };
