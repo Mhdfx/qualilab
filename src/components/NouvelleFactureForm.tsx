@@ -348,7 +348,8 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
         }
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      {/* noValidate (audit 06/12): « Enregistrer le brouillon » shows the same French message as « Émettre ». */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
         <Card className="p-5 sm:p-6">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {/* Changing the client remounts the billable list (keyed by client). */}
@@ -387,12 +388,15 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                 <FileText className="h-4 w-4" />
                 Prestations
               </h3>
-              {clientId && ownPrices.length > 0 && (
+              {/* Always once a client is chosen (audit 06/12): the first own price was reachable by its address only. */}
+              {clientId && (
                 <Link
                   href={`/comptabilite/clients/${clientId}/prix`}
                   className="mt-1 inline-block rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  {ownPrices.length} prix propre{ownPrices.length > 1 ? "s" : ""} à ce client
+                  {ownPrices.length > 0
+                    ? `${ownPrices.length} prix propre${ownPrices.length > 1 ? "s" : ""} à ce client`
+                    : "Prix propres à ce client (aucun) — en ajouter"}
                 </Link>
               )}
             </div>

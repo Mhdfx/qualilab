@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
   },
   // A self-contained build for the VPS: smaller image, faster start.
   output: "standalone",
+  // No page uses next/image: the optimizer (`/_next/image`, reachable signed
+  // out, with published advisories) is not needed (audit 06/12).
+  images: { unoptimized: true },
   // `src/app/favicon.ico` (Next's default icon) is gone (P2-8): the layout
   // declares the PNG logo. A client that still asks for /favicon.ico gets
   // that logo instead of a render of the « page introuvable » (review of the

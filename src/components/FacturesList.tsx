@@ -133,7 +133,7 @@ export function FacturesList({
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
-        badge="Administration"
+        badge={base.startsWith("/comptabilite") ? "Facturation" : "Administration"}
         title="Factures"
         subtitle="Créez, émettez et suivez les factures clients, leurs règlements et leurs avoirs"
         action={
@@ -158,10 +158,10 @@ export function FacturesList({
         ))}
       </div>
       <p className="mb-8 text-xs text-slate-500">
-        {figures.issuedThisMonth} facture{figures.issuedThisMonth !== 1 ? "s" : ""} émise
-        {figures.issuedThisMonth !== 1 ? "s" : ""} ce mois-ci. Chiffres hors brouillons ({figures.draftCount}) et
+        {figures.issuedThisMonth} facture{figures.issuedThisMonth > 1 ? "s" : ""} émise
+        {figures.issuedThisMonth > 1 ? "s" : ""} ce mois-ci. Chiffres hors brouillons ({figures.draftCount}) et
         factures annulées ({figures.cancelledCount}) ; {figures.creditNoteCount} avoir
-        {figures.creditNoteCount !== 1 ? "s" : ""} déduit{figures.creditNoteCount !== 1 ? "s" : ""}.
+        {figures.creditNoteCount > 1 ? "s" : ""} déduit{figures.creditNoteCount > 1 ? "s" : ""}.
       </p>
 
       <SalesJournalExport />
@@ -176,7 +176,12 @@ export function FacturesList({
               {filtered ? "Factures filtrées" : "Toutes les factures"}
             </h2>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-500" aria-live="polite">
-              {pending ? "Chargement…" : `${rows.length} résultat${rows.length !== 1 ? "s" : ""}`}
+              {/* Audit 06/12: a capped list says so — « 100 résultats » under a tile of 156 read as all of them. */}
+              {pending
+                ? "Chargement…"
+                : truncated
+                  ? `${rows.length} plus récentes affichées`
+                  : `${rows.length} résultat${rows.length > 1 ? "s" : ""}`}
             </span>
             {filtered && <ViewFilterNotice label={filterLabel} resetHref={invoiceTileHref(base)} />}
           </div>
@@ -392,7 +397,8 @@ export function FacturesList({
 
           {truncated && (
             <p className="mt-3 text-center text-xs text-slate-500">
-              Seules les factures les plus récentes sont affichées : affinez avec les filtres ou la recherche.
+              Seules les {rows.length} factures les plus récentes sont affichées (le compteur de la tuile les compte
+              toutes) : affinez avec les filtres ou la recherche (n° de facture, client).
             </p>
           )}
         </div>

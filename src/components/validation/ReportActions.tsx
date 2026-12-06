@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, FileDown, FilePen, History, PencilLine } from "lucide-react";
 import type { SampleStatus } from "@/generated/prisma/enums";
@@ -254,11 +254,7 @@ function VersionsDialog({ sampleId, onClose }: { sampleId: string; onClose: () =
 function CorrectDialog({ sampleId, number, onClose }: { sampleId: string; number: string; onClose: () => void }) {
   const router = useRouter();
   const [reason, setReason] = useState("");
-  const [sending, setBusy] = useState(false);
-  const [refreshing, startRefresh] = useTransition();
-  // Audit 06/12: the buttons stay disabled until the refreshed page arrives —
-  // re-enabled before it, a second click was answered 409.
-  const busy = sending || refreshing;
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event: React.FormEvent) {
@@ -280,13 +276,13 @@ function CorrectDialog({ sampleId, number, onClose }: { sampleId: string; number
       if (!response.ok) {
         setError(data.error ?? "La correction n'a pas pu être enregistrée.");
         // Sent meanwhile: the page shows the report as it stands now.
-        if (response.status === 409) startRefresh(() => router.refresh());
+        if (response.status === 409) router.refresh();
         return;
       }
       onClose();
       // The double validation starts again on the validation page.
       router.push(`/validation/${sampleId}`);
-      startRefresh(() => router.refresh());
+      router.refresh();
     } catch {
       setError("Une erreur réseau est survenue. Réessayez.");
     } finally {
@@ -355,11 +351,7 @@ function ReopenDialog({ sampleId, number, sent, onClose }: { sampleId: string; n
   const router = useRouter();
   const unsent = unsentReopenWarning(number, sent);
   const [reason, setReason] = useState("");
-  const [sending, setBusy] = useState(false);
-  const [refreshing, startRefresh] = useTransition();
-  // Audit 06/12: the buttons stay disabled until the refreshed page arrives —
-  // re-enabled before it, a second click was answered 409.
-  const busy = sending || refreshing;
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event: React.FormEvent) {
@@ -385,7 +377,7 @@ function ReopenDialog({ sampleId, number, sent, onClose }: { sampleId: string; n
       onClose();
       // The double validation starts again on the validation page.
       router.push(`/validation/${sampleId}`);
-      startRefresh(() => router.refresh());
+      router.refresh();
     } catch {
       setError("Une erreur réseau est survenue. Réessayez.");
     } finally {

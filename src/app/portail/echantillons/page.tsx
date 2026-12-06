@@ -119,7 +119,22 @@ export default async function PortailEchantillonsPage({
         </div>
         {result.rows.length === 0 ? (
           <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-            {filtered ? "Aucun échantillon ne correspond à ces critères." : "Aucun échantillon pour le moment."}
+            {result.total > 0 ? (
+              // A page past the last one (audit 06/12): the samples exist, on page 1.
+              <>
+                Cette page est vide.{" "}
+                <Link
+                  href={`/portail/echantillons?${portalQueryString({ ...filters, page: 1 })}`}
+                  className="font-medium text-brand underline-offset-2 hover:underline"
+                >
+                  Revenir à la page 1
+                </Link>
+              </>
+            ) : filtered ? (
+              "Aucun échantillon ne correspond à ces critères."
+            ) : (
+              "Aucun échantillon pour le moment."
+            )}
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">

@@ -197,6 +197,8 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
 
   async function toggleArchive() {
     if (!clientId || busy) return;
+    // Audit 06/12: archiving is confirmed (it is undone by « Réactiver »).
+    if (!archived && !window.confirm("Archiver ce client ? Il ne sera plus proposé dans les listes de choix ; « Réactiver » le remet.")) return;
     setBusy("archive");
     setError("");
     try {

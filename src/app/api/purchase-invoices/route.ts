@@ -116,7 +116,7 @@ export async function POST(request: Request) {
   }
 
   const settings = await loadAchatSettings();
-  const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate });
+  const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate, today: labDayOf(new Date()) });
   if (!validated.ok) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }

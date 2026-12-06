@@ -10,6 +10,7 @@ import {
   type WithholdingScopeCode,
   type WithholdingSettings,
 } from "@/lib/withholding";
+import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 
 /**
  * The Achat & Stock settings form (lot 3D). Read-only for the magasinier;
@@ -18,6 +19,9 @@ import {
  */
 
 type Settings = { expiryWarningDays: number; defaultVatRate: number; withholding: WithholdingSettings };
+
+/** Lot 7C (audit 06/12): the texts follow the rule in force — the answer « Oui / Non » on each invoice. */
+const BY_ANSWER = WITHHOLDING_ANSWER_PER_INVOICE;
 
 const inputClass = "input-field px-3 text-sm" as const;
 const text = (value: number | null) => (value === null ? "" : String(value).replace(".", ","));
@@ -99,11 +103,18 @@ export function AchatSettingsForm({
             <li>
               Paiements partiels : {partialPayments ? "acceptés" : "non — un paiement règle tout le reste"} (à confirmer par le laboratoire).
             </li>
-            <li>
-              Facture sans attestation fiscale valide :{" "}
-              {paymentRequiresCertificate ? "paiement refusé tant que l'attestation n'est pas enregistrée" : "avertissement, paiement possible"} (à
-              confirmer par le comptable).
-            </li>
+            {BY_ANSWER ? (
+              <li>
+                Fournisseur national soumis à la retenue : chaque facture dit si l&apos;attestation de régularité fiscale l&apos;accompagne
+                (Oui / Non) ; le paiement est refusé tant que la réponse manque. Fournisseur international : jamais de retenue.
+              </li>
+            ) : (
+              <li>
+                Facture sans attestation fiscale valide :{" "}
+                {paymentRequiresCertificate ? "paiement refusé tant que l'attestation n'est pas enregistrée" : "avertissement, paiement possible"} (à
+                confirmer par le comptable).
+              </li>
+            )}
           </ul>
         </Card>
 
@@ -131,11 +142,15 @@ export function AchatSettingsForm({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="font-medium text-slate-700">Taux avec attestation valide (%)</span>
+              <span className="font-medium text-slate-700">
+                {BY_ANSWER ? "Taux si l'attestation est fournie avec la facture — Oui (%)" : "Taux avec attestation valide (%)"}
+              </span>
               <input value={values.withholdingRateWithCertificate} onChange={set("withholdingRateWithCertificate")} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="Vide = aucune retenue" />
             </label>
             <label className="block text-sm">
-              <span className="font-medium text-slate-700">Taux sans attestation valide (%)</span>
+              <span className="font-medium text-slate-700">
+                {BY_ANSWER ? "Taux si l'attestation n'est pas fournie — Non (%)" : "Taux sans attestation valide (%)"}
+              </span>
               <input value={values.withholdingRateWithoutCertificate} onChange={set("withholdingRateWithoutCertificate")} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="Vide = aucune retenue" />
             </label>
             <label className="block text-sm">
@@ -145,8 +160,10 @@ export function AchatSettingsForm({
             </label>
           </div>
           <p className="mt-3 text-xs text-slate-500">
-            Le taux est proposé sur chaque nouvelle facture (modifiable) : net à payer = TTC − retenue. Les retenues du mois sont dans l&apos;export
-            du journal des achats (feuille « Retenues à la source »).
+            {BY_ANSWER
+              ? "Le taux suit la réponse « attestation fournie avec la facture » (Oui / Non) et ne se saisit pas : net à payer = TTC − retenue. "
+              : "Le taux est proposé sur chaque nouvelle facture (modifiable) : net à payer = TTC − retenue. "}
+            Les retenues du mois sont dans l&apos;export du journal des achats (feuille « Retenues à la source »).
           </p>
         </Card>
       </fieldset>

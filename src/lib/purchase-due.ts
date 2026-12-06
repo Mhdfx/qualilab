@@ -219,10 +219,16 @@ export function dueSummary(unpaid: DueSummaryInput[], today: string): { late: Du
 
 // ————— « Échéances du mois » (point 3) —————
 
-/** « AAAA-MM » when valid; null otherwise. */
+/**
+ * « AAAA-MM » when valid; null otherwise. Years 2000–2100 only (audit 06/12:
+ * « 9999-12 » ran to « 10000-01-01 », past the DATETIME range — a 500).
+ */
 export function parseDueMonth(value: string | null | undefined): string | null {
   const text = (value ?? "").trim();
-  return MONTH.test(text) ? text : null;
+  const match = MONTH.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]);
+  return year >= 2000 && year <= 2100 ? text : null;
 }
 
 /** The first day of the month and of the next one, « AAAA-MM-JJ ». */

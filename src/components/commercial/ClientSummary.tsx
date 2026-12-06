@@ -27,6 +27,8 @@ export function ClientSummary({ search, rows, total }: { search: SampleSearch; r
     muted: "bg-slate-50 text-slate-500 ring-slate-200",
   };
   const query = searchQueryString(search);
+  // `sampleConclusion`: a cancelled line reads « Annulé ».
+  const cancelled = byConclusion.get("Annulé")?.count ?? 0;
 
   return (
     <Card className="p-5">
@@ -50,6 +52,13 @@ export function ClientSummary({ search, rows, total }: { search: SampleSearch; r
 
       <p className="mt-4 text-sm text-slate-600">
         <b className="text-slate-900">{total}</b> analyse{total > 1 ? "s" : ""} reçue{total > 1 ? "s" : ""} sur la période.
+        {/* Audit 06/12: the export leaves the cancelled lines out — said here, so its count is not a surprise. */}
+        {cancelled > 0 && (
+          <span className="text-slate-500">
+            {" "}
+            Dont {cancelled} annulée{cancelled > 1 ? "s" : ""}, non exportée{cancelled > 1 ? "s" : ""} dans le fichier Excel.
+          </span>
+        )}
       </p>
       {byConclusion.size > 0 && (
         <ul className="mt-2 flex flex-wrap gap-2">

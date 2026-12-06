@@ -9,6 +9,7 @@ import { PURCHASE_PAYMENT_METHODS, PURCHASE_PAYMENT_METHOD_LABELS } from "@/lib/
 import { CERTIFICATE_ANSWER_LABELS, CERTIFICATE_QUESTION, CERTIFICATE_STATE_LABELS, type CertificateAnswerCode } from "@/lib/withholding";
 import type { DueBadgeKind } from "@/lib/purchase-due";
 import type { PurchaseInvoiceRow } from "./PurchaseInvoicesManager";
+import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 
 /**
  * What the supplier-invoice screens share (lot 7A): the form classes, the
@@ -272,7 +273,9 @@ function PaymentFields({
         )}
         {invoice.withholdingAmount ? ` (net de la retenue de ${formatCurrency(invoice.withholdingAmount)})` : ""}.
       </p>
-      {invoice.certificate !== "VALIDE" && !invoice.byAnswer && !(invoice.supplier.kind === "INTERNATIONAL") && (
+      {/* Lot 7C (audit 06/12): under the owner's rule the attestation concerns the national « soumis »
+          only — answered on the invoice (`byAnswer`); the others are not warned. */}
+      {(blocked || !WITHHOLDING_ANSWER_PER_INVOICE) && invoice.certificate !== "VALIDE" && !invoice.byAnswer && !(invoice.supplier.kind === "INTERNATIONAL") && (
         <p className={`mb-3 rounded-xl border px-3 py-2 text-sm ${blocked ? "border-rose-200 bg-rose-50 text-rose-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
           {`${CERTIFICATE_STATE_LABELS[invoice.certificate]} : l'attestation de régularité fiscale doit accompagner chaque facture`}
           {blocked ? " — enregistrez-la (sur la facture ou le fournisseur) avant le paiement." : " pour appliquer correctement la retenue à la source."}

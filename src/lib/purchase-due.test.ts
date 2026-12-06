@@ -147,6 +147,10 @@ describe("the month of the window", () => {
     expect(parseDueMonth("2026-13")).toBeNull();
     expect(parseDueMonth("2026/12")).toBeNull();
     expect(parseDueMonth(null)).toBeNull();
+    // Audit 06/12: a year the next month of which leaves the DATETIME range.
+    expect(parseDueMonth("9999-12")).toBeNull();
+    expect(parseDueMonth("1999-12")).toBeNull();
+    expect(parseDueMonth("2100-12")).toBe("2100-12");
     expect(monthBounds("2026-12")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
     expect(monthBounds("2028-02")).toEqual({ first: "2028-02-01", next: "2028-03-01" });
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");

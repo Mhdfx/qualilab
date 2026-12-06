@@ -231,7 +231,11 @@ const centsOf = (value: number) => Math.round(value * 100);
  */
 export function validatePurchaseInvoice(
   input: Record<string, unknown>,
-  options: { defaultVatRate?: number } = {}
+  options: {
+    defaultVatRate?: number;
+    /** The lab's day « AAAA-MM-JJ »: an invoice is never dated after it (the screen's routes, audit 06/12). */
+    today?: string;
+  } = {}
 ): { ok: true; value: CleanPurchaseInvoice } | { ok: false; error: string } {
   const number = text(input.number);
   if (!number) {
@@ -279,9 +283,13 @@ export function validatePurchaseInvoice(
     amount = Math.round(ttc * 100) / 100;
   }
 
+  if (!text(input.issueDate)) return { ok: false, error: "Indiquez la date d'émission." };
   const issueDate = parseFormDay(text(input.issueDate));
   if (!issueDate) {
     return { ok: false, error: "La date d'émission est invalide." };
+  }
+  if (options.today && issueDate.toISOString().slice(0, 10) > options.today) {
+    return { ok: false, error: "La date d'émission ne peut pas être dans le futur." };
   }
 
   let dueDate: Date | null = null;

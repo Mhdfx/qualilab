@@ -298,7 +298,8 @@ export function PurchaseInvoicesManager({
 
       <ExportPanel today={today} labLayout={journalLabLayout} />
 
-      <FilterBar filters={filters} suppliers={suppliers} onApply={applyFilters} />
+      {/* Keyed by the number searched: a filter set from outside (a new invoice) is shown in the box. */}
+      <FilterBar key={filters.q} filters={filters} suppliers={suppliers} onApply={applyFilters} />
 
       {creating && (
         <InvoiceForm
@@ -309,8 +310,10 @@ export function PurchaseInvoicesManager({
           answerPerInvoice={answerPerInvoice}
           onDone={(row) => {
             setCreating(false);
-            setNotice(`Facture ${row.number} enregistrée.`);
-            void load(filters);
+            // Audit 06/12: the list (by due date, the late ones first) could hide the new
+            // invoice past its first page — it is shown alone, the filters say how to go back.
+            applyFilters({ vue: "", fournisseur: row.supplier.id, periode: "", q: row.number, tri: filters.tri });
+            setNotice(`Facture ${row.number} enregistrée — affichée ci-dessous (filtres fournisseur et n°) ; videz-les pour revenir à toute la liste.`);
           }}
           onError={setError}
         />
@@ -665,8 +668,9 @@ function InvoiceRow({
             </span>
           )}
           {!cancelled && <AnswerBadge invoice={invoice} />}
-          {/* Lot 7C: the validity is information only under the owner's rule — not shown for an international supplier. */}
-          {invoice.certificate !== "VALIDE" && !cancelled && !invoice.byAnswer && !(answerPerInvoice && invoice.supplier.kind === "INTERNATIONAL") && (
+          {/* Lot 7C: under the owner's rule the answer badge says it for the national « soumis »; the others are
+              not concerned (audit 06/12) — the validity badge is the rule of before (switch off). */}
+          {!answerPerInvoice && invoice.certificate !== "VALIDE" && !cancelled && (
             <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
               <FileWarning className="h-3 w-3" aria-hidden="true" />
               {CERTIFICATE_STATE_LABELS[invoice.certificate]}
@@ -1129,7 +1133,7 @@ function InvoiceForm({
               </p>
             )}
           </div>
-        ) : (
+        ) : answerPerInvoice && supplier?.kind === "INTERNATIONAL" ? null /* never concerned (audit 06/12) */ : (
         <div className="flex flex-wrap items-end gap-4">
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             <input

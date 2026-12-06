@@ -4,6 +4,7 @@ import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { toMoney } from "@/lib/money";
 import { isoDayOf } from "@/lib/date-only";
+import { labDayOf } from "@/lib/lab-time";
 import { NOTES_MAX, validatePurchaseInvoice } from "@/lib/achat-validation";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { parseIsoDay } from "@/lib/date-only";
@@ -164,7 +165,7 @@ export async function PUT(
   }
 
   const settings = await loadAchatSettings();
-  const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate });
+  const validated = validatePurchaseInvoice(input, { defaultVatRate: settings.defaultVatRate, today: labDayOf(new Date()) });
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
   // Relecture du lot 7 — a correction that does not say `dueDateManual` keeps
   // the due date of an imported, older or hand-typed invoice (`correctionDueInput`).

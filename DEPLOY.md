@@ -1847,6 +1847,16 @@ NULL, importedLine = NULL WHERE importedFrom LIKE '%|Journal Achat 2026.xlsx';` 
 export then writes those invoices in the conventions again. The switch
 `PURCHASE_JOURNAL_LAB_LAYOUT` off makes the detailed journal the default again.
 
+### Audit 06/12 — code only (no migration, no new variable)
+
+- `next.config.ts`: `images: { unoptimized: true }` — `/_next/image` answers 404 (no
+  page uses next/image). Check after the deploy: `curl -s -o /dev/null -w "%{http_code}"
+  "http://<host>/_next/image?url=%2Fqualilab-logo.png&w=64&q=75"` → 404.
+- Optional ops step (owner): expired login sessions are never deleted by Better Auth —
+  `scripts/purge-expired-sessions.sh` deletes them (cron line in its header, once a week
+  after the backup). Nothing a user sees changes.
+- Dependencies: see LOT7-AVANCEMENT.md « Audit 06/12 » (security advisories, versions).
+
 ## After every deploy — 5-minute check
 
 1. `/api/health` answers `ok`.

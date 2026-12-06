@@ -43,6 +43,11 @@ export function SitesManager({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Audit 06/12: the inactive sites folded behind one button (a client with
+  // 80 old sites drew a 10 000 px page). The one being edited stays shown.
+  const [showInactive, setShowInactive] = useState(false);
+  const inactiveCount = initial.filter((site) => !site.active).length;
+  const listed = showInactive ? initial : initial.filter((site) => site.active || site.id === editing);
 
   return (
     <Card className="p-5">
@@ -91,7 +96,7 @@ export function SitesManager({
         </p>
       ) : (
         <ul className="divide-y divide-slate-100">
-          {initial.map((site) =>
+          {listed.map((site) =>
             editing === site.id ? (
               <li key={site.id} className="py-2">
                 <SiteForm
@@ -153,6 +158,18 @@ export function SitesManager({
             )
           )}
         </ul>
+      )}
+      {inactiveCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowInactive((current) => !current)}
+          aria-expanded={showInactive}
+          className="mt-2 inline-flex min-h-[44px] items-center rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          {showInactive
+            ? `Masquer ${inactiveCount > 1 ? `les ${inactiveCount} sites inactifs` : "le site inactif"}`
+            : `Afficher ${inactiveCount > 1 ? `les ${inactiveCount} sites inactifs` : "le site inactif"}`}
+        </button>
       )}
     </Card>
   );
@@ -297,10 +314,13 @@ function SiteForm({
     }
   }
 
+  // Each label tied to its input (audit 06/12, accessibility).
+  const fieldId = useId();
   const field = (key: keyof typeof values, label: string, placeholder = "") => (
     <div>
-      <label className="block text-xs font-medium text-slate-600">{label}</label>
+      <label htmlFor={`${fieldId}-${key}`} className="block text-xs font-medium text-slate-600">{label}</label>
       <input
+        id={`${fieldId}-${key}`}
         type="text"
         value={String(values[key])}
         onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}

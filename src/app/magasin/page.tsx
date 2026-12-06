@@ -21,8 +21,24 @@ import { viewHref } from "@/lib/dashboard-view";
 import type { PurchaseInvoiceView } from "@/lib/management-views";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { loadStockOverview } from "@/lib/stock-overview";
-import { PURCHASE_INVOICE_INCLUDE, purchaseInvoiceView } from "@/lib/purchase-invoices-server";
+import {
+  PURCHASE_INVOICE_INCLUDE,
+  answerMissingWhere,
+  purchaseDueBanner,
+  purchaseInvoiceView,
+  purchaseListFilters,
+  purchaseListWhere,
+} from "@/lib/purchase-invoices-server";
 import { CERTIFICATE_STATE_LABELS } from "@/lib/withholding";
+import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
+import { labDayOf } from "@/lib/lab-time";
+
+/**
+ * Lines drawn on each card (audit 06/12: the card listed every late
+ * invoice — 2 000 lines, 2.5 MB, 10 s); the counts and totals are computed
+ * over all of them (`purchaseDueBanner`), « … et N autres » opens the list.
+ */
+const CARD_LINES = 10;
 
 export const metadata = { title: "Achat & Stock" };
 
@@ -31,15 +47,28 @@ export default async function MagasinPage() {
   await requireRole("MAGASINIER", "ADMIN");
   const settings = await loadAchatSettings();
   const now = new Date();
-  const [items, unpaidRows] = await Promise.all([
+  const today = labDayOf(now);
+  const scope = settings.withholding.scope;
+  const viewWhere = (vue: string) => purchaseListWhere(purchaseListFilters(new URLSearchParams({ vue })), today, scope);
+  const firstOf = (where: ReturnType<typeof viewWhere>, take: number) =>
+    prisma.purchaseInvoice.findMany({ where, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take, include: PURCHASE_INVOICE_INCLUDE });
+  const [items, banner, overdueRows, dueSoonRows, attestationRows, legacyUnpaid] = await Promise.all([
     loadStockOverview({ expiryWarningDays: settings.expiryWarningDays, now }),
-    prisma.purchaseInvoice.findMany({
-      where: { status: "A_PAYER" },
-      orderBy: { dueDate: "asc" },
-      include: PURCHASE_INVOICE_INCLUDE,
-    }),
+    // Counts and totals over every invoice to pay (light select).
+    purchaseDueBanner(today, scope),
+    firstOf(viewWhere("en_retard"), CARD_LINES),
+    firstOf(viewWhere("sous_7j"), CARD_LINES),
+    // Lot 7C, the owner's rule of 06/12: « attestation à renseigner » — a
+    // national supplier « soumis », to pay, no answer (as the invoices page).
+    WITHHOLDING_ANSWER_PER_INVOICE ? firstOf(answerMissingWhere(scope), 8) : Promise.resolve([]),
+    // The rule of before (switch off): validity of the supplier's attestation.
+    WITHHOLDING_ANSWER_PER_INVOICE
+      ? Promise.resolve([])
+      : firstOf({ status: "A_PAYER" }, 100_000),
   ]);
-  const unpaid = unpaidRows.map((invoice) => purchaseInvoiceView(invoice, settings.withholding, now));
+  const view = (rows: typeof overdueRows) => rows.map((invoice) => purchaseInvoiceView(invoice, settings.withholding, now));
+  const overdue = view(overdueRows);
+  const dueSoon = view(dueSoonRows);
 
   const lowItems = items.filter((item) => item.low);
   // M4 — the expired first, then those expiring within the window.
@@ -49,12 +78,16 @@ export default async function MagasinPage() {
   // M5 — the stock's value at the last prices (HT).
   const totals = stockTotals(items);
 
-  const overdue = unpaid.filter((invoice) => invoice.due === "RETARD");
-  const dueSoon = unpaid.filter((invoice) => invoice.due === "BIENTOT");
   // What is left to pay: net à payer (TTC − retenue) less the payments.
-  const unpaidTotal = unpaid.reduce((sum, invoice) => sum + Math.round(invoice.remaining * 100), 0) / 100;
-  // M7 — the NB of 28/10: the unpaid invoices no valid attestation covers.
-  const withoutCertificate = unpaid.filter((invoice) => invoice.certificate !== "VALIDE");
+  const unpaidCount = banner.total.count;
+  const unpaidTotal = banner.total.remaining;
+  const hiddenDue = banner.late.count + banner.soon.count - overdue.length - dueSoon.length;
+  // Lot 7C: the invoices waiting for the « Oui / Non » answer; before it (switch
+  // off), M7 — the NB of 28/10: the unpaid invoices no valid attestation covers.
+  const withoutCertificate = WITHHOLDING_ANSWER_PER_INVOICE
+    ? view(attestationRows)
+    : view(legacyUnpaid).filter((invoice) => invoice.certificate !== "VALIDE");
+  const withoutCertificateCount = WITHHOLDING_ANSWER_PER_INVOICE ? banner.toAnswer : withoutCertificate.length;
   // Each figure opens exactly what it counts (« comme un tri »): the stock,
   // the card below, the supplier invoices still to pay — the ones the
   // amount adds up.
@@ -80,7 +113,7 @@ export default async function MagasinPage() {
             accent="emerald"
             href="/magasin/stock"
           />
-          <StatCard label="Factures à payer" value={unpaid.length} icon={ReceiptText} accent="blue" href={unpaidHref} />
+          <StatCard label="Factures à payer" value={unpaidCount} icon={ReceiptText} accent="blue" href={unpaidHref} />
           <StatCard
             label="Reste à payer"
             value={formatCurrency(unpaidTotal)}
@@ -189,7 +222,7 @@ export default async function MagasinPage() {
               Toutes les factures
             </Link>
           </div>
-          {overdue.length === 0 && dueSoon.length === 0 ? (
+          {banner.late.count === 0 && banner.soon.count === 0 ? (
             <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
               Aucune échéance dans les {DUE_SOON_DAYS} prochains jours.
             </p>
@@ -218,6 +251,30 @@ export default async function MagasinPage() {
               ))}
             </ul>
           )}
+          {(banner.late.count > 0 || banner.soon.count > 0) && (
+            <p className="mt-2 text-xs text-slate-500">
+              {banner.late.count} en retard ({formatCurrency(banner.late.remaining)}) · {banner.soon.count} sous{" "}
+              {DUE_SOON_DAYS} jours ({formatCurrency(banner.soon.remaining)})
+              {hiddenDue > 0 && (
+                <>
+                  {" "}— {CARD_LINES} premières de chaque affichées, et {hiddenDue} autre{hiddenDue > 1 ? "s" : ""} :{" "}
+                  <Link
+                    href="/magasin/factures?vue=en_retard"
+                    className="font-medium text-brand underline-offset-2 hover:underline"
+                  >
+                    en retard
+                  </Link>
+                  {" · "}
+                  <Link
+                    href="/magasin/factures?vue=sous_7j"
+                    className="font-medium text-brand underline-offset-2 hover:underline"
+                  >
+                    sous {DUE_SOON_DAYS} jours
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
         </Card>
 
         <Card className="p-5">
@@ -233,9 +290,11 @@ export default async function MagasinPage() {
               Fournisseurs
             </Link>
           </div>
-          {withoutCertificate.length === 0 ? (
+          {withoutCertificateCount === 0 ? (
             <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-              Chaque facture à payer est couverte par une attestation valide.
+              {WITHHOLDING_ANSWER_PER_INVOICE
+                ? "Aucune facture n'attend la réponse « attestation fournie avec la facture »."
+                : "Chaque facture à payer est couverte par une attestation valide."}
             </p>
           ) : (
             <ul className="mt-3 divide-y divide-slate-100">
@@ -245,16 +304,34 @@ export default async function MagasinPage() {
                     {invoice.supplier.name}
                     <span className="text-slate-400"> · {invoice.number}</span>
                   </p>
-                  <p className="shrink-0 text-xs font-semibold text-amber-700">{CERTIFICATE_STATE_LABELS[invoice.certificate]}</p>
+                  <p className="shrink-0 text-xs font-semibold text-amber-700">
+                    {WITHHOLDING_ANSWER_PER_INVOICE ? "Attestation à renseigner" : CERTIFICATE_STATE_LABELS[invoice.certificate]}
+                  </p>
                 </li>
               ))}
             </ul>
           )}
-          {withoutCertificate.length > 8 && (
-            <p className="mt-2 text-xs text-slate-500">… et {withoutCertificate.length - 8} autre{withoutCertificate.length - 8 > 1 ? "s" : ""}.</p>
+          {withoutCertificateCount > 8 && (
+            <p className="mt-2 text-xs text-slate-500">
+              … et {withoutCertificateCount - 8} autre{withoutCertificateCount - 8 > 1 ? "s" : ""}
+              {WITHHOLDING_ANSWER_PER_INVOICE && (
+                <>
+                  {" "}:{" "}
+                  <Link
+                    href="/magasin/factures?vue=attestation"
+                    className="font-medium text-brand underline-offset-2 hover:underline"
+                  >
+                    les voir
+                  </Link>
+                </>
+              )}
+              .
+            </p>
           )}
           <p className="mt-3 text-xs text-slate-500">
-            L&apos;attestation doit accompagner chaque facture pour appliquer correctement la retenue à la source.
+            {WITHHOLDING_ANSWER_PER_INVOICE
+              ? "Fournisseurs nationaux soumis à la retenue : indiquez sur chaque facture si l'attestation l'accompagne (Oui / Non) — le taux de la retenue en dépend, et le paiement attend la réponse."
+              : "L'attestation doit accompagner chaque facture pour appliquer correctement la retenue à la source."}
           </p>
         </Card>
       </div>

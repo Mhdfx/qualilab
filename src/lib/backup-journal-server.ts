@@ -16,7 +16,9 @@ export async function readBackupJournalText(): Promise<string | null> {
   const path = backupJournalPath();
   if (!path) return null;
   try {
-    return await readFile(path, "utf8");
+    // Ignored by the build's file tracing (audit 06/12): a path from the
+    // environment made it copy the whole project into the standalone image.
+    return await readFile(/* turbopackIgnore: true */ path, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") console.error("[backups] journal unreadable", { path, error });
     return null;

@@ -96,6 +96,17 @@ describe("a payment's amount", () => {
 describe("validatePurchaseInvoice — HT, TVA, TTC (M1)", () => {
   const base = { number: "F-1", issueDate: "2026-10-15" };
 
+  it("says an empty date is missing, and refuses a date after the lab's day when the route gives it (audit 06/12)", () => {
+    expect(validatePurchaseInvoice({ ...base, issueDate: "", amountHT: "10" })).toEqual({ ok: false, error: "Indiquez la date d'émission." });
+    expect(validatePurchaseInvoice({ ...base, issueDate: "2099-01-01", amountHT: "10" }, { today: "2026-12-06" })).toEqual({
+      ok: false,
+      error: "La date d'émission ne peut pas être dans le futur.",
+    });
+    expect(validatePurchaseInvoice({ ...base, issueDate: "2026-12-06", amountHT: "10" }, { today: "2026-12-06" }).ok).toBe(true);
+    // The import (no `today`) is unchanged.
+    expect(validatePurchaseInvoice({ ...base, issueDate: "2099-01-01", amountHT: "10" }).ok).toBe(true);
+  });
+
   it("computes the TVA and the TTC from the HT and the rate, to the centime", () => {
     const result = validatePurchaseInvoice({ ...base, amountHT: "1042,08", vatRate: "20" });
     expect(result.ok && result.value).toMatchObject({ amountHT: 1042.08, vatRate: 20, vatAmount: 208.42, amount: 1250.5 });
