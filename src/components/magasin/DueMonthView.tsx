@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, Wallet } from "lucide-r
 import { Card } from "@/components/ui/Card";
 import { formatCurrency, formatDecimal } from "@/lib/labels";
 import { dueMonthLabel, dueWindowQuery, shiftMonth, type DueWindowOptions, type DueWindowTotals } from "@/lib/purchase-due";
-import { DueCell, PurchasePaymentForm, day, inputClass, primaryButton, secondaryButton } from "./purchase-shared";
+import { AnswerBadge, DueCell, PurchasePaymentForm, day, inputClass, primaryButton, secondaryButton } from "./purchase-shared";
 import type { PurchaseInvoiceRow } from "./PurchaseInvoicesManager";
 
 /**
@@ -168,6 +168,7 @@ export function DueMonthView({
                       <td className="px-3 py-3 text-right font-bold tabular-nums text-slate-900">{formatCurrency(invoice.remaining)}</td>
                       <td className="px-3 py-3 text-right">
                         <span className="block text-xs font-medium text-slate-600">{invoice.statusLabel}</span>
+                        <AnswerBadge invoice={invoice} />
                         {invoice.status === "A_PAYER" && invoice.remaining > 0 && (
                           <button
                             type="button"
@@ -196,6 +197,10 @@ export function DueMonthView({
                             onDone={(row) => {
                               setPaying(null);
                               setNotice(row.status === "PAYEE" ? `Facture ${row.number} payée.` : `Paiement enregistré : reste ${formatCurrency(row.remaining)}.`);
+                              router.refresh();
+                            }}
+                            onAnswered={(row) => {
+                              setNotice(`Attestation renseignée : net à payer ${formatCurrency(row.net)}.`);
                               router.refresh();
                             }}
                             onError={setError}

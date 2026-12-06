@@ -4,7 +4,14 @@ import { parseIsoDay } from "./date-only";
 import { isValidAmount } from "./money";
 import { PURCHASE_PAYMENT_METHODS } from "./purchase-invoice";
 import { movementDayError } from "./stock";
-import { parseRate, type WithholdingBaseCode, type WithholdingScopeCode } from "./withholding";
+import {
+  parseCertificateAnswer,
+  parseRate,
+  type CertificateAnswerCode,
+  type SupplierKindCode,
+  type WithholdingBaseCode,
+  type WithholdingScopeCode,
+} from "./withholding";
 
 /**
  * Validating the Achat & Stock inputs — same discipline as clients and
@@ -82,7 +89,14 @@ export type CleanSupplier = {
   /** Lot 3D (M7) — the last attestation de régularité fiscale and its end. */
   taxCertificateDate: Date | null;
   taxCertificateValidUntil: Date | null;
+  /** Lot 7C — national or international, and an international supplier's usual currency. */
+  kind: SupplierKindCode;
+  currency: string | null;
 };
+
+/** Lot 7C — a supplier international and « soumis »: refused (the owner's rule). */
+export const INTERNATIONAL_SUBJECT_REFUSED =
+  "Un fournisseur international n'est jamais soumis à la retenue à la source : décochez « soumis à la retenue ».";
 
 export function validateSupplier(
   input: Record<string, unknown>
@@ -136,6 +150,19 @@ export function validateSupplier(
     return { ok: false, error: "La fin de validité de l'attestation ne peut pas précéder sa date." };
   }
 
+  // Lot 7C — the type (NATIONAL by default) and, for an international supplier, its usual currency.
+  const rawKind = text(input.kind).toUpperCase();
+  if (rawKind && rawKind !== "NATIONAL" && rawKind !== "INTERNATIONAL") {
+    return { ok: false, error: "Le type du fournisseur doit être « National » ou « International »." };
+  }
+  const kind: SupplierKindCode = rawKind === "INTERNATIONAL" ? "INTERNATIONAL" : "NATIONAL";
+  const subject = flag(input.withholdingSubject);
+  if (kind === "INTERNATIONAL" && subject) return { ok: false, error: INTERNATIONAL_SUBJECT_REFUSED };
+  const currency = text(input.currency).toUpperCase();
+  if (kind === "INTERNATIONAL" && currency && (!/^[A-Z]{3}$/.test(currency) || currency === "MAD")) {
+    return { ok: false, error: "La devise doit être un code de trois lettres (EUR, USD…)." };
+  }
+
   return {
     ok: true,
     value: {
@@ -147,9 +174,11 @@ export function validateSupplier(
       ice: ice || null,
       paymentTermDays: term,
       notes: text(input.notes) || null,
-      withholdingSubject: flag(input.withholdingSubject),
+      withholdingSubject: subject,
       taxCertificateDate: certificateDate,
       taxCertificateValidUntil: validUntil,
+      kind,
+      currency: kind === "INTERNATIONAL" && currency ? currency : null,
     },
   };
 }
@@ -181,6 +210,11 @@ export type CleanPurchaseInvoice = {
   taxCertificateDate: Date | null;
   /** Lot 3D (M7) — the retenue's rate typed; null = the settings' proposal. */
   withholdingRate: number | null;
+  /**
+   * Lot 7C — « attestation fournie avec cette facture : Oui / Non » (the
+   * owner's rule, `invoiceWithholding`); null = not answered.
+   */
+  taxCertificateAnswer: CertificateAnswerCode | null;
 };
 
 /** The largest exchange rate accepted (DECIMAL(12,6)). */
@@ -289,7 +323,7 @@ export function validatePurchaseInvoice(
 
   // M7 — the attestation given with the invoice, and the retenue's rate.
   const provided = flag(input.taxCertificateProvided);
-  const certificateDate = provided ? optionalDay(input.taxCertificateDate) : null;
+  const certificateDate = provided || parseCertificateAnswer(input.taxCertificateAnswer) === "OUI" ? optionalDay(input.taxCertificateDate) : null;
   if (certificateDate === false) {
     return { ok: false, error: "La date de l'attestation fiscale est invalide." };
   }
@@ -297,6 +331,8 @@ export function validatePurchaseInvoice(
   if (Number.isNaN(withholdingRate)) {
     return { ok: false, error: "Le taux de retenue doit être un pourcentage entre 0 et 100." };
   }
+  const answer = parseCertificateAnswer(input.taxCertificateAnswer);
+  if (answer === false) return { ok: false, error: "La réponse sur l'attestation doit être « Oui » ou « Non »." };
 
   return {
     ok: true,
@@ -316,6 +352,7 @@ export function validatePurchaseInvoice(
       taxCertificateProvided: provided,
       taxCertificateDate: certificateDate,
       withholdingRate,
+      taxCertificateAnswer: answer,
     },
   };
 }
@@ -328,6 +365,13 @@ export type CleanPurchasePayment = {
   amount: number | null;
   method: PaymentMode;
   reference: string | null;
+  /**
+   * Lot 7C — a payment of an invoice in a foreign currency: the amount in
+   * that currency (null = all that is left, in that currency) and the
+   * exchange rate of the payment's day (required). Null for a DH payment.
+   */
+  amountForeign: number | null;
+  exchangeRate: number | null;
 };
 
 /**
@@ -337,7 +381,7 @@ export type CleanPurchasePayment = {
  */
 export function validatePurchasePayment(
   input: Record<string, unknown>,
-  context: { today: string; issueDay: string }
+  context: { today: string; issueDay: string; currency?: string | null }
 ): { ok: true; value: CleanPurchasePayment } | { ok: false; error: string } {
   const typedDay = text(input.paidOn);
   const paidOn = typedDay ? parseFormDay(typedDay) : parseIsoDay(context.today);
@@ -355,6 +399,29 @@ export function validatePurchasePayment(
     return { ok: false, error: `La référence du paiement est trop longue (${TEXT_MAX} caractères max).` };
   }
 
+  // Lot 7C — an invoice in a foreign currency is paid in that currency, at the day's rate.
+  if (context.currency) {
+    let amountForeign: number | null = null;
+    if (filled(input.amountForeign)) {
+      const value = numberFrom(input.amountForeign);
+      if (!isValidAmount(value) || value <= 0) {
+        return { ok: false, error: `Le montant payé en ${context.currency} doit être un nombre positif.` };
+      }
+      amountForeign = Math.round(value * 100) / 100;
+    }
+    if (!filled(input.exchangeRate)) {
+      return { ok: false, error: `Indiquez le taux de change du jour du paiement (1 ${context.currency} = … DH).` };
+    }
+    const rate = numberFrom(input.exchangeRate);
+    if (!Number.isFinite(rate) || rate <= 0 || rate > MAX_EXCHANGE_RATE) {
+      return { ok: false, error: "Le taux de change doit être un nombre positif." };
+    }
+    return {
+      ok: true,
+      value: { paidOn, amount: null, method, reference: reference || null, amountForeign, exchangeRate: Math.round(rate * 1_000_000) / 1_000_000 },
+    };
+  }
+
   let amount: number | null = null;
   if (filled(input.amount)) {
     const value = numberFrom(input.amount);
@@ -364,7 +431,7 @@ export function validatePurchasePayment(
     amount = Math.round(value * 100) / 100;
   }
 
-  return { ok: true, value: { paidOn, amount, method, reference: reference || null } };
+  return { ok: true, value: { paidOn, amount, method, reference: reference || null, amountForeign: null, exchangeRate: null } };
 }
 
 // ————— Settings of the magasin (lot 3D, M4, M1, M7) —————

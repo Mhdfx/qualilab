@@ -22,10 +22,17 @@ import type { DueState } from "@/lib/stock";
 import { DUE_SOON_DAYS } from "@/lib/stock";
 import { PURCHASE_PAYMENT_METHOD_LABELS, type PurchaseStatus } from "@/lib/purchase-invoice";
 import { computedDueDay, termLabel, type DueBadge, type DueSummaryLine } from "@/lib/purchase-due";
-import { DueCell, PurchasePaymentForm, day, inputClass, primaryButton, secondaryButton, send } from "./purchase-shared";
+import { AnswerBadge, CertificateAnswerForm, DueCell, PurchasePaymentForm, day, inputClass, primaryButton, secondaryButton, send } from "./purchase-shared";
 import {
+  CERTIFICATE_ANSWER_LABELS,
+  CERTIFICATE_QUESTION,
   CERTIFICATE_STATE_LABELS,
+  SUPPLIER_KIND_LABELS,
   WITHHOLDING_BASE_LABELS,
+  answerRate,
+  answerRuleApplies,
+  type CertificateAnswerCode,
+  type SupplierKindCode,
   certificateEndDay,
   certificateState,
   netToPay,
@@ -52,7 +59,17 @@ import { monthOf, purchaseJournalHref } from "@/lib/purchase-journal";
  * banner above the list and the link to « Échéances du mois ».
  */
 
-export type PurchasePaymentRow = { id: string; paidOn: string; amount: number; method: PaymentMode; reference: string | null };
+export type PurchasePaymentRow = {
+  id: string;
+  paidOn: string;
+  amount: number;
+  method: PaymentMode;
+  reference: string | null;
+  /** Lot 7C — a payment in a foreign currency (`amount` = its DH equivalent); null = in DH. */
+  currency: string | null;
+  amountForeign: number | null;
+  exchangeRate: number | null;
+};
 
 export type PurchaseInvoiceRow = {
   id: string;
@@ -98,7 +115,15 @@ export type PurchaseInvoiceRow = {
   /** Lot 6B — « Reprise du journal des achats (…) »; null = typed on the screen. */
   importedFrom: string | null;
   payments: PurchasePaymentRow[];
-  supplier: { id: string; name: string };
+  supplier: { id: string; name: string; kind: SupplierKindCode };
+  /** Lot 7C — « attestation fournie avec cette facture : Oui / Non »; null = not answered. */
+  taxCertificateAnswer: CertificateAnswerCode | null;
+  /** Lot 7C — the owner's rule asks the answer for this supplier (national « soumis »). */
+  byAnswer: boolean;
+  /** Lot 7C — « attestation à renseigner »: no payment until answered. */
+  answerMissing: boolean;
+  /** Lot 7C — paid in its currency: the balance in it, the « écart de change »; null = in DH. */
+  foreign: { currency: string; amount: number; paid: number; remaining: number; exchangeGap: number | null } | null;
 };
 
 export type SupplierOption = {
@@ -109,10 +134,13 @@ export type SupplierOption = {
   withholdingSubject: boolean;
   taxCertificateDay: string | null;
   taxCertificateValidUntil: string | null;
+  /** Lot 7C — national / international, and an international supplier's usual currency. */
+  kind: SupplierKindCode;
+  currency: string | null;
 };
 
 type Summary = { unpaidCount: number; paidCount: number; remaining: number };
-type DueBanner = { late: DueSummaryLine; soon: DueSummaryLine; total: DueSummaryLine };
+type DueBanner = { late: DueSummaryLine; soon: DueSummaryLine; total: DueSummaryLine; toAnswer?: number };
 type ListPage = { items: PurchaseInvoiceRow[]; nextCursor: string | null; summary: Summary; due: DueBanner };
 type Filters = { vue: string; fournisseur: string; periode: string; q: string; tri: string };
 type Settings = { defaultVatRate: number; withholding: WithholdingSettings };
@@ -137,6 +165,7 @@ export function PurchaseInvoicesManager({
   journalLabLayout,
   partialPayments,
   paymentRequiresCertificate,
+  answerPerInvoice,
 }: {
   initial: ListPage;
   initialFilters: Filters;
@@ -152,12 +181,14 @@ export function PurchaseInvoicesManager({
   partialPayments: boolean;
   /** `PAYMENT_REQUIRES_TAX_CERTIFICATE` (lab-proposals.ts). */
   paymentRequiresCertificate: boolean;
+  /** `WITHHOLDING_ANSWER_PER_INVOICE` (lab-proposals.ts): the owner's rule of lot 7C. */
+  answerPerInvoice: boolean;
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [page, setPage] = useState<ListPage>(initial);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<{ id: string; panel: "pay" | "correct" | "cancel" | "payments" } | null>(null);
+  const [open, setOpen] = useState<{ id: string; panel: Panel } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -200,9 +231,9 @@ export function PurchaseInvoicesManager({
   }
 
   /** A changed invoice replaces its row in place (the pages loaded stay); the totals are re-read. */
-  function replaced(row: PurchaseInvoiceRow, message: string) {
+  function replaced(row: PurchaseInvoiceRow, message: string, keepOpen = false) {
     setNotice(message);
-    setOpen(null);
+    if (!keepOpen) setOpen(null);
     setPage((current) => ({ ...current, items: current.items.map((item) => (item.id === row.id ? row : item)) }));
     void fetch(`${query(filters)}&limit=1`)
       .then((response) => (response.ok ? response.json() : null))
@@ -244,6 +275,20 @@ export function PurchaseInvoicesManager({
       </div>
 
       <DueBannerTiles due={page.due} active={filters.vue} />
+      {answerPerInvoice && (page.due.toAnswer ?? 0) > 0 && (
+        <Link
+          href="/magasin/factures?vue=attestation"
+          data-testid="banner-to-answer"
+          aria-current={filters.vue === "attestation" ? "true" : undefined}
+          className={`mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 transition hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${filters.vue === "attestation" ? "ring-2 ring-brand/40" : ""}`}
+        >
+          <FileWarning className="h-4 w-4" aria-hidden="true" />
+          <span className="font-semibold">
+            {page.due.toAnswer} facture{(page.due.toAnswer ?? 0) > 1 ? "s" : ""} : attestation à renseigner
+          </span>
+          <span>— fournisseurs nationaux soumis à la retenue : répondez Oui / Non avant tout paiement.</span>
+        </Link>
+      )}
 
       {activeSuppliers.length === 0 && (
         <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -261,6 +306,7 @@ export function PurchaseInvoicesManager({
           settings={settings}
           today={today}
           dueAuto={dueAuto}
+          answerPerInvoice={answerPerInvoice}
           onDone={(row) => {
             setCreating(false);
             setNotice(`Facture ${row.number} enregistrée.`);
@@ -308,6 +354,7 @@ export function PurchaseInvoicesManager({
                   <InvoiceRow
                     key={invoice.id}
                     invoice={invoice}
+                    answerPerInvoice={answerPerInvoice}
                     open={open?.id === invoice.id ? open.panel : null}
                     onOpen={(panel) => {
                       setNotice("");
@@ -334,6 +381,13 @@ export function PurchaseInvoicesManager({
                             partialPayments={partialPayments}
                             paymentRequiresCertificate={paymentRequiresCertificate}
                             onDone={(row) => replaced(row, row.status === "PAYEE" ? `Facture ${row.number} payée.` : `Paiement enregistré : reste ${formatCurrency(row.remaining)}.`)}
+                            onAnswered={(row) => replaced(row, `Attestation renseignée : net à payer ${formatCurrency(row.net)}.`, true)}
+                            onError={setError}
+                          />
+                        ) : open.panel === "answer" ? (
+                          <CertificateAnswerForm
+                            invoice={invoice}
+                            onDone={(row) => replaced(row, `Attestation renseignée (${row.taxCertificateAnswer ? CERTIFICATE_ANSWER_LABELS[row.taxCertificateAnswer] : ""}) : net à payer ${formatCurrency(row.net)}.`)}
                             onError={setError}
                           />
                         ) : open.panel === "correct" ? (
@@ -343,6 +397,7 @@ export function PurchaseInvoicesManager({
                             settings={settings}
                             today={today}
                             dueAuto={dueAuto}
+                            answerPerInvoice={answerPerInvoice}
                             onDone={(row) => replaced(row, `Facture ${row.number} corrigée.`)}
                             onError={setError}
                           />
@@ -536,6 +591,7 @@ function FilterBar({ filters, suppliers, onApply }: { filters: Filters; supplier
           <option value="a_payer">À payer</option>
           <option value="en_retard">En retard</option>
           <option value="sous_7j">À échoir sous {DUE_SOON_DAYS} jours</option>
+          <option value="attestation">Attestation à renseigner</option>
           <option value="payees">Payées</option>
           <option value="annulees">Saisies annulées</option>
         </select>
@@ -584,10 +640,13 @@ function InvoiceRow({
   onOpen,
   onReopen,
   panel,
+  answerPerInvoice,
 }: {
   invoice: PurchaseInvoiceRow;
-  open: "pay" | "correct" | "cancel" | "payments" | null;
-  onOpen: (panel: "pay" | "correct" | "cancel" | "payments") => void;
+  /** `WITHHOLDING_ANSWER_PER_INVOICE`. */
+  answerPerInvoice: boolean;
+  open: Panel | null;
+  onOpen: (panel: Panel) => void;
   onReopen: () => void;
   panel: React.ReactNode;
 }) {
@@ -600,7 +659,14 @@ function InvoiceRow({
           {invoice.label && <span className="block text-xs font-normal text-slate-500">{invoice.label}</span>}
           <span className="block text-xs font-normal text-slate-500">Facture du {day(invoice.issueDay)}</span>
           {invoice.importedFrom && <span className="block text-xs font-normal text-slate-500">{invoice.importedFrom}</span>}
-          {invoice.certificate !== "VALIDE" && !cancelled && (
+          {invoice.supplier.kind === "INTERNATIONAL" && (
+            <span className="mt-1 mr-1 inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200">
+              {SUPPLIER_KIND_LABELS.INTERNATIONAL}
+            </span>
+          )}
+          {!cancelled && <AnswerBadge invoice={invoice} />}
+          {/* Lot 7C: the validity is information only under the owner's rule — not shown for an international supplier. */}
+          {invoice.certificate !== "VALIDE" && !cancelled && !invoice.byAnswer && !(answerPerInvoice && invoice.supplier.kind === "INTERNATIONAL") && (
             <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
               <FileWarning className="h-3 w-3" aria-hidden="true" />
               {CERTIFICATE_STATE_LABELS[invoice.certificate]}
@@ -631,13 +697,30 @@ function InvoiceRow({
               Retenue {formatCurrency(invoice.withholdingAmount)} · net {formatCurrency(invoice.net)}
             </span>
           )}
+          {invoice.foreign?.exchangeGap !== null && invoice.foreign?.exchangeGap !== undefined && invoice.foreign.exchangeGap !== 0 && (
+            <span className="block text-xs text-slate-500" title="Différence entre le DH payé (taux des jours de paiement) et le DH de la facture — information, rien de comptabilisé.">
+              écart de change {invoice.foreign.exchangeGap > 0 ? "+" : ""}
+              {formatCurrency(invoice.foreign.exchangeGap)}
+            </span>
+          )}
         </td>
         <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
           {cancelled ? "—" : formatCurrency(invoice.remaining)}
+          {!cancelled && invoice.foreign && invoice.status === "A_PAYER" && (
+            <span className="block text-xs font-normal text-slate-500">
+              {formatDecimal(invoice.foreign.remaining, 2)} {invoice.foreign.currency}
+            </span>
+          )}
         </td>
         <td className="px-4 py-3 text-right">
           <StatusBadge invoice={invoice} />
           <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+            {invoice.byAnswer && invoice.status !== "ANNULEE" && (invoice.answerMissing || invoice.taxCertificateAnswer === null || (invoice.status === "A_PAYER" && invoice.payments.length === 0)) && (
+              <button type="button" onClick={() => onOpen("answer")} aria-expanded={open === "answer"} className={secondaryButton}>
+                <FileWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                {invoice.taxCertificateAnswer === null ? "Renseigner l'attestation" : "Changer la réponse"}
+              </button>
+            )}
             {invoice.status === "A_PAYER" && (
               <button type="button" onClick={() => onOpen("pay")} aria-expanded={open === "pay"} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
@@ -742,6 +825,8 @@ function DueBannerTiles({ due, active }: { due: DueBanner; active: string }) {
 
 // ————— Recording or correcting an invoice —————
 
+type Panel = "pay" | "correct" | "cancel" | "payments" | "answer";
+
 /** The VAT of an invoice to correct when it was typed by hand (not HT x rate); "" otherwise. */
 function typedVat(invoice?: PurchaseInvoiceRow): string {
   if (!invoice || invoice.amountHT === null || invoice.vatAmount === null || invoice.vatRate === null) return "";
@@ -755,6 +840,7 @@ function InvoiceForm({
   settings,
   today,
   dueAuto,
+  answerPerInvoice,
   onDone,
   onError,
 }: {
@@ -765,6 +851,8 @@ function InvoiceForm({
   today: string;
   /** `PURCHASE_DUE_AUTO`: the due date computed live, « Modifier l'échéance » an explicit exception. */
   dueAuto: boolean;
+  /** `WITHHOLDING_ANSWER_PER_INVOICE`: the owner's rule (Oui / Non per invoice, no rate typed). */
+  answerPerInvoice: boolean;
   onDone: (row: PurchaseInvoiceRow) => void;
   onError: (message: string) => void;
 }) {
@@ -785,6 +873,8 @@ function InvoiceForm({
     taxCertificateProvided: invoice?.taxCertificateProvided ?? false,
     taxCertificateDate: invoice?.taxCertificateDay ?? "",
     withholdingRate: invoice?.withholdingRate !== null && invoice?.withholdingRate !== undefined ? String(invoice.withholdingRate) : "",
+    // Lot 7C — no answer chosen by default (the question is required for a national « soumis » supplier).
+    taxCertificateAnswer: (invoice?.taxCertificateAnswer ?? "") as CertificateAnswerCode | "",
     reason: "",
   });
   const [saving, setSaving] = useState(false);
@@ -796,6 +886,8 @@ function InvoiceForm({
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
   const supplier = suppliers.find((option) => option.id === values.supplierId);
+  // Lot 7C — the owner's rule: the answer Oui / Non decides the rate (national « soumis » only).
+  const byAnswer = answerPerInvoice && !!supplier && answerRuleApplies(settings.withholding.scope, supplier);
   const computedDue = supplier && parseIsoDay(values.issueDate) ? computedDueDay(values.issueDate, supplier.paymentTermDays) : null;
   const preview = useMemo(() => {
     const ht = toNumber(values.amountHT);
@@ -815,8 +907,14 @@ function InvoiceForm({
           validityMonths: settings.withholding.certificateValidityMonths,
         })
       : null;
-    const proposed = state && supplier ? proposedWithholdingRate(settings.withholding, supplier.withholdingSubject, state) : null;
-    const typedRate = parseRate(values.withholdingRate);
+    const proposed = answerPerInvoice
+      ? byAnswer && values.taxCertificateAnswer
+        ? answerRate(settings.withholding, values.taxCertificateAnswer)
+        : null
+      : state && supplier
+        ? proposedWithholdingRate(settings.withholding, supplier.withholdingSubject, state)
+        : null;
+    const typedRate = answerPerInvoice ? null : parseRate(values.withholdingRate);
     const appliedRate = typedRate !== null && !Number.isNaN(typedRate) ? typedRate : proposed;
     const withheld = Number.isFinite(ttc) && ttc > 0
       ? withholdingAmountFor(settings.withholding.base, appliedRate, { ht: hasHT ? ht : null, tva: vat, ttc })
@@ -826,9 +924,10 @@ function InvoiceForm({
       ? withholdingRefusal(settings.withholding.base, appliedRate, { ht: hasHT ? ht : null, tva: vat, ttc })
       : null;
     return { hasHT, vat, ttc, state, proposed, appliedRate, withheld, refusal, net: Number.isFinite(ttc) ? netToPay(ttc, withheld) : 0 };
-  }, [values, supplier, settings]);
-  const withholdingShown =
-    withholdingApplies(settings.withholding.scope, supplier?.withholdingSubject ?? false) || values.withholdingRate.trim() !== "";
+  }, [values, supplier, settings, answerPerInvoice, byAnswer]);
+  const withholdingShown = answerPerInvoice
+    ? byAnswer
+    : withholdingApplies(settings.withholding.scope, supplier?.withholdingSubject ?? false) || values.withholdingRate.trim() !== "";
 
   async function save() {
     if (saving) return;
@@ -841,6 +940,8 @@ function InvoiceForm({
       // Computed: the route computes it itself; only an exception carries a day.
       dueDate: dueAuto && !manual ? "" : values.dueDate,
       dueDateManual: manual,
+      // Lot 7C — under the owner's rule the rate follows the answer: none typed.
+      ...(answerPerInvoice ? { withholdingRate: "" } : {}),
     };
     const result = invoice
       ? await send(`/api/purchase-invoices/${invoice.id}`, "PUT", body)
@@ -863,11 +964,24 @@ function InvoiceForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Fournisseur</span>
-          <select value={values.supplierId} onChange={set("supplierId")} className={`mt-1 ${inputClass} bg-white`}>
+          <select
+            value={values.supplierId}
+            onChange={(event) => {
+              const next = suppliers.find((option) => option.id === event.target.value);
+              // Lot 7C — an international supplier's usual currency prefills a new invoice (editable).
+              setValues((current) => ({
+                ...current,
+                supplierId: event.target.value,
+                currency: !invoice && !current.currency && next?.kind === "INTERNATIONAL" && next.currency ? next.currency : current.currency,
+              }));
+            }}
+            className={`mt-1 ${inputClass} bg-white`}
+          >
             <option value="">Sélectionner</option>
             {suppliers.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
+                {option.kind === "INTERNATIONAL" ? " (international)" : ""}
               </option>
             ))}
           </select>
@@ -967,6 +1081,55 @@ function InvoiceForm({
 
       <fieldset className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
         <legend className="px-1 text-sm font-semibold text-slate-700">Attestation de régularité fiscale</legend>
+        {answerPerInvoice && supplier?.kind === "INTERNATIONAL" && (
+          <p className="mb-2 text-sm text-sky-800">Fournisseur international : jamais de retenue à la source.</p>
+        )}
+        {byAnswer ? (
+          <div className="flex flex-wrap items-end gap-4">
+            <div role="radiogroup" aria-labelledby="certificate-question" aria-required="true" className="text-sm" data-testid="certificate-answer">
+              <span id="certificate-question" className="block font-medium text-slate-700">
+                {CERTIFICATE_QUESTION} <span className="text-rose-600">*</span>
+              </span>
+              <span className="mt-1 flex gap-4">
+                {(["OUI", "NON"] as const).map((answer) => (
+                  <label key={answer} className="inline-flex min-h-[36px] items-center gap-2 text-slate-700">
+                    <input
+                      type="radio"
+                      name={`certificate-answer-${invoice?.id ?? "new"}`}
+                      value={answer}
+                      checked={values.taxCertificateAnswer === answer}
+                      onChange={() =>
+                        setValues((current) => ({
+                          ...current,
+                          taxCertificateAnswer: answer,
+                          taxCertificateProvided: answer === "OUI",
+                          taxCertificateDate: answer === "OUI" ? current.taxCertificateDate || current.issueDate : "",
+                        }))
+                      }
+                      className="h-4 w-4 border-slate-300 text-brand focus:ring-brand"
+                    />
+                    {CERTIFICATE_ANSWER_LABELS[answer]}
+                  </label>
+                ))}
+              </span>
+              <span className="mt-1 block text-xs text-slate-500">
+                Oui : retenue de {settings.withholding.rateWithCertificate ?? 0} % · Non : {settings.withholding.rateWithoutCertificate ?? 0} % (
+                {WITHHOLDING_BASE_LABELS[settings.withholding.base].toLowerCase()}, réglages).
+              </span>
+            </div>
+            {values.taxCertificateAnswer === "OUI" && (
+              <label className="block text-sm">
+                <span className="font-medium text-slate-700">Date de l&apos;attestation (facultatif)</span>
+                <input type="date" value={values.taxCertificateDate} max={today} onChange={set("taxCertificateDate")} className={`mt-1 ${inputClass}`} />
+              </label>
+            )}
+            {preview.state && (
+              <p className="text-xs text-slate-500">
+                Pour information : {CERTIFICATE_STATE_LABELS[preview.state].toLowerCase()} (dates des attestations).
+              </p>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-wrap items-end gap-4">
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             <input
@@ -1000,8 +1163,14 @@ function InvoiceForm({
             </p>
           )}
         </div>
+        )}
         {withholdingShown && (
           <div className="mt-3 flex flex-wrap items-end gap-4">
+            {answerPerInvoice ? (
+              <p className="text-sm text-slate-600" data-testid="withholding-rate">
+                Taux de retenue : <span className="font-semibold">{preview.appliedRate !== null ? `${formatDecimal(preview.appliedRate, 2)} %` : "— (répondez à la question)"}</span>
+              </p>
+            ) : (
             <label className="block text-sm">
               <span className="font-medium text-slate-700">Taux de retenue à la source (%)</span>
               <input
@@ -1012,10 +1181,11 @@ function InvoiceForm({
                 placeholder={preview.proposed !== null ? formatDecimal(preview.proposed, 2) : "Aucun"}
               />
             </label>
+            )}
             <p className="text-sm text-slate-600">
               Base : {WITHHOLDING_BASE_LABELS[settings.withholding.base].toLowerCase()} · retenue{" "}
-              <span className="font-semibold">{formatCurrency(preview.withheld)}</span> · net à payer{" "}
-              <span className="font-semibold">{formatCurrency(preview.net)}</span>
+              <span className="font-semibold" data-testid="preview-withheld">{formatCurrency(preview.withheld)}</span> · net à payer{" "}
+              <span className="font-semibold" data-testid="preview-net">{formatCurrency(preview.net)}</span>
             </p>
             {preview.refusal && (
               <p role="alert" className="w-full text-sm font-medium text-amber-700">
@@ -1137,6 +1307,11 @@ function PaymentsList({ invoice, onDone, onError }: { invoice: PurchaseInvoiceRo
               {payment.reference ? ` · ${payment.reference}` : ""}
             </span>
             <span className="flex items-center gap-3">
+              {payment.currency && payment.amountForeign !== null && (
+                <span className="text-xs text-slate-500">
+                  {formatDecimal(payment.amountForeign, 2)} {payment.currency} × {formatDecimal(payment.exchangeRate ?? 0, 4)} =
+                </span>
+              )}
               <span className="font-semibold tabular-nums">{formatCurrency(payment.amount)}</span>
               <button type="button" onClick={() => cancel(payment.id)} disabled={busy !== null} className={secondaryButton}>
                 {busy === payment.id ? "Annulation…" : "Annuler ce paiement"}

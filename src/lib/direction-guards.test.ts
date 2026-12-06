@@ -207,6 +207,8 @@ const CLOSED_SPACES = [
   "api/stock/",
   "api/suppliers/",
   "api/purchase-invoices/",
+  // Lot 7C — « Paiements fournisseurs ».
+  "api/purchase-payments/",
   "reception/",
   "programmation/",
   "api/programmation/",

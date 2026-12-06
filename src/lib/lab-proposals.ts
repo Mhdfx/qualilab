@@ -641,3 +641,19 @@ export const PURCHASE_DUE_AUTO = true;
  * `?format=journal` still gives the laboratory's layout.
  */
 export const PURCHASE_JOURNAL_LAB_LAYOUT = true;
+
+/**
+ * Lot 7C, the NB of 06/12 (decision of the owner, RETOUR-LABO-06-12.md
+ * §5.2): the retenue à la source applies ONLY to a NATIONAL supplier marked
+ * « soumis » (the settings' scope not « Aucune retenue »; an international
+ * supplier never); on each of its invoices « Attestation de régularité
+ * fiscale fournie avec cette facture : Oui / Non » is REQUIRED (the routes
+ * refuse an invoice without it) — Oui = the settings' rate with an
+ * attestation (75 % of the VAT), Non = the rate without (100 %); the rate
+ * is no longer typed by hand (F-11). An invoice still to pay without an
+ * answer (before lot 7C, imported) is flagged « attestation à renseigner »
+ * and no payment is recorded until it is answered. Off: the rule of lot 3D
+ * (the attestation's validity on the invoice's day, the checkbox, a rate
+ * typed by hand) — `PAYMENT_REQUIRES_TAX_CERTIFICATE` acts only then.
+ */
+export const WITHHOLDING_ANSWER_PER_INVOICE = true;

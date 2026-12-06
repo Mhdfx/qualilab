@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const { options } = parsed;
 
   const settings = await loadAchatSettings();
-  const dueList = await loadDueWindow(options, settings.withholding.certificateValidityMonths, now);
+  const dueList = await loadDueWindow(options, settings.withholding, now);
   if (!dueList) {
     return NextResponse.json(
       { error: `Trop de factures pour ce mois (${formatDecimal(MAX_DUE_WINDOW_ROWS, 0)} maximum) : retirez une option.` },

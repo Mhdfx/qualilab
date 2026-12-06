@@ -11,6 +11,8 @@ vi.mock("./lab-proposals", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lab-proposals")>()),
   PAYMENT_REQUIRES_TAX_CERTIFICATE: true,
   PURCHASE_PARTIAL_PAYMENTS: false,
+  // Lot 7C: PAYMENT_REQUIRES_TAX_CERTIFICATE acts only under the rule of lot 3D (RETOUR-LABO-06-12.md §5.2).
+  WITHHOLDING_ANSWER_PER_INVOICE: false,
 }));
 
 const { paymentCertificateRefusal, paymentAmountError } = await import("./purchase-invoice");

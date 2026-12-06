@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { parseIsoDay } from "./date-only";
+import type { CleanPurchaseInvoice } from "./achat-validation";
 import {
+  CERTIFICATE_ANSWER_REQUIRED,
   addMonths,
+  answerRate,
+  answerRuleApplies,
+  certificateAnswerMissing,
+  invoiceWithholding,
+  parseCertificateAnswer,
+  withholdingFromAnswer,
   certificateEnd,
   certificateEndDay,
   certificateState,
@@ -181,5 +189,134 @@ describe("the rate proposed and the amount withheld", () => {
     expect(parseRate("101")).toBeNaN();
     expect(parseRate("-1")).toBeNaN();
     expect(parseRate("abc")).toBeNaN();
+  });
+});
+
+// ————— Lot 7C — the owner's rule: one answer per invoice (RETOUR-LABO-06-12.md §5.2) —————
+
+/** An invoice as the form sends it — invented values. */
+function typed(overrides: Partial<CleanPurchaseInvoice> = {}): CleanPurchaseInvoice {
+  return {
+    number: "FX-7C-1",
+    label: null,
+    amount: 1200,
+    amountHT: 1000,
+    vatRate: 20,
+    vatAmount: 200,
+    issueDate: d("2026-12-01"),
+    dueDate: null,
+    dueDateManual: false,
+    currency: null,
+    amountForeign: null,
+    exchangeRate: null,
+    taxCertificateProvided: false,
+    taxCertificateDate: null,
+    withholdingRate: null,
+    taxCertificateAnswer: null,
+    ...overrides,
+  };
+}
+
+const NATIONAL_SUBJECT = { kind: "NATIONAL" as const, withholdingSubject: true, taxCertificateDate: null, taxCertificateValidUntil: null };
+const NATIONAL_FREE = { ...NATIONAL_SUBJECT, withholdingSubject: false };
+const INTERNATIONAL = { ...NATIONAL_SUBJECT, kind: "INTERNATIONAL" as const, withholdingSubject: false };
+
+describe("lot 7C — who the retenue applies to (national « soumis » only)", () => {
+  it("national « soumis », the scope not « Aucune »; international never, whatever the scope", () => {
+    expect(answerRuleApplies("FOURNISSEURS_SOUMIS", NATIONAL_SUBJECT)).toBe(true);
+    expect(answerRuleApplies("TOUS", NATIONAL_SUBJECT)).toBe(true);
+    expect(answerRuleApplies("AUCUN", NATIONAL_SUBJECT)).toBe(false);
+    expect(answerRuleApplies("FOURNISSEURS_SOUMIS", NATIONAL_FREE)).toBe(false);
+    // « Tous » reads as « soumis » under the owner's rule.
+    expect(answerRuleApplies("TOUS", NATIONAL_FREE)).toBe(false);
+    for (const scope of ["AUCUN", "FOURNISSEURS_SOUMIS", "TOUS"] as const) {
+      expect(answerRuleApplies(scope, INTERNATIONAL)).toBe(false);
+      expect(answerRuleApplies(scope, { ...INTERNATIONAL, withholdingSubject: true })).toBe(false);
+    }
+  });
+
+  it("reads « Oui » / « Non » in any case; empty = no answer; anything else is refused", () => {
+    expect(parseCertificateAnswer("OUI")).toBe("OUI");
+    expect(parseCertificateAnswer(" non ")).toBe("NON");
+    expect(parseCertificateAnswer("")).toBeNull();
+    expect(parseCertificateAnswer(null)).toBeNull();
+    expect(parseCertificateAnswer(undefined)).toBeNull();
+    expect(parseCertificateAnswer("peut-être")).toBe(false);
+    expect(parseCertificateAnswer(true)).toBe(false);
+  });
+});
+
+describe("lot 7C — Oui = the rate with an attestation (75 %), Non = without (100 %), from the settings", () => {
+  it("takes the rates from the settings, never from the code", () => {
+    expect(answerRate(settings, "OUI")).toBe(75);
+    expect(answerRate(settings, "NON")).toBe(100);
+    expect(answerRate({ ...settings, rateWithCertificate: 50 }, "OUI")).toBe(50);
+    expect(answerRate({ ...settings, rateWithoutCertificate: null }, "NON")).toBeNull();
+  });
+
+  it("withholds 75 % or 100 % of the VAT; net à payer = TTC − retenue", () => {
+    const amounts = { ht: 1000, tva: 200, ttc: 1200 };
+    const oui = withholdingFromAnswer(settings, "OUI", amounts);
+    expect(oui).toEqual({ rate: 75, amount: 150, base: "TVA", refusal: null });
+    expect(netToPay(1200, oui.amount)).toBe(1050);
+    const non = withholdingFromAnswer(settings, "NON", amounts);
+    expect(non).toEqual({ rate: 100, amount: 200, base: "TVA", refusal: null });
+    expect(netToPay(1200, non.amount)).toBe(1000);
+  });
+
+  it("refuses a rate on the VAT of a TTC-only invoice (the HT first)", () => {
+    const result = withholdingFromAnswer(settings, "NON", { ht: null, tva: null, ttc: 1200 });
+    expect(result.refusal).toMatch(/saisissez le montant HT/);
+  });
+});
+
+describe("lot 7C — invoiceWithholding (the routes' rule)", () => {
+  it("national « soumis »: refused without an answer, with the message of the NB", () => {
+    const result = invoiceWithholding(typed(), NATIONAL_SUBJECT, settings, true);
+    expect(result.refusal).toBe(CERTIFICATE_ANSWER_REQUIRED);
+    expect(result.byAnswer).toBe(true);
+    expect(result.amount).toBeNull();
+  });
+
+  it("national « soumis »: Oui → 75 %, Non → 100 % of the VAT; a typed rate is ignored (F-11)", () => {
+    const oui = invoiceWithholding(typed({ taxCertificateAnswer: "OUI", withholdingRate: 10 }), NATIONAL_SUBJECT, settings, true);
+    expect(oui).toMatchObject({ rate: 75, amount: 150, answer: "OUI", byAnswer: true, ruled: true, refusal: null });
+    // « Oui » counts as an attestation given with the invoice (information only).
+    expect(oui.certificate).toBe("VALIDE");
+    const non = invoiceWithholding(typed({ taxCertificateAnswer: "NON", withholdingRate: 10 }), NATIONAL_SUBJECT, settings, true);
+    expect(non).toMatchObject({ rate: 100, amount: 200, answer: "NON", refusal: null });
+    expect(non.certificate).toBe("ABSENTE");
+  });
+
+  it("national not « soumis », international, scope « Aucune »: nothing withheld, no answer kept", () => {
+    for (const [supplier, scope] of [
+      [NATIONAL_FREE, "FOURNISSEURS_SOUMIS"],
+      [NATIONAL_FREE, "TOUS"],
+      [INTERNATIONAL, "TOUS"],
+      [NATIONAL_SUBJECT, "AUCUN"],
+    ] as const) {
+      const result = invoiceWithholding(typed({ taxCertificateAnswer: "NON", withholdingRate: 50 }), supplier, { ...settings, scope }, true);
+      expect(result, `${supplier.kind} ${scope}`).toMatchObject({ rate: null, amount: null, answer: null, byAnswer: false, refusal: null });
+    }
+  });
+
+  it("switch off: the rule of lot 3D, untouched (the typed rate, the attestation's validity)", () => {
+    const result = invoiceWithholding(typed({ withholdingRate: 10 }), NATIONAL_SUBJECT, settings, false);
+    expect(result).toMatchObject({ rate: 10, amount: 20, byAnswer: false, ruled: false, refusal: null });
+    const proposed = invoiceWithholding(typed(), NATIONAL_SUBJECT, settings, false);
+    expect(proposed).toMatchObject({ rate: 100, amount: 200, certificate: "ABSENTE" });
+  });
+});
+
+describe("lot 7C — « attestation à renseigner »", () => {
+  it("flags an invoice to pay of a national « soumis » supplier without an answer — only under the rule", () => {
+    const toPay = { status: "A_PAYER" as const, taxCertificateAnswer: null };
+    expect(certificateAnswerMissing(toPay, NATIONAL_SUBJECT, "FOURNISSEURS_SOUMIS", true)).toBe(true);
+    expect(certificateAnswerMissing({ ...toPay, taxCertificateAnswer: "OUI" }, NATIONAL_SUBJECT, "FOURNISSEURS_SOUMIS", true)).toBe(false);
+    expect(certificateAnswerMissing({ ...toPay, status: "PAYEE" }, NATIONAL_SUBJECT, "FOURNISSEURS_SOUMIS", true)).toBe(false);
+    expect(certificateAnswerMissing(toPay, NATIONAL_FREE, "FOURNISSEURS_SOUMIS", true)).toBe(false);
+    expect(certificateAnswerMissing(toPay, INTERNATIONAL, "TOUS", true)).toBe(false);
+    expect(certificateAnswerMissing(toPay, NATIONAL_SUBJECT, "AUCUN", true)).toBe(false);
+    expect(certificateAnswerMissing(toPay, NATIONAL_SUBJECT, "FOURNISSEURS_SOUMIS", false)).toBe(false);
   });
 });

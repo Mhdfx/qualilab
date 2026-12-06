@@ -1564,9 +1564,32 @@ model Supplier {
   taxCertificateDate       DateTime? @db.Date
   taxCertificateValidUntil DateTime? @db.Date
 
+  // ---- Lot 7C (RETOUR-LABO-06-12.md §5.1, point 4 of 06/12)
+  /// National or international. Never changed silently: the screen proposes
+  /// « Marquer international » for a national supplier holding invoices in a
+  /// foreign currency, the user confirms (journalled SUPPLIER_KIND_CHANGED).
+  /// An international supplier is never « soumis à la retenue ».
+  kind                     SupplierKind @default(NATIONAL)
+  /// The usual currency of an international supplier (ISO code), to prefill
+  /// its invoices; null = none.
+  currency                 String?
+
   invoices PurchaseInvoice[]
 
   @@index([archived, name])
+}
+
+/// Lot 7C — a supplier's type (point 4 of 06/12).
+enum SupplierKind {
+  NATIONAL
+  INTERNATIONAL
+}
+
+/// Lot 7C — « Attestation de régularité fiscale fournie avec cette
+/// facture : Oui / Non » (the NB of 06/12, the owner's rule).
+enum TaxCertificateAnswer {
+  OUI
+  NON
 }
 
 enum PurchaseInvoiceStatus {
@@ -1699,6 +1722,14 @@ model PurchaseInvoice {
   importedCells          Json?
   /// Lot 7B — the row's number in the imported file (the journal's order).
   importedLine           Int?
+  /// Lot 7C (RETOUR-LABO-06-12.md §5.2) — the answer to « attestation
+  /// fournie avec cette facture » for a national supplier « soumis »: OUI =
+  /// the settings' rate with an attestation (75 % of the VAT), NON = the
+  /// rate without (100 %). Null = not answered (an invoice of before lot 7C,
+  /// or imported): « attestation à renseigner », no payment until answered.
+  /// The old `taxCertificateProvided` is history, never reread as an answer.
+  taxCertificateAnswer     TaxCertificateAnswer?
+  taxCertificateAnsweredAt DateTime?
 
   payments PurchasePayment[]
 
@@ -1722,6 +1753,13 @@ model PurchasePayment {
   /// Who recorded it (the journal names them too).
   createdById String?
   createdAt   DateTime        @default(now())
+  /// Lot 7C (RETOUR-LABO-06-12.md §5.3) — a payment of an invoice in a
+  /// foreign currency: the amount in that currency and the exchange rate of
+  /// the payment's day; `amount` holds its DH equivalent (amount x rate, to
+  /// the centime). Null = a payment in DH.
+  currency      String?
+  amountForeign Decimal?        @db.Decimal(12, 2)
+  exchangeRate  Decimal?        @db.Decimal(12, 6)
 
   @@index([invoiceId])
   @@index([paidOn])

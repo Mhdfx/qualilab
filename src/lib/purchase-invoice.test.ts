@@ -81,12 +81,15 @@ describe("a payment's amount", () => {
 
   it("PAYMENT_REQUIRES_TAX_CERTIFICATE: off, every payment goes on; on, only a covered invoice is paid", () => {
     const refusal = "Aucune attestation de régularité fiscale valide ne couvre cette facture : enregistrez-la avant le paiement.";
-    for (const state of ["VALIDE", "EXPIREE", "ABSENTE"] as const) expect(paymentCertificateRefusal(state, false)).toBeNull();
-    expect(paymentCertificateRefusal("VALIDE", true)).toBeNull();
-    expect(paymentCertificateRefusal("EXPIREE", true)).toBe(refusal);
-    expect(paymentCertificateRefusal("ABSENTE", true)).toBe(refusal);
+    // Under the rule of lot 3D (WITHHOLDING_ANSWER_PER_INVOICE off).
+    for (const state of ["VALIDE", "EXPIREE", "ABSENTE"] as const) expect(paymentCertificateRefusal(state, false, false)).toBeNull();
+    expect(paymentCertificateRefusal("VALIDE", true, false)).toBeNull();
+    expect(paymentCertificateRefusal("EXPIREE", true, false)).toBe(refusal);
+    expect(paymentCertificateRefusal("ABSENTE", true, false)).toBe(refusal);
     // The default reads the switch (off).
     expect(paymentCertificateRefusal("ABSENTE")).toBeNull();
+    // Lot 7C: under the owner's rule (on) the answer per invoice decides — the validity never blocks.
+    expect(paymentCertificateRefusal("ABSENTE", true, true)).toBeNull();
   });
 });
 

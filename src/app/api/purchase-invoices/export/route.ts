@@ -7,6 +7,8 @@ import { formatDecimal } from "@/lib/labels";
 import { labDayOf } from "@/lib/lab-time";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { PURCHASE_INVOICE_INCLUDE, invoiceCertificate } from "@/lib/purchase-invoices-server";
+import { certificateAnswerMissing } from "@/lib/withholding";
+import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 import { labJournalRows } from "@/lib/purchase-journal-lab";
 import { labJournalWorkbook } from "@/lib/purchase-journal-lab-workbook";
 import {
@@ -156,7 +158,12 @@ export async function GET(request: Request) {
     }
 
     const now = new Date();
-    const journalInput = invoices.map((invoice) => ({ ...invoice, certificate: invoiceCertificate(invoice, months) }));
+    const journalInput = invoices.map((invoice) => ({
+      ...invoice,
+      certificate: invoiceCertificate(invoice, months),
+      // Lot 7C — the answer per invoice and « à renseigner » (the owner's rule).
+      answerMissing: certificateAnswerMissing(invoice, invoice.supplier, settings.withholding.scope, WITHHOLDING_ANSWER_PER_INVOICE),
+    }));
     const rows = purchaseJournalRows(journalInput, { now, labDay: labDayOf });
     const totals = purchaseJournalTotals(rows);
     const retenues = withholdingRows(journalInput, settings.withholding.base);

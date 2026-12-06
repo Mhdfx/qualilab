@@ -176,6 +176,10 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   // Lot 7A — « Échéances du mois » (RETOUR-LABO-06-12.md §3.2).
   PURCHASE_DUE_LIST_EXPORTED: "Échéances du mois exportées",
   PURCHASE_IMPORT_CELLS_ATTACHED: "Cellules d'origine rattachées (journal des achats)",
+  // Lot 7C — fournisseurs nationaux / internationaux, attestation par facture, paiements (RETOUR-LABO-06-12.md §5).
+  SUPPLIER_KIND_CHANGED: "Type de fournisseur changé (national / international)",
+  PURCHASE_CERTIFICATE_ANSWERED: "Attestation fiscale renseignée sur une facture fournisseur",
+  PURCHASE_PAYMENTS_EXPORTED: "Paiements fournisseurs exportés",
 };
 
 /** The French wording of an action; an unknown code is shown as it was written. */

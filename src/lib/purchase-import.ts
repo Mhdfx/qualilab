@@ -10,6 +10,7 @@ import {
   PURCHASE_IMPORT_EMPTY_STATUS_UNPAID,
   PURCHASE_IMPORT_UNNUMBERED,
   PURCHASE_IMPORT_WITHHOLDING,
+  WITHHOLDING_ANSWER_PER_INVOICE,
 } from "./lab-proposals";
 
 /**
@@ -735,6 +736,8 @@ export type ExistingSupplier = {
   withholdingSubject: boolean;
   taxCertificateDate: Date | null;
   taxCertificateValidUntil: Date | null;
+  /** Lot 7C — an international supplier withholds nothing (the owner's rule); absent = national. */
+  kind?: "NATIONAL" | "INTERNATIONAL";
 };
 
 export type ExistingInvoice = { issueDay: string; amount: number; status: "A_PAYER" | "PAYEE" | "ANNULEE" };
@@ -888,7 +891,9 @@ export function planPurchaseJournal(journal: PurchaseJournal, context: PlanConte
 
     const supplierFacts = known ?? { withholdingSubject: false, taxCertificateDate: null, taxCertificateValidUntil: null };
     let withholding: InvoicePlan["withholding"];
-    if (mode === "NEVER" || draft.status === "PAYEE") {
+    // Lot 7C — an invoice of a supplier already marked international withholds nothing (`WITHHOLDING_ANSWER_PER_INVOICE`).
+    const international = WITHHOLDING_ANSWER_PER_INVOICE && known?.kind === "INTERNATIONAL";
+    if (mode === "NEVER" || draft.status === "PAYEE" || international) {
       // Paid: what was paid was the TTC — nothing withheld; the attestation's state is recorded, as the form does.
       withholding = {
         rate: null,

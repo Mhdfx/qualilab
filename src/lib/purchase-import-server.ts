@@ -51,6 +51,7 @@ export async function purchasePlanFromDatabase(
       withholdingSubject: true,
       taxCertificateDate: true,
       taxCertificateValidUntil: true,
+      kind: true,
     },
     orderBy: [{ archived: "asc" }, { createdAt: "asc" }],
   });

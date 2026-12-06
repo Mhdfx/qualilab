@@ -25,7 +25,7 @@
 | Plan | `RETOUR-LABO-06-12.md`, ce journal | ✅ 06/12 | — (documents seulement) | « Lot 7 : plan (retour labo 06/12 — journal des achats) » |
 | 7A | A1 `computedDueDay` / `dueBadge` + migration `lot7_echeance` ; A2 routes (calcul serveur, dérogation) ; A3 formulaire, colonne, badge, tri, bandeau ; A4 « Échéances du mois » (route, page, export, paiement) | ✅ 06/12 | tsc 0 · eslint 0 · vitest 226 fichiers / 4 098 tests · e2e local V25 46/46 | « Lot 7A : échéance automatique et visible, fenêtre « Échéances du mois » » |
 | 7B | B1 cellules d'origine (lecteur typé, migration `lot7_journal_cellules`, import) ; B2 « Rattacher les cellules d'origine » ; B3 « Journal des achats » au format du fichier ; B4 « Journal détaillé » ; B5 aller-retour (synthétique + vrai fichier) | ✅ 06/12 | tsc 0 · eslint 0 · vitest 230 fichiers / 4 128 tests · aller-retour local V25 19/19 (0 différence avec le .xls) · écrans V25 24/24 | « Lot 7B : export du journal des achats au format du fichier initial + journal détaillé » |
-| 7C | C1 migration `lot7_fournisseurs_paiements` ; C2 retenue + réponse Oui / Non obligatoire ; C3 type de fournisseur + proposition « factures en devise » ; C4 « Renseigner l'attestation », paiement bloqué ; C5 paiements en devise ; C6 vue « Paiements fournisseurs » | ⬜ | | |
+| 7C | C1 migration `lot7_fournisseurs_paiements` ; C2 retenue + réponse Oui / Non obligatoire ; C3 type de fournisseur + proposition « factures en devise » ; C4 « Renseigner l'attestation », paiement bloqué ; C5 paiements en devise ; C6 vue « Paiements fournisseurs » | ✅ 06/12 | tsc 0 · eslint 0 · vitest 235 fichiers / 4 178 tests · e2e local V25 7C 58/58 (7A 46/46, 7B aller-retour 19/19, 7B écrans 24/24) | « Lot 7C : fournisseurs nationaux / internationaux, paiements, attestation fiscale par facture » |
 | Relecture | relecture hostile de 7A / 7B / 7C (et de ses correctifs), corrections | ⬜ | | |
 | Audit | fonctionnel + technique complet (tous rôles, toutes pages, navigateur, performances, erreurs, cohérence, sécurité), corrections sans décision du laboratoire | ⬜ | | |
 | Vérification | contrôles, `npm run build`, recette locale V25 (synthétique + vrai fichier), régressions, documents (HANDOFF §8, TESTPLAN, DEPLOY « Lot 7 ») | ⬜ | | |
@@ -84,3 +84,31 @@ Interrupteurs prévus (défaut) : `PURCHASE_DUE_AUTO` ON, `PURCHASE_JOURNAL_LAB_
   Écarts au plan : l'en-tête lu n'est pas stocké par ligne (les 13 colonnes sont rangées dans l'ordre du fichier à la
   lecture) ; le rattachement est un mode de la route d'import, pas une route sœur (aucune route nouvelle). Prochaine
   étape : 7C.
+- 06/12 — **7C construit** (local, non poussé, production non touchée) : migration additive
+  `20261206030000_lot7_fournisseurs_paiements` (`Supplier.kind` NATIONAL par défaut + `currency`,
+  `PurchaseInvoice.taxCertificateAnswer` / `taxCertificateAnsweredAt` NULL, `PurchasePayment.currency /
+  amountForeign / exchangeRate` NULL — aucune ligne réécrite, `taxCertificateProvided` jamais relu comme réponse) ;
+  interrupteur `WITHHOLDING_ANSWER_PER_INVOICE` ON. Règle (`withholding.ts` : `answerRuleApplies`, `answerRate`,
+  `withholdingFromAnswer`, `invoiceWithholding`, `certificateAnswerMissing`) : retenue seulement national + soumis
+  (portée ≠ « Aucune » ; « Tous » se lit comme « soumis »), Oui = taux avec (75 %), Non = taux sans (100 %), taux
+  plus saisissable (F-11), international jamais ; routes `POST`/`PUT /api/purchase-invoices` refusent sans réponse
+  (400 « Répondez : … ») ; « attestation à renseigner » (badge, vue `vue=attestation`, bandeau `due.toAnswer`), paiement
+  409 tant qu'elle manque ; `PATCH /api/purchase-invoices/[id]/attestation` (`purchase-certificate-answer.ts` : à payer =
+  retenue recalculée, refus si net < payé ou HT manquant ; payée = réponse seule, F-7 ; journalisé
+  `PURCHASE_CERTIFICATE_ANSWERED`) ; `PAYMENT_REQUIRES_TAX_CERTIFICATE` n'agit plus que sous OFF. Fournisseurs : type +
+  devise (fiche, liste, filtre), international « soumis » refusé par la route, « À vérifier — factures en devise » +
+  « Marquer international » (confirmation, `SUPPLIER_KIND_CHANGED`) ; l'import 6B ne retient rien pour un fournisseur
+  déjà international (sinon inchangé). Paiements en devise (`purchase-invoice.ts` : `paysInCurrency`,
+  `foreignBalance`, solde mesuré en devise, équivalent DH = montant × taux au centime, « écart de change »
+  information). Vue « Paiements fournisseurs » `/magasin/paiements` + `GET /api/purchase-payments` (+ `format=xlsx`,
+  `PURCHASE_PAYMENTS_EXPORTED`) : filtres type / fournisseur / mois ou du-au / mode, totaux par type et par devise,
+  note des factures « payées » sans paiement détaillé ; entrée de menu. Net à payer partout (liste, fenêtre du mois,
+  journal détaillé + colonnes « Type de fournisseur » / « Attestation avec la facture » ; le « Journal des achats »
+  garde ses 13 colonnes). Tests : `withholding.test.ts` (étendu), `purchase-currency.test.ts`,
+  `purchase-certificate-answer.test.ts`, `supplier-payments.test.ts`, `purchase-7c-route.test.ts`,
+  `lab-proposals-7c-back.test.ts`, `purchase-import.test.ts` (+1), `purchase-journal.test.ts` (+1) ; tests mis à jour
+  exprès : `lab-proposals-3d.test.ts` / `purchase-invoice.test.ts` (le blocage par validité n'agit que sous OFF) ;
+  gardes : `api/purchase-payments/` ajouté à `price-access-guards` (module magasin + routes épinglées : attestation,
+  paiements, page), `direction-guards`, `technician-guards`. Réglages locaux alignés (soumis, TVA, 75 / 100) par la
+  recette `.ui-tests/v25-lot7c-local.mjs` (non suivi) 58/58 ; scripts 7B ajustés (27 colonnes du journal détaillé,
+  imports synthétiques « TEST UI » exclus du contrôle « aucune cellule ailleurs »). Prochaine étape : relecture hostile.

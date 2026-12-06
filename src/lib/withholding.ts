@@ -245,3 +245,129 @@ export function withholdingFor(
   const amount = withholdingAmountFor(base, rate, amounts);
   return { rate, amount, base, certificate, refusal: withholdingRefusal(base, rate, amounts) };
 }
+
+// ————— Lot 7C — the owner's rule: one answer per invoice (RETOUR-LABO-06-12.md §5.2) —————
+
+export type SupplierKindCode = "NATIONAL" | "INTERNATIONAL";
+export type CertificateAnswerCode = "OUI" | "NON";
+
+export const SUPPLIER_KIND_LABELS: Record<SupplierKindCode, string> = {
+  NATIONAL: "National",
+  INTERNATIONAL: "International",
+};
+
+export const CERTIFICATE_ANSWER_LABELS: Record<CertificateAnswerCode, string> = { OUI: "Oui", NON: "Non" };
+
+/** The question of the form, and the refusal of a route that receives no answer. */
+export const CERTIFICATE_QUESTION = "Attestation de régularité fiscale fournie avec cette facture";
+export const CERTIFICATE_ANSWER_REQUIRED = "Répondez : l'attestation est-elle fournie avec cette facture ?";
+/** The 409 of a payment while the answer is missing. */
+export const CERTIFICATE_ANSWER_MISSING =
+  "Attestation à renseigner : indiquez d'abord si l'attestation de régularité fiscale est fournie avec cette facture (Oui / Non) — « Renseigner l'attestation » ; aucun paiement n'est enregistré avant.";
+
+/** « OUI » / « NON » (any case, « oui », « non »); null for empty; NaN-like `false` for anything else. */
+export function parseCertificateAnswer(value: unknown): CertificateAnswerCode | null | false {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim().toUpperCase();
+  if (text === "") return null;
+  return text === "OUI" || text === "NON" ? text : false;
+}
+
+export type WithholdingSupplierFacts = {
+  kind: SupplierKindCode;
+  withholdingSubject: boolean;
+  taxCertificateDate: Date | null;
+  taxCertificateValidUntil: Date | null;
+};
+
+/**
+ * Whether the owner's rule withholds on a supplier's invoices: a NATIONAL
+ * supplier marked « soumis », the settings' scope not « Aucune retenue »
+ * (the scope « Tous » reads as « soumis » here: the owner named the
+ * national « soumis » only). An international supplier: never.
+ */
+export function answerRuleApplies(scope: WithholdingScopeCode, supplier: { kind: SupplierKindCode; withholdingSubject: boolean }): boolean {
+  return scope !== "AUCUN" && supplier.kind === "NATIONAL" && supplier.withholdingSubject;
+}
+
+/** The settings' rate an answer gives: OUI = with an attestation (75 %), NON = without (100 %). */
+export function answerRate(settings: WithholdingSettings, answer: CertificateAnswerCode): number | null {
+  return answer === "OUI" ? settings.rateWithCertificate : settings.rateWithoutCertificate;
+}
+
+/**
+ * The retenue an answer gives on an invoice's amounts: rate (settings),
+ * amount on the settings' base, and the routes' refusal (a rate on the HT or
+ * the TVA of a TTC-only invoice; a retenue taking the whole TTC).
+ */
+export function withholdingFromAnswer(
+  settings: WithholdingSettings,
+  answer: CertificateAnswerCode,
+  amounts: InvoiceAmounts
+): { rate: number | null; amount: number | null; base: WithholdingBaseCode; refusal: string | null } {
+  const rate = answerRate(settings, answer);
+  const base = settings.base;
+  if (rate === null || rate === 0) return { rate: rate === 0 ? 0 : null, amount: null, base, refusal: null };
+  return { rate, amount: withholdingAmountFor(base, rate, amounts), base, refusal: withholdingRefusal(base, rate, amounts) };
+}
+
+/**
+ * Whether an invoice is « attestation à renseigner »: still to pay, of a
+ * supplier the rule withholds on, without an answer (before lot 7C, or
+ * imported). No payment is recorded while it is.
+ */
+export function certificateAnswerMissing(
+  invoice: { status: "A_PAYER" | "PAYEE" | "ANNULEE"; taxCertificateAnswer: CertificateAnswerCode | null },
+  supplier: { kind: SupplierKindCode; withholdingSubject: boolean },
+  scope: WithholdingScopeCode,
+  answerPerInvoice: boolean
+): boolean {
+  return answerPerInvoice && invoice.status === "A_PAYER" && invoice.taxCertificateAnswer === null && answerRuleApplies(scope, supplier);
+}
+
+/**
+ * The retenue of an invoice recorded or corrected on the screen (lot 7C):
+ * - switch on (`WITHHOLDING_ANSWER_PER_INVOICE`): the owner's rule — a
+ *   national « soumis » supplier needs the answer (refused without it), the
+ *   rate follows it (a rate typed is ignored, F-11); any other supplier
+ *   withholds nothing and keeps no answer. The attestation's state stays
+ *   computed from the dates, for information (an « Oui » counts as one given
+ *   with the invoice);
+ * - off: the rule of lot 3D (`withholdingFor`).
+ */
+export function invoiceWithholding(
+  value: CleanPurchaseInvoice,
+  supplier: WithholdingSupplierFacts,
+  settings: WithholdingSettings,
+  answerPerInvoice: boolean
+): {
+  rate: number | null;
+  amount: number | null;
+  base: WithholdingBaseCode;
+  certificate: CertificateState;
+  /** The answer to store (null when the rule does not ask it). */
+  answer: CertificateAnswerCode | null;
+  /** Whether the invoice is under the owner's rule (the answer asked). */
+  byAnswer: boolean;
+  /** Whether the owner's rule is on (`answerPerInvoice`): off, a stored answer is left as it is. */
+  ruled: boolean;
+  refusal: string | null;
+} {
+  if (!answerPerInvoice) return { ...withholdingFor(value, supplier, settings), answer: null, byAnswer: false, ruled: false };
+  const byAnswer = answerRuleApplies(settings.scope, supplier);
+  const answer = byAnswer ? value.taxCertificateAnswer : null;
+  const provided = byAnswer ? answer === "OUI" : value.taxCertificateProvided;
+  const certificate = certificateState({
+    issueDate: value.issueDate,
+    invoiceProvided: provided,
+    invoiceCertificateDate: provided ? value.taxCertificateDate : null,
+    supplierCertificateDate: supplier.taxCertificateDate,
+    supplierCertificateValidUntil: supplier.taxCertificateValidUntil,
+    validityMonths: settings.certificateValidityMonths,
+  });
+  const base = settings.base;
+  if (!byAnswer) return { rate: null, amount: null, base, certificate, answer: null, byAnswer, ruled: true, refusal: null };
+  if (!answer) return { rate: null, amount: null, base, certificate, answer: null, byAnswer, ruled: true, refusal: CERTIFICATE_ANSWER_REQUIRED };
+  const computed = withholdingFromAnswer(settings, answer, { ht: value.amountHT, tva: value.vatAmount, ttc: value.amount });
+  return { ...computed, certificate, answer, byAnswer, ruled: true, refusal: computed.refusal };
+}

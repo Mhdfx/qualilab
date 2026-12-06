@@ -5,7 +5,16 @@ import { prisma } from "@/lib/prisma";
 import { validateSupplier } from "@/lib/achat-validation";
 import { isoDayOf } from "@/lib/date-only";
 
-/** Edit or archive one supplier (lot 3D, M7: « soumis à la retenue », the attestation de régularité fiscale). */
+/**
+ * Edit or archive one supplier (lot 3D, M7: « soumis à la retenue », the
+ * attestation de régularité fiscale). Lot 7C (RETOUR-LABO-06-12.md §5.1):
+ * its type — national / international — and an international supplier's
+ * currency; an international supplier « soumis » is refused (the owner's
+ * rule); a change of type is journalled `SUPPLIER_KIND_CHANGED` (the
+ * proposal « Marquer international » of /magasin/fournisseurs sends it,
+ * after an explicit confirmation). Its invoices already recorded keep their
+ * retenue (rule of 01/11).
+ */
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -57,6 +66,8 @@ export async function PATCH(
     withholdingSubject: existing.withholdingSubject,
     taxCertificateDate: existing.taxCertificateDate ? isoDayOf(existing.taxCertificateDate) : "",
     taxCertificateValidUntil: existing.taxCertificateValidUntil ? isoDayOf(existing.taxCertificateValidUntil) : "",
+    kind: existing.kind,
+    currency: existing.currency,
     ...input,
   });
   if (!validated.ok) {
@@ -81,6 +92,20 @@ export async function PATCH(
     data: validated.value,
   });
 
+  if (supplier.kind !== existing.kind) {
+    await logAudit({
+      actorId: session.id,
+      action: "SUPPLIER_KIND_CHANGED",
+      entity: "Supplier",
+      entityId: id,
+      metadata: {
+        name: supplier.name,
+        before: { kind: existing.kind, withholdingSubject: existing.withholdingSubject, currency: existing.currency },
+        after: { kind: supplier.kind, withholdingSubject: supplier.withholdingSubject, currency: supplier.currency },
+      },
+    });
+  }
+
   await logAudit({
     actorId: session.id,
     action: "SUPPLIER_UPDATED",
@@ -89,12 +114,16 @@ export async function PATCH(
     metadata: {
       name: supplier.name,
       before: {
+        kind: existing.kind,
+        currency: existing.currency,
         paymentTermDays: existing.paymentTermDays,
         withholdingSubject: existing.withholdingSubject,
         taxCertificateDate: existing.taxCertificateDate ? isoDayOf(existing.taxCertificateDate) : null,
         taxCertificateValidUntil: existing.taxCertificateValidUntil ? isoDayOf(existing.taxCertificateValidUntil) : null,
       },
       after: {
+        kind: supplier.kind,
+        currency: supplier.currency,
         paymentTermDays: supplier.paymentTermDays,
         withholdingSubject: supplier.withholdingSubject,
         taxCertificateDate: supplier.taxCertificateDate ? isoDayOf(supplier.taxCertificateDate) : null,

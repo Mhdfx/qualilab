@@ -8,9 +8,10 @@ import { isoDayOf } from "./date-only";
 import { labDayOf } from "./lab-time";
 import { validatePurchasePayment } from "./achat-validation";
 import { loadAchatSettings } from "./achat-settings";
-import { paymentAmountError, paymentCertificateRefusal, purchaseBalance } from "./purchase-invoice";
-import { PURCHASE_PARTIAL_PAYMENTS } from "./lab-proposals";
-import { PURCHASE_INVOICE_INCLUDE, invoiceCertificate, purchaseInvoiceView } from "./purchase-invoices-server";
+import { foreignBalance, paymentAmountError, paymentCertificateRefusal, paysInCurrency, purchaseBalance } from "./purchase-invoice";
+import { PURCHASE_PARTIAL_PAYMENTS, WITHHOLDING_ANSWER_PER_INVOICE } from "./lab-proposals";
+import { CERTIFICATE_ANSWER_MISSING, certificateAnswerMissing } from "./withholding";
+import { PURCHASE_INVOICE_INCLUDE, invoiceCertificate, purchaseFiguresOf, purchaseInvoiceView } from "./purchase-invoices-server";
 
 /**
  * Paying a supplier invoice (lot 3D, RETOUR-LABO-28-10.md M1, M6): a payment
@@ -19,6 +20,14 @@ import { PURCHASE_INVOICE_INCLUDE, invoiceCertificate, purchaseInvoiceView } fro
  * the invoice's row first (`SELECT … FOR UPDATE`): two payments racing, or
  * a payment racing a correction, run one after the other and the second
  * reads what the first wrote — never a double payment.
+ *
+ * Lot 7C (RETOUR-LABO-06-12.md §5.2, §5.3): an invoice « attestation à
+ * renseigner » (national « soumis », to pay, no answer) is refused with a
+ * 409 (`CERTIFICATE_ANSWER_MISSING`); an invoice in a foreign currency
+ * (`paysInCurrency`) is paid in it — the amount in the currency (empty =
+ * all that is left in it) and the day's rate; its DH equivalent (amount x
+ * rate, to the centime) is kept in `amount`; it is « Payée » once the
+ * amounts in the currency reach its own.
  */
 
 /** Locks the invoice's row for the rest of the transaction. */
@@ -26,7 +35,6 @@ export async function lockPurchaseInvoice(tx: Prisma.TransactionClient, id: stri
   await tx.$queryRaw`SELECT \`id\` FROM \`PurchaseInvoice\` WHERE \`id\` = ${id} FOR UPDATE`;
 }
 
-const optional = (value: unknown) => (value === null || value === undefined ? null : toMoney(value as string));
 
 class Refusal extends Error {
   constructor(message: string, readonly status: number) {
@@ -45,34 +53,57 @@ export async function recordPurchasePayment(id: string, input: Record<string, un
     );
   }
 
+  const settings = await loadAchatSettings();
+  // Lot 7C — the answer « attestation fournie avec cette facture » first: no payment without it.
+  if (certificateAnswerMissing(invoice, invoice.supplier, settings.withholding.scope, WITHHOLDING_ANSWER_PER_INVOICE)) {
+    return NextResponse.json({ error: CERTIFICATE_ANSWER_MISSING, answerMissing: true }, { status: 409 });
+  }
+
   const now = new Date();
-  const validated = validatePurchasePayment(input, { today: labDayOf(now), issueDay: isoDayOf(invoice.issueDate) });
+  const inCurrency = paysInCurrency(purchaseFiguresOf(invoice)) ? invoice.currency : null;
+  const validated = validatePurchasePayment(input, { today: labDayOf(now), issueDay: isoDayOf(invoice.issueDate), currency: inCurrency });
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
 
-  const settings = await loadAchatSettings();
   const months = settings.withholding.certificateValidityMonths;
   const certificate = invoiceCertificate(invoice, months);
   const certificateRefusal = paymentCertificateRefusal(certificate);
   if (certificateRefusal) return NextResponse.json({ error: certificateRefusal }, { status: 400 });
 
-  let outcome: { amount: number; settled: boolean; remainingAfter: number };
+  let outcome: { amount: number; settled: boolean; remainingAfter: number; amountForeign: number | null };
   try {
     outcome = await prisma.$transaction(async (tx) => {
       await lockPurchaseInvoice(tx, id);
       const current = await tx.purchaseInvoice.findUnique({
         where: { id },
-        select: { status: true, amount: true, withholdingAmount: true, payments: { select: { amount: true } } },
+        select: {
+          status: true,
+          amount: true,
+          withholdingAmount: true,
+          amountForeign: true,
+          payments: { select: { amount: true, amountForeign: true } },
+        },
       });
       if (!current || current.status !== "A_PAYER") throw new Refusal("Cette facture n'est plus à payer.", 409);
-      const { remaining } = purchaseBalance({
-        status: "A_PAYER",
-        amount: toMoney(current.amount),
-        withholdingAmount: optional(current.withholdingAmount),
-        payments: current.payments.map((payment) => toMoney(payment.amount)),
-      });
-      const amount = validated.value.amount ?? remaining;
-      const refusal = paymentAmountError(amount, remaining, PURCHASE_PARTIAL_PAYMENTS);
-      if (refusal) throw new Refusal(refusal, 400);
+      const figures = purchaseFiguresOf({ ...current, status: "A_PAYER" });
+      const foreign = inCurrency ? foreignBalance(figures) : null;
+      let amount: number;
+      let amountForeign: number | null = null;
+      let remainingAfter: number;
+      if (foreign && inCurrency && validated.value.exchangeRate !== null) {
+        // In the currency: measured in it; the DH equivalent at the day's rate, to the centime.
+        amountForeign = validated.value.amountForeign ?? foreign.remaining;
+        const refusal = paymentAmountError(amountForeign, foreign.remaining, PURCHASE_PARTIAL_PAYMENTS, inCurrency);
+        if (refusal) throw new Refusal(refusal, 400);
+        amount = Math.round(Math.round(amountForeign * 100) * validated.value.exchangeRate) / 100;
+        if (amount <= 0) throw new Refusal("L'équivalent en DH du paiement doit être positif : vérifiez le taux de change.", 400);
+        remainingAfter = (Math.round(foreign.remaining * 100) - Math.round(amountForeign * 100)) / 100;
+      } else {
+        const { remaining } = purchaseBalance(figures);
+        amount = validated.value.amount ?? remaining;
+        const refusal = paymentAmountError(amount, remaining, PURCHASE_PARTIAL_PAYMENTS);
+        if (refusal) throw new Refusal(refusal, 400);
+        remainingAfter = (Math.round(remaining * 100) - Math.round(amount * 100)) / 100;
+      }
 
       await tx.purchasePayment.create({
         data: {
@@ -82,9 +113,9 @@ export async function recordPurchasePayment(id: string, input: Record<string, un
           method: validated.value.method,
           reference: validated.value.reference,
           createdById: actorId,
+          ...(amountForeign !== null ? { currency: inCurrency, amountForeign, exchangeRate: validated.value.exchangeRate } : {}),
         },
       });
-      const remainingAfter = (Math.round(remaining * 100) - Math.round(amount * 100)) / 100;
       const settled = remainingAfter <= 0;
       if (settled) {
         await tx.purchaseInvoice.updateMany({
@@ -97,7 +128,7 @@ export async function recordPurchasePayment(id: string, input: Record<string, un
           },
         });
       }
-      return { amount, settled, remainingAfter };
+      return { amount, settled, remainingAfter, amountForeign };
     });
   } catch (error) {
     if (error instanceof Refusal) return NextResponse.json({ error: error.message }, { status: error.status });
@@ -119,11 +150,14 @@ export async function recordPurchasePayment(id: string, input: Record<string, un
       reference: validated.value.reference,
       remaining: Math.max(0, outcome.remainingAfter),
       certificate,
+      ...(outcome.amountForeign !== null
+        ? { currency: inCurrency, amountForeign: outcome.amountForeign, exchangeRate: validated.value.exchangeRate }
+        : {}),
     },
   });
 
   const fresh = await prisma.purchaseInvoice.findUniqueOrThrow({ where: { id }, include: PURCHASE_INVOICE_INCLUDE });
-  return NextResponse.json(purchaseInvoiceView(fresh, months, now), { status: 201 });
+  return NextResponse.json(purchaseInvoiceView(fresh, settings.withholding, now), { status: 201 });
 }
 
 /**
@@ -188,5 +222,5 @@ export async function removePurchasePayments(id: string, paymentId: string | nul
 
   const settings = await loadAchatSettings();
   const fresh = await prisma.purchaseInvoice.findUniqueOrThrow({ where: { id }, include: PURCHASE_INVOICE_INCLUDE });
-  return NextResponse.json(purchaseInvoiceView(fresh, settings.withholding.certificateValidityMonths));
+  return NextResponse.json(purchaseInvoiceView(fresh, settings.withholding));
 }

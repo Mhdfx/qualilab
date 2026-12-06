@@ -39,7 +39,7 @@ export default async function MagasinPage() {
       include: PURCHASE_INVOICE_INCLUDE,
     }),
   ]);
-  const unpaid = unpaidRows.map((invoice) => purchaseInvoiceView(invoice, settings.withholding.certificateValidityMonths, now));
+  const unpaid = unpaidRows.map((invoice) => purchaseInvoiceView(invoice, settings.withholding, now));
 
   const lowItems = items.filter((item) => item.low);
   // M4 — the expired first, then those expiring within the window.

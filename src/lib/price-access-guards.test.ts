@@ -182,7 +182,8 @@ const JOURNAL_ONLY: Record<string, string> = {
  */
 // Lot 3D (RETOUR-LABO-28-10.md M5): the stock's unit prices and value are
 // read by `api/stock/` too — the same two roles (owner, 26/10).
-const STOCK_MODULE = ["magasin/", "api/purchase-invoices/", "api/suppliers/", "api/stock/"];
+// Lot 7C (RETOUR-LABO-06-12.md §5.3): « Paiements fournisseurs » and its route, inside the same module.
+const STOCK_MODULE = ["magasin/", "api/purchase-invoices/", "api/suppliers/", "api/stock/", "api/purchase-payments/"];
 
 describe("prices and invoices (the owner's rule of 24–25/10) — read from every page and route", () => {
   it("finds the application's handlers and their guards", () => {
@@ -277,6 +278,10 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       // Lot 7A — « Échéances du mois » (point 3 of 06/12): its route (JSON and Excel) and its page.
       "api/purchase-invoices/echeances/route.ts",
       "magasin/factures/echeances/page.tsx",
+      // Lot 7C — « Renseigner l'attestation », the payments view (JSON and Excel) and its page.
+      "api/purchase-invoices/[id]/attestation/route.ts",
+      "api/purchase-payments/route.ts",
+      "magasin/paiements/page.tsx",
       "magasin/stock/journal/page.tsx",
       "magasin/reglages/page.tsx",
       "magasin/import/page.tsx",

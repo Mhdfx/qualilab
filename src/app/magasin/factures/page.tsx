@@ -9,7 +9,13 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { isoDayOf } from "@/lib/date-only";
 import { labDayOf } from "@/lib/lab-time";
 import { loadAchatSettings } from "@/lib/achat-settings";
-import { PAYMENT_REQUIRES_TAX_CERTIFICATE, PURCHASE_DUE_AUTO, PURCHASE_JOURNAL_LAB_LAYOUT, PURCHASE_PARTIAL_PAYMENTS } from "@/lib/lab-proposals";
+import {
+  PAYMENT_REQUIRES_TAX_CERTIFICATE,
+  PURCHASE_DUE_AUTO,
+  PURCHASE_JOURNAL_LAB_LAYOUT,
+  PURCHASE_PARTIAL_PAYMENTS,
+  WITHHOLDING_ANSWER_PER_INVOICE,
+} from "@/lib/lab-proposals";
 import {
   PURCHASE_INVOICE_INCLUDE,
   purchaseDueBanner,
@@ -46,8 +52,8 @@ export default async function FacturesFournisseursPage({
   const now = new Date();
   const today = labDayOf(now);
   const filters = purchaseListFilters(params);
-  const where = purchaseListWhere(filters, today);
   const settings = await loadAchatSettings();
+  const where = purchaseListWhere(filters, today, settings.withholding.scope);
 
   const [invoices, summary, due, suppliers] = await Promise.all([
     prisma.purchaseInvoice.findMany({
@@ -57,7 +63,7 @@ export default async function FacturesFournisseursPage({
       include: PURCHASE_INVOICE_INCLUDE,
     }),
     purchaseListSummary(where),
-    purchaseDueBanner(today),
+    purchaseDueBanner(today, settings.withholding.scope),
     prisma.supplier.findMany({
       orderBy: { name: "asc" },
       select: {
@@ -68,6 +74,8 @@ export default async function FacturesFournisseursPage({
         withholdingSubject: true,
         taxCertificateDate: true,
         taxCertificateValidUntil: true,
+        kind: true,
+        currency: true,
       },
     }),
   ]);
@@ -94,7 +102,7 @@ export default async function FacturesFournisseursPage({
       <PurchaseInvoicesManager
         key={params.toString() || "toutes"}
         initial={{
-          items: shown.map((invoice) => purchaseInvoiceView(invoice, settings.withholding.certificateValidityMonths, now)),
+          items: shown.map((invoice) => purchaseInvoiceView(invoice, settings.withholding, now)),
           nextCursor: hasMore ? (shown.at(-1)?.id ?? null) : null,
           summary,
           due,
@@ -114,6 +122,8 @@ export default async function FacturesFournisseursPage({
           withholdingSubject: supplier.withholdingSubject,
           taxCertificateDay: supplier.taxCertificateDate ? isoDayOf(supplier.taxCertificateDate) : null,
           taxCertificateValidUntil: supplier.taxCertificateValidUntil ? isoDayOf(supplier.taxCertificateValidUntil) : null,
+          kind: supplier.kind,
+          currency: supplier.currency,
         }))}
         settings={settings}
         today={today}
@@ -121,6 +131,7 @@ export default async function FacturesFournisseursPage({
         journalLabLayout={PURCHASE_JOURNAL_LAB_LAYOUT}
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
+        answerPerInvoice={WITHHOLDING_ANSWER_PER_INVOICE}
       />
     </div>
   );

@@ -75,6 +75,8 @@ describe("the journal's columns", () => {
     expect(headers).toContain("Retenue à la source");
     expect(headers).toContain("Net à payer");
     expect(headers).toContain("Attestation fiscale");
+    // Lot 7C — the supplier's type and the answer per invoice, in the detailed journal only.
+    expect(headers.slice(-4, -2)).toEqual(["Type de fournisseur", "Attestation avec la facture"]);
   });
 });
 

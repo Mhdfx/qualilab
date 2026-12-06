@@ -59,10 +59,13 @@ export type PurchaseJournalPayment = {
   amount: MoneyInput;
   method: PaymentMode;
   reference: string | null;
+  /** Lot 7C — a payment in the invoice's currency (its amount in it); null / absent = in DH. */
+  amountForeign?: MoneyInput;
 };
 
 export type PurchaseJournalInvoice = {
-  supplier: { name: string; ice: string | null; paymentTermDays: number };
+  /** Lot 7C — `kind`: national / international (absent = national). */
+  supplier: { name: string; ice: string | null; paymentTermDays: number; kind?: "NATIONAL" | "INTERNATIONAL" };
   number: string;
   label: string | null;
   issueDate: Date;
@@ -85,6 +88,9 @@ export type PurchaseJournalInvoice = {
   withholdingBase?: WithholdingBaseCode | null;
   /** Computed by the caller with `certificateState` (withholding.ts). */
   certificate: CertificateState;
+  /** Lot 7C — the answer « attestation fournie avec cette facture » and whether it is missing (`certificateAnswerMissing`). */
+  taxCertificateAnswer?: "OUI" | "NON" | null;
+  answerMissing?: boolean;
   payments: PurchaseJournalPayment[];
 };
 
@@ -114,6 +120,10 @@ export type PurchaseJournalRow = {
   certificate: string;
   reference: string;
   label: string;
+  /** Lot 7C — « National » / « International ». */
+  supplierKind: string;
+  /** Lot 7C — « Oui », « Non », « à renseigner », or empty (not asked). */
+  certificateAnswer: string;
 };
 
 const has = (value: MoneyInput) => value !== null && value !== undefined;
@@ -133,7 +143,15 @@ export function purchaseJournalRows(
   return invoices.map((invoice) => {
     const payments = invoice.payments.map((payment) => toMoney(payment.amount));
     const withholding = toMoney(invoice.withholdingAmount);
-    const figures = { status: invoice.status, amount: toMoney(invoice.amount), withholdingAmount: withholding, payments };
+    const figures = {
+      status: invoice.status,
+      amount: toMoney(invoice.amount),
+      withholdingAmount: withholding,
+      payments,
+      // Lot 7C — an invoice paid in its currency is measured in it (`purchaseBalance`).
+      amountForeign: money(invoice.amountForeign),
+      paymentsForeign: invoice.payments.map((payment) => money(payment.amountForeign ?? null)),
+    };
     const { net, paid, remaining } = purchaseBalance(figures);
     const due = invoice.status === "A_PAYER" ? dueState(invoice.dueDate, options.now) : "OK";
     const lastPayment = [...invoice.payments].sort((a, b) => a.paidOn.getTime() - b.paidOn.getTime()).at(-1);
@@ -166,6 +184,8 @@ export function purchaseJournalRows(
       certificate: CERTIFICATE_STATE_LABELS[invoice.certificate],
       reference: lastPayment?.reference ?? invoice.paymentReference ?? "",
       label: invoice.label ?? "",
+      supplierKind: invoice.supplier.kind === "INTERNATIONAL" ? "International" : "National",
+      certificateAnswer: invoice.answerMissing ? "à renseigner" : invoice.taxCertificateAnswer === "OUI" ? "Oui" : invoice.taxCertificateAnswer === "NON" ? "Non" : "",
     };
   });
 }
@@ -206,6 +226,9 @@ export const EXTRA_PURCHASE_COLUMNS: PurchaseJournalColumn[] = [
   { header: "Montant payé", key: "paid", width: 14, format: "money" },
   { header: "Reste à payer", key: "remaining", width: 14, format: "money" },
   { header: "Attestation fiscale", key: "certificate", width: 20 },
+  // Lot 7C — the supplier's type and the answer per invoice (the owner's rule).
+  { header: "Type de fournisseur", key: "supplierKind", width: 14 },
+  { header: "Attestation avec la facture", key: "certificateAnswer", width: 18 },
   { header: "Référence du paiement", key: "reference", width: 20 },
   { header: "Libellé", key: "label", width: 28 },
 ];

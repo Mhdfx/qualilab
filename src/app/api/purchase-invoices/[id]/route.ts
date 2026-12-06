@@ -13,8 +13,9 @@ import {
   PURCHASE_INVOICE_INCLUDE,
   purchaseInvoiceData,
   purchaseInvoiceView,
-  withholdingFor,
+  invoiceWithholding,
 } from "@/lib/purchase-invoices-server";
+import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 import { lockPurchaseInvoice, recordPurchasePayment, removePurchasePayments } from "@/lib/purchase-payments-server";
 
 /**
@@ -72,7 +73,7 @@ export async function PATCH(
 async function unchanged(id: string) {
   const settings = await loadAchatSettings();
   const invoice = await prisma.purchaseInvoice.findUniqueOrThrow({ where: { id }, include: PURCHASE_INVOICE_INCLUDE });
-  return NextResponse.json(purchaseInvoiceView(invoice, settings.withholding.certificateValidityMonths));
+  return NextResponse.json(purchaseInvoiceView(invoice, settings.withholding));
 }
 
 function reasonOf(input: Record<string, unknown>): string | NextResponse {
@@ -154,7 +155,7 @@ export async function PUT(
   const supplierId = typeof input.supplierId === "string" && input.supplierId ? input.supplierId : existing.supplierId;
   const supplier = await prisma.supplier.findUnique({
     where: { id: supplierId },
-    select: { id: true, name: true, archived: true, paymentTermDays: true, withholdingSubject: true, taxCertificateDate: true, taxCertificateValidUntil: true },
+    select: { id: true, name: true, archived: true, paymentTermDays: true, withholdingSubject: true, taxCertificateDate: true, taxCertificateValidUntil: true, kind: true },
   });
   if (!supplier || (supplier.archived && supplier.id !== existing.supplierId)) {
     return NextResponse.json({ error: "Fournisseur invalide." }, { status: 400 });
@@ -171,7 +172,8 @@ export async function PUT(
   });
   if (!due.ok) return NextResponse.json({ error: due.error }, { status: 400 });
   const dueDate = parseIsoDay(due.dueDay) as Date;
-  const withholding = withholdingFor(validated.value, supplier, settings.withholding);
+  // Lot 7C — as at the recording: the owner's rule asks the answer of a national « soumis » supplier.
+  const withholding = invoiceWithholding(validated.value, supplier, settings.withholding, WITHHOLDING_ANSWER_PER_INVOICE);
   if (withholding.refusal) return NextResponse.json({ error: withholding.refusal }, { status: 400 });
 
   let result: { status: number; error?: string };
@@ -217,6 +219,8 @@ export async function PUT(
     /** Lot 7A — true = typed by hand, false = computed, null = before lot 7 or imported. */
     dueDateManual: boolean | null;
     withholdingAmount: number | null;
+    /** Lot 7C — the answer « attestation fournie avec cette facture ». */
+    taxCertificateAnswer: string | null;
   }) => value;
   await logAudit({
     actorId: session.id,
@@ -235,6 +239,7 @@ export async function PUT(
         dueDay: isoDayOf(existing.dueDate),
         dueDateManual: existing.dueDateManual,
         withholdingAmount: existing.withholdingAmount === null ? null : toMoney(existing.withholdingAmount),
+        taxCertificateAnswer: existing.taxCertificateAnswer,
       }),
       after: snapshot({
         supplier: supplier.name,
@@ -246,6 +251,7 @@ export async function PUT(
         dueDay: due.dueDay,
         dueDateManual: due.manual,
         withholdingAmount: withholding.amount,
+        taxCertificateAnswer: withholding.ruled ? withholding.answer : existing.taxCertificateAnswer,
       }),
     },
   });

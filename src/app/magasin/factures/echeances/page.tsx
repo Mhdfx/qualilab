@@ -33,7 +33,7 @@ export default async function EcheancesDuMoisPage({
   // An unreadable month falls back to the laboratory's month, said on the page.
   const options = parsed.ok ? parsed.options : { month: today.slice(0, 7), includePaid: false, includeOverdue: false };
   const settings = await loadAchatSettings();
-  const dueList = await loadDueWindow(options, settings.withholding.certificateValidityMonths, now);
+  const dueList = await loadDueWindow(options, settings.withholding, now);
 
   return (
     <div>

@@ -16,9 +16,12 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const includeArchived = searchParams.get("archived") === "true";
+  // Lot 7C — `type=national|international` filters by the supplier's type.
+  const type = searchParams.get("type")?.trim().toUpperCase();
+  const kind = type === "NATIONAL" || type === "INTERNATIONAL" ? type : null;
 
   const suppliers = await prisma.supplier.findMany({
-    where: includeArchived ? undefined : { archived: false },
+    where: { ...(includeArchived ? {} : { archived: false }), ...(kind ? { kind } : {}) },
     orderBy: { name: "asc" },
     include: {
       _count: {
@@ -72,7 +75,13 @@ export async function POST(request: Request) {
     action: "SUPPLIER_CREATED",
     entity: "Supplier",
     entityId: supplier.id,
-    metadata: { name: supplier.name, paymentTermDays: supplier.paymentTermDays, withholdingSubject: supplier.withholdingSubject },
+    metadata: {
+      name: supplier.name,
+      paymentTermDays: supplier.paymentTermDays,
+      withholdingSubject: supplier.withholdingSubject,
+      kind: supplier.kind,
+      ...(supplier.currency ? { currency: supplier.currency } : {}),
+    },
   });
 
   return NextResponse.json(supplier, { status: 201 });

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, PenLine } from "lucide-react";
+import { CheckCircle2, FileWarning, PenLine } from "lucide-react";
 import type { PaymentMode } from "@/generated/prisma/enums";
-import { formatCurrency } from "@/lib/labels";
+import { formatCurrency, formatDecimal } from "@/lib/labels";
 import { formatDateOnly, parseIsoDay } from "@/lib/date-only";
 import { PURCHASE_PAYMENT_METHODS, PURCHASE_PAYMENT_METHOD_LABELS } from "@/lib/purchase-invoice";
-import { CERTIFICATE_STATE_LABELS } from "@/lib/withholding";
+import { CERTIFICATE_ANSWER_LABELS, CERTIFICATE_QUESTION, CERTIFICATE_STATE_LABELS, type CertificateAnswerCode } from "@/lib/withholding";
 import type { DueBadgeKind } from "@/lib/purchase-due";
 import type { PurchaseInvoiceRow } from "./PurchaseInvoicesManager";
 
@@ -97,8 +97,121 @@ export function DueCell({ invoice }: { invoice: PurchaseInvoiceRow }) {
   );
 }
 
-/** Recording a payment (the whole remaining amount, or a part while partial payments are on). */
-export function PurchasePaymentForm({
+/**
+ * Lot 7C — the invoice's answer « attestation fournie avec cette facture »:
+ * « attestation à renseigner » (amber) while it is missing, « Oui » / « Non »
+ * once given; nothing for an invoice the rule does not ask it for.
+ */
+export function AnswerBadge({ invoice }: { invoice: Pick<PurchaseInvoiceRow, "byAnswer" | "answerMissing" | "taxCertificateAnswer"> }) {
+  if (invoice.answerMissing) {
+    return (
+      <span data-answer-badge="missing" className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300">
+        <FileWarning className="h-3 w-3" aria-hidden="true" />
+        attestation à renseigner
+      </span>
+    );
+  }
+  if (!invoice.byAnswer || !invoice.taxCertificateAnswer) return null;
+  return (
+    <span data-answer-badge={invoice.taxCertificateAnswer} className="mt-1 inline-flex rounded-full bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+      attestation avec la facture : {CERTIFICATE_ANSWER_LABELS[invoice.taxCertificateAnswer]}
+    </span>
+  );
+}
+
+/**
+ * Lot 7C — « Renseigner l'attestation »: Oui / Non (none chosen), sent to
+ * `PATCH /api/purchase-invoices/[id]/attestation`. On an invoice to pay the
+ * retenue is recomputed from the answer; on a paid one only the answer is kept.
+ */
+export function CertificateAnswerForm({
+  invoice,
+  onDone,
+  onError,
+}: {
+  invoice: PurchaseInvoiceRow;
+  onDone: (row: PurchaseInvoiceRow) => void;
+  onError: (message: string) => void;
+}) {
+  const [answer, setAnswer] = useState<CertificateAnswerCode | "">(invoice.taxCertificateAnswer ?? "");
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    if (saving || !answer) return;
+    setSaving(true);
+    onError("");
+    const result = await send(`/api/purchase-invoices/${invoice.id}/attestation`, "PATCH", { answer });
+    setSaving(false);
+    if (!result.ok) onError(result.error);
+    else onDone(result.data as PurchaseInvoiceRow);
+  }
+  return (
+    <div data-testid="answer-form">
+      <p className="mb-2 text-sm text-slate-700">
+        {CERTIFICATE_QUESTION} — facture {invoice.number} ?{" "}
+        <span className="text-slate-500">
+          {invoice.status === "A_PAYER"
+            ? "La retenue à la source et le net à payer sont recalculés selon la réponse (Oui : taux avec attestation, Non : taux sans)."
+            : "Facture payée : la réponse est gardée, la retenue n'est pas recalculée."}
+        </span>
+      </p>
+      <div role="radiogroup" aria-label={CERTIFICATE_QUESTION} className="flex flex-wrap items-center gap-4 text-sm">
+        {(["OUI", "NON"] as const).map((code) => (
+          <label key={code} className="inline-flex min-h-[36px] items-center gap-2 text-slate-700">
+            <input
+              type="radio"
+              name={`answer-${invoice.id}`}
+              value={code}
+              checked={answer === code}
+              onChange={() => setAnswer(code)}
+              className="h-4 w-4 border-slate-300 text-brand focus:ring-brand"
+            />
+            {CERTIFICATE_ANSWER_LABELS[code]}
+          </label>
+        ))}
+        <button type="button" onClick={save} disabled={saving || !answer} className={primaryButton}>
+          {saving ? "Enregistrement…" : "Enregistrer la réponse"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const toNumber = (value: string) => Number(value.trim().replace(/\s/g, "").replace(",", "."));
+
+/**
+ * Recording a payment (the whole remaining amount, or a part while partial
+ * payments are on). Lot 7C: an invoice « attestation à renseigner » shows
+ * the question first (no payment before the answer); an invoice in a
+ * foreign currency is paid in it — the amount in the currency and the
+ * day's rate, the DH equivalent shown (the route computes it again).
+ */
+export function PurchasePaymentForm(props: {
+  invoice: PurchaseInvoiceRow;
+  today: string;
+  partialPayments: boolean;
+  paymentRequiresCertificate: boolean;
+  onDone: (row: PurchaseInvoiceRow) => void;
+  /** Lot 7C — the answer was given from this form (the row is replaced, the form stays open). */
+  onAnswered: (row: PurchaseInvoiceRow) => void;
+  onError: (message: string) => void;
+}) {
+  const { invoice } = props;
+  if (invoice.answerMissing) {
+    return (
+      <div>
+        <p role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Attestation à renseigner : avant tout paiement, indiquez si l&apos;attestation de régularité fiscale est fournie avec la facture{" "}
+          {invoice.number} — la retenue à la source (et donc le net à payer) en dépend.
+        </p>
+        <CertificateAnswerForm invoice={invoice} onDone={props.onAnswered} onError={props.onError} />
+      </div>
+    );
+  }
+  // Keyed by what is left: the fields start from the balance of the row shown (after an answer, a new net).
+  return <PaymentFields key={`${invoice.id}-${invoice.remaining}-${invoice.foreign?.remaining ?? ""}`} {...props} />;
+}
+
+function PaymentFields({
   invoice,
   today,
   partialPayments,
@@ -113,12 +226,17 @@ export function PurchasePaymentForm({
   onDone: (row: PurchaseInvoiceRow) => void;
   onError: (message: string) => void;
 }) {
+  const foreign = invoice.foreign;
   const [paidOn, setPaidOn] = useState(today);
   const [method, setMethod] = useState<PaymentMode | "">("");
   const [reference, setReference] = useState("");
-  const [amount, setAmount] = useState(String(invoice.remaining).replace(".", ","));
+  const [amount, setAmount] = useState(String(foreign ? foreign.remaining : invoice.remaining).replace(".", ","));
+  const [rate, setRate] = useState("");
   const [saving, setSaving] = useState(false);
-  const blocked = paymentRequiresCertificate && invoice.certificate !== "VALIDE";
+  const blocked = paymentRequiresCertificate && invoice.certificate !== "VALIDE" && !invoice.byAnswer;
+  const foreignAmount = partialPayments ? toNumber(amount) : foreign?.remaining ?? 0;
+  const rateValue = toNumber(rate);
+  const dhEquivalent = foreign && Number.isFinite(foreignAmount) && Number.isFinite(rateValue) && rateValue > 0 ? Math.round(Math.round(foreignAmount * 100) * rateValue) / 100 : null;
 
   async function save() {
     if (saving) return;
@@ -128,7 +246,7 @@ export function PurchasePaymentForm({
       paidOn,
       method,
       reference,
-      amount: partialPayments ? amount : "",
+      ...(foreign ? { amountForeign: partialPayments ? amount : "", exchangeRate: rate } : { amount: partialPayments ? amount : "" }),
     });
     setSaving(false);
     if (!result.ok) {
@@ -141,10 +259,20 @@ export function PurchasePaymentForm({
   return (
     <div>
       <p className="mb-3 text-sm text-slate-700">
-        Payer la facture {invoice.number} — reste à payer <span className="font-semibold">{formatCurrency(invoice.remaining)}</span>
+        Payer la facture {invoice.number} — reste à payer{" "}
+        {foreign ? (
+          <>
+            <span className="font-semibold">
+              {formatDecimal(foreign.remaining, 2)} {foreign.currency}
+            </span>{" "}
+            (≈ {formatCurrency(invoice.remaining)} au taux de la facture)
+          </>
+        ) : (
+          <span className="font-semibold">{formatCurrency(invoice.remaining)}</span>
+        )}
         {invoice.withholdingAmount ? ` (net de la retenue de ${formatCurrency(invoice.withholdingAmount)})` : ""}.
       </p>
-      {invoice.certificate !== "VALIDE" && (
+      {invoice.certificate !== "VALIDE" && !invoice.byAnswer && !(invoice.supplier.kind === "INTERNATIONAL") && (
         <p className={`mb-3 rounded-xl border px-3 py-2 text-sm ${blocked ? "border-rose-200 bg-rose-50 text-rose-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
           {`${CERTIFICATE_STATE_LABELS[invoice.certificate]} : l'attestation de régularité fiscale doit accompagner chaque facture`}
           {blocked ? " — enregistrez-la (sur la facture ou le fournisseur) avant le paiement." : " pour appliquer correctement la retenue à la source."}
@@ -172,9 +300,18 @@ export function PurchasePaymentForm({
         </label>
         {partialPayments && (
           <label className="block text-sm">
-            <span className="font-medium text-slate-700">Montant payé (DH)</span>
+            <span className="font-medium text-slate-700">Montant payé ({foreign ? foreign.currency : "DH"})</span>
             <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} />
             <span className="mt-1 block text-xs text-slate-500">Moins que le reste : paiement partiel.</span>
+          </label>
+        )}
+        {foreign && (
+          <label className="block text-sm">
+            <span className="font-medium text-slate-700">Taux de change du jour (1 {foreign.currency} = … DH)</span>
+            <input value={rate} onChange={(event) => setRate(event.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="10,85" />
+            <span className="mt-1 block text-xs text-slate-500" data-testid="dh-equivalent">
+              Équivalent en DH : {dhEquivalent !== null ? formatCurrency(dhEquivalent) : "—"}
+            </span>
           </label>
         )}
       </div>

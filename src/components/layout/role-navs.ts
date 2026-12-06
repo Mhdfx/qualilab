@@ -19,6 +19,7 @@ import {
   PackagePlus,
   Search,
   Landmark,
+  Banknote,
 } from "lucide-react";
 import { viewHref } from "@/lib/dashboard-view";
 import type { BenchView, ValidationView } from "@/lib/circuit-views";
@@ -143,6 +144,8 @@ export const magasinNav: NavSection[] = [
       { label: "Factures fournisseurs", href: "/magasin/factures", icon: ReceiptText },
       // Lot 7A (point 3 of 06/12): the invoices due in a month.
       { label: "Échéances du mois", href: "/magasin/factures/echeances", icon: CalendarClock },
+      // Lot 7C (point 4 of 06/12): the payments to the suppliers, national and international.
+      { label: "Paiements fournisseurs", href: "/magasin/paiements", icon: Banknote },
     ],
   },
   {

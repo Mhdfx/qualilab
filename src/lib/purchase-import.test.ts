@@ -469,6 +469,20 @@ describe("planPurchaseJournal — against what the database holds", () => {
     expect(never.refused).toEqual([]);
   });
 
+  it("lot 7C: an invoice of a supplier already marked international withholds nothing, whatever the scope", () => {
+    const abroad = context({
+      settings: { ...settings, scope: "TOUS" },
+      suppliers: new Map([["verrerie alpha", known({ kind: "INTERNATIONAL" })]]),
+    });
+    const journal = parse([{ ...base, number: "FA-130", status: null, paidOn: null }]);
+    const plan = planPurchaseJournal(journal, abroad);
+    expect(plan.invoices.map((invoice) => invoice.withholding.amount)).toEqual([null]);
+    expect(plan.refused).toEqual([]);
+    // A national one under « Tous » keeps the rule of lot 6B (the import is unchanged).
+    const national = planPurchaseJournal(journal, { ...abroad, suppliers: new Map([["verrerie alpha", known()]]) });
+    expect(national.invoices.map((invoice) => invoice.withholding.amount)).toEqual([200]);
+  });
+
   it("totals what will be created: HT, TVA, TTC, payments", () => {
     const journal = parse([base, { ...base, number: "FA-124", ht: 50, vat: 10, ttc: 60, paidOn: "12/04/26 20 + 13/04/26 40" }]);
     const plan = planPurchaseJournal(journal, context());
