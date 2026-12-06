@@ -125,3 +125,106 @@ Interrupteurs prévus (défaut) : `PURCHASE_DUE_AUTO` ON, `PURCHASE_JOURNAL_LAB_
   7B. Non fait : (9) bandeau — borné par les factures à payer, à revoir si le volume croît. Questions au propriétaire :
   « Tous » sous le switch, filtre par type actuel. Tests : `lot7-relecture.test.ts` (24). Recettes locales 7A 46/46,
   7B UI 24/24, 7B aller-retour 19/19 (+ contrôle `mismatch` = 0), 7C 58/58, relecture 4/4 (`.ui-tests/v25-lot7-relecture-local.mjs`).
+- 06/12 — Audit complet, tranche Validateur + Direction : fait (scripts .ui-tests/audit-0612/vd/, non suivis) ; constats remis au correcteur ; aucun fichier source modifié ; v23-lot5-local 74/74.
+- 06/12 — **audit complet, tranche Admin + Magasinier** (local, aucune modification du code, rien poussé) : balayage navigateur 37 pages × 2 largeurs (1440 / 390), liens, gardes pages + API, parcours magasin à l'écran (fournisseur, facture, attestation Oui/Non, paiement, exports labo + détaillé, Échéances du mois, paiements, stock), réglages, comptes, connexion / panneau de démonstration ; scripts jetables `.ui-tests/audit-0612/` (non suivis) ; données « TEST UI AUD » supprimées. Constats remis au correcteur (tableau de bord /magasin non borné et lent, carte « attestations » sur l'ancien modèle, textes des réglages de la retenue périmés, mois 9999-12 → 500, date de facture future acceptée par l'API, etc.).
+- 06/12 — Audit complet, tranche TECHNIQUE (sécurité, perf, erreurs, cohérence base, dépendances) : fait, lecture seule (aucun fichier suivi modifié) ; scripts jetables dans .ui-tests/audit-0612/ (route-scan.py, guard-probe.mjs 847 appels 0 écart, ba-admin-probe.mjs, browser-guards.mjs, page-timing.mjs, consistency.sql) ; constats remis au correcteur.
+- 06/12 — Audit complet, tranche Technicien + Paramétrage (tech1/tech2, param1) : fait, lecture seule (aucun fichier suivi modifié, rien commité) ; scripts jetables .ui-tests/audit-0612/tp/ (non suivis) ; parcours navigateur prise en charge / saisie / soumission / libération, feuille de paillasse, températures, recherche, programme (famille, brouillon, confirmation), familles & critères, gardes (0 écart), 691 liens sans erreur ; v23-lot5-local 74/74 ; données « TEST UI AUDIT0612 » annulées / famille désactivée. Constats remis au correcteur.
+- 06/12 — Audit complet, tranche Préleveur + Réception (pre1, recep1, /recherche) : fait, lecture seule (aucun fichier source modifié, rien commité) ; scripts jetables .ui-tests/audit-0612/prerecep/ (non suivis) ; parcours navigateur visite (création, PDF, arrivée, photo, Retour, double-clic), réception (conforme, non conforme, attente client, destruction, libération, accord client, correction, annulation), dépôt comptoir (bon, avance, étiquettes), historique, recherche + exports, gardes 96 pages × rôles (0 écart), mobile 390 px ; v24-refresh-back-local R2 3/3 ; échantillons « TEST UI » annulés. Constats remis au correcteur (T° glacière / fin modifiables par le préleveur après réception, « Corriger la fiche » réception sans type → analyses introuvables, file limitée à 100 sans accès aux suivantes).
+- 06/12 — Audit complet, tranche Commercial + Comptable + Portail : fait par l'auditeur (scripts .ui-tests/audit-0612/ccp/, non suivis ; ligne ajoutée par le correcteur, l'auditeur n'ayant pas écrit dans ce fichier) ; v20-prix-local 99/99, local-v17-clients-h2-h3 31/31.
+- 06/12 — **corrections de l'audit** (local, non poussé, production non touchée, aucune migration) : commits `1a4feb5` (réception, préleveur, technicien, validation), `8e08bc1` (magasin, facturation, commercial, portail, technique), `5ec6511` (dépendances : next 16.4.6, mariadb), puis ce suivi. Tableau constat → suite ci-dessous (« Audit 06/12 »). Tests : `audit-0612.test.ts` (nouveau), `quality.test.ts`, `purchase-invoice.test.ts`, `purchase-due.test.ts`, `circuit-views.test.ts` (vues du préleveur sur l'horloge du labo, « à envoyer » par 50), `direction-guards.test.ts` (lien de la réception vers la série — garde voulue). Vérifs locales : `.ui-tests/audit-0612/fix/` (non suivi) — 13 pages sans erreur console, verrou préleveur (400 T° / fin), type → analyses 200, `/_next/image` 404.
+
+## Audit 06/12
+
+Six auditeurs (Préleveur + Réception, Technicien + Paramétrage, Validateur + Direction, Commercial + Comptable +
+Portail, Admin + Magasinier, Technique). Corrigé = commit ; rejeté = raison ; décision = question ci-dessous.
+
+### Constats → suite
+
+| Tranche · n° | Constat | Suite |
+|---|---|---|
+| PR 1 | Préleveur change T° glacière / fin après réception | corrigé `1a4feb5` (route + écran, journal avant / après) |
+| PR 2 | « Corriger la fiche » (réception) : analyses introuvables | corrigé `1a4feb5` (`type` dans `SERIE_LAB_SELECT`) |
+| PR 3 | File de réception bornée à 100, séries récentes inaccessibles | corrigé `1a4feb5` (« Afficher les N suivants », lien série depuis /recherche pour la réception) |
+| PR 4 | « Imprimer les étiquettes » sans étiquette ; titre « déjà réceptionnée » | corrigé `1a4feb5` |
+| PR 5 / 6 / 7 | id en double ; débordement mobile ; avertissement scroll-behavior | corrigés `1a4feb5` |
+| PR 8 | Tuiles du préleveur sur minuit de l'appareil | corrigé `1a4feb5` (horloge du labo) |
+| PR 9 / TP 8 | « Page introuvable » servie en 200 | rejeté : comportement de Next avec `loading.tsx` (page déjà en flux) ; aucune donnée exposée, l'API répond 404 |
+| PR 10a | « …rechargez la page » dans les messages de la règle 1 | rejeté : voulu — un formulaire ouvert avant une mise à jour n'a pas les boutons « Exploitable » |
+| PR 10b | « Photo illisible » sans les formats | corrigé `1a4feb5` |
+| PR 10c | Nom d'un paramètre importé mal orthographié | décision D1 |
+| PR 11 | PROGRAMMATEUR : liste des séries oui, détail 403 | rejeté : aucun écran ne l'utilise ; élargir une garde n'est pas une correction d'audit |
+| TP 1 | 500 rare sur « Prendre en charge » | corrigé `1a4feb5` (maxWait 10 s / timeout 15 s, 503 « réessayez ») |
+| TP 2 | « abc » accepté sur un paramètre sans critère | décision D2 |
+| TP 3 / 4 | Relevés de température : mise en page, mots longs | corrigés `1a4feb5` |
+| TP 5 | Pages /technicien, /programmation, familles lourdes (700 Ko) | non fait : listes déjà rendues par 100 ; à mesurer sur `next start` avec les données de production avant de réduire |
+| TP 6 | Ordre de « Mes analyses » (prise récente en fin) | décision D3 |
+| TP 9 | Case « créer quand même » 14 px ; « Désactiver » sans confirmation | case corrigée `1a4feb5` ; confirmation non ajoutée (réversible par « Réactiver ») |
+| TP 10 | Script v19-paillasse périmé | corrigé (script local non suivi) |
+| TP 11 | Annulation refusée au rôle en 409 | corrigé `1a4feb5` (403) |
+| VD 1 | « Validés — à envoyer » 1,3 Mo | corrigé `1a4feb5` (50 lignes, lien vers la recherche) |
+| VD 2 | Boutons réactivés avant le rafraîchissement | corrigé `1a4feb5` (ValidationPanel, renvoi) ; dialogues de ReportActions inchangés (rafraîchissement épinglé, ils quittent la page) |
+| VD 3 / 4 | Archivage d'équipement sans confirmation ni restauration ; date d'étalonnage vide | corrigés `1a4feb5` |
+| VD 5 / 6 | Motif d'annulation non vérifié ; statut EIL inconnu → « Prévue » | corrigés `1a4feb5` |
+| VD 7 | Débordement (données de fuzz locales) | coupure des mots longs `1a4feb5` ; données locales laissées |
+| VD 8 / 9 / 10 | Titres de réglementation importés ; III-5 ONSSA ; textes fixes du rapport | décisions D4, D5, D6 |
+| VD 11 | Avertissement d'hydratation non reproduit | rejeté : non reproduit (3 essais propres) |
+| CCP 1 | Liste des factures bornée à 100 sans le dire | corrigé `8e08bc1` (compteur « N plus récentes affichées ») ; pas de pagination ajoutée |
+| CCP 2 | Premier prix propre inaccessible | corrigé `8e08bc1` |
+| CCP 3 | Fiche client lourde (sites inactifs) ; /commercial envoie tous les clients | sites inactifs repliés `8e08bc1` ; liste /commercial non touchée (à mesurer sur `next start`) |
+| CCP 4 / 5 / 6 / 8 / 9 / 11 | Annulées non exportées ; page portail vide ; libellés ; badge + accords ; noValidate ; archivage client | corrigés `8e08bc1` |
+| CCP 10 | Facture pour un client archivé (API) | décision D7 |
+| AM 1 / 2 | /magasin non borné et lent ; carte « attestations » sur l'ancienne règle | corrigés `8e08bc1` (10 lignes, comptes par requêtes ; règle Oui / Non du 06/12) |
+| AM 2 bis | Badge « Sans attestation » / avertissement du paiement pour non-soumis | corrigé `8e08bc1` (règle de l'interrupteur) |
+| AM 3 | Textes des réglages de la retenue périmés | corrigé `8e08bc1` |
+| AM 4 | Saisie d'une facture internationale | case « Fournie avec cette facture » masquée `8e08bc1` ; le reste : décision D8 |
+| AM 5 / 6 / 7 / 8 | Facture créée invisible ; mois 9999 → 500 ; date future ; message date vide | corrigés `8e08bc1` (l'import n'est pas touché) |
+| AM 9 | « Statut » d'une facture partiellement payée dans le journal au format labo | décision D9 |
+| AM 10 | Exports pleine période lents (6–11 s) | non fait : bornés par la période ; à mesurer sur la production |
+| T 1 | Dépendances avec avis de sécurité | corrigé `5ec6511` (next 16.4.6, mariadb) + `images.unoptimized` `8e08bc1` ; better-auth 1.7 / prisma : voir D10 |
+| T 2 | Production en HTTP ; panneau de démonstration | décision D11 |
+| T 4 | Facture en devise : DH ≠ montant × taux accepté | décision D12 |
+| T 5 | Build : tout le projet tracé | corrigé `8e08bc1` (`turbopackIgnore`) |
+| T 6 | Sessions expirées jamais supprimées | script `scripts/purge-expired-sessions.sh` `8e08bc1` ; la tâche cron est une étape du propriétaire (DEPLOY « Audit 06/12 ») |
+| T 7 | .env.example incomplet ; IP de production dans des docs publiques | .env.example corrigé `8e08bc1` ; IP : décision D13 |
+| T 8 | Politique CSP minimale | non fait : à éprouver contre les scripts en ligne de Next, risque de casser les pages ; optionnel |
+| T 9 | Imports sans clé / factures payées sans paiement | rien à faire (conception du lot 6, données de test) |
+
+### Questions au laboratoire / au propriétaire
+
+- **D1 (labo)** — Un paramètre importé de l'ancien logiciel porte un nom mal orthographié (streptocoques
+  bêta-hémolytiques ; rapport de l'auditeur Préleveur + Réception) : le corriger ? *Pourquoi* : le nom s'imprime sur
+  les rapports. *Par défaut* : rien n'est changé (donnée
+  importée) ; l'administrateur le corrige après confirmation.
+- **D2 (labo)** — Sur un paramètre sans critère, une saisie que le moteur ne lit pas (« abc ») doit-elle bloquer la
+  soumission, ou le texte libre est-il permis ? *Pourquoi* : le texte s'imprime tel quel sur le rapport. *Par défaut* :
+  inchangé (accepté) ; le plus sûr serait de bloquer sauf notations connues (« Absence », « < 10 »…).
+- **D3 (labo)** — « Mes analyses » : garder l'ordre par n° de série (la prise la plus récente peut se retrouver après
+  « Afficher les suivants ») ou mettre en tête les échantillons pris aujourd'hui ? *Par défaut* : ordre actuel
+  (« Prendre en charge » ouvre déjà la fiche).
+- **D4 (labo)** — Titres de réglementation importés avec fautes de frappe (legacyId 1805 et 1840–1845 : « santé »
+  mal écrit, espace avant une virgule).
+  *Pourquoi* : ils s'affichent dans la liste de la fiche de validation. *Par défaut* : inchangés ; correction par
+  l'administrateur après confirmation du texte exact.
+- **D5 (labo)** — Canevas ONSSA, section III-5 « Souches isolées » : lister les germes sensibles quel que soit le groupe
+  de produit (aujourd'hui un échantillon sans groupe tombe sous « Non déclaré » et III-5 dit « RàS ») ? *Par défaut* :
+  inchangé ; le plus sûr serait de les lister.
+- **D6 (labo)** — Textes fixes du rapport (« sans tenir compte l'incertitude », « tel qu'ils ont été reçu »,
+  « Paramètres non accrédité ») : copiés du modèle du laboratoire ? Corriger l'orthographe ? *Par défaut* : inchangés.
+- **D7 (propriétaire)** — Facturer un client archivé (non fusionné) : l'API l'accepte (le formulaire ne le propose pas).
+  Refuser ? *Par défaut* : inchangé ; le plus sûr serait de refuser comme pour un client fusionné.
+- **D8 (labo)** — Facture d'un fournisseur international : montants saisis en devise + taux de change obligatoire à la
+  saisie ? TVA pour un fournisseur étranger (aujourd'hui 20 % proposé) ? *Par défaut* : inchangé (montant DH requis,
+  devise et taux en information) ; seule la case d'attestation a été retirée.
+- **D9 (labo)** — Journal des achats au format du fichier : que doit dire « Statut » pour une facture partiellement
+  payée (aujourd'hui vide, avec date et mode du paiement) ? *Par défaut* : inchangé.
+- **D10 (propriétaire)** — better-auth 1.6 → 1.7 et prisma 7.8 → récent (avis sur des greffons non utilisés et des
+  dépendances de l'outil prisma) : à faire dans un lot dédié avec recette complète de la connexion. *Par défaut* : non
+  fait.
+- **D11 (propriétaire)** — Production servie en HTTP (pas de domaine) : mots de passe en clair, cookie non « Secure »,
+  pas de HSTS. Acheter le domaine et activer HTTPS ; confirmer que `NEXT_PUBLIC_DEMO_MODE=false` et les comptes de
+  démonstration désactivés en production (le panneau connecte n'importe quel rôle). *Par défaut* : rien n'est touché
+  en production depuis ce poste.
+- **D12 (labo)** — Facture en devise dont le montant DH ≠ montant en devise × taux : avertir, ou refuser au-delà d'une
+  tolérance ? *Par défaut* : inchangé (la devise est une information).
+- **D13 (propriétaire)** — L'adresse IP de production figure dans des documents suivis d'un dépôt public (DEPLOY.md,
+  PROGRESS.md, PLAN.md). La retirer ? *Par défaut* : inchangé.
