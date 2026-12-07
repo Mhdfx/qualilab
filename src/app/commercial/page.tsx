@@ -7,6 +7,14 @@ import { ClientList, type ClientRow } from "@/components/clients/ClientList";
 import { awaitsCompletion, clientCompletionGaps, completionHint } from "@/lib/client-completion";
 import { rechercheHref } from "@/lib/sample-search";
 import { invoiceTileHref } from "@/lib/management-views";
+import type { Prisma } from "@/generated/prisma/client";
+
+/**
+ * Issued invoices only: drafts, cancelled invoices and credit notes are not
+ * « factures » for the figures of this page (FACTURATION.md §4) — the tile
+ * « Factures émises » and each client's count alike.
+ */
+const ISSUED_INVOICES = { kind: "FACTURE", status: { in: ["EN_ATTENTE", "PAYEE"] } } satisfies Prisma.InvoiceWhereInput;
 
 export const metadata = { title: "Clients" };
 
@@ -27,7 +35,9 @@ export default async function CommercialPage() {
         archived: true,
         // « À compléter » (E3): the flag; what is missing is worded below.
         toComplete: true,
-        _count: { select: { samples: true, invoices: true, emails: true } },
+        // « N factures émises »: the same rule as the tile below (audit lot 9 —
+        // it counted the drafts, the cancelled invoices and the credit notes).
+        _count: { select: { samples: true, invoices: { where: ISSUED_INVOICES }, emails: true } },
       },
       orderBy: { name: "asc" },
     }),
@@ -44,9 +54,8 @@ export default async function CommercialPage() {
     }),
     prisma.sample.count(),
     prisma.sample.count({ where: { status: "RAPPORT_ENVOYE" } }),
-    // Issued invoices only: drafts, cancelled invoices and credit notes are
-    // not « factures » for this figure (FACTURATION.md §4).
-    prisma.invoice.count({ where: { kind: "FACTURE", status: { in: ["EN_ATTENTE", "PAYEE"] } } }),
+    // Issued invoices only (`ISSUED_INVOICES`, FACTURATION.md §4).
+    prisma.invoice.count({ where: ISSUED_INVOICES }),
   ]);
 
   // The hint under « À compléter », worded here (`clientCompletionGaps`).
