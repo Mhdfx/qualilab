@@ -292,6 +292,58 @@ export const WARNING_LABELS: Record<WarningKind, string> = {
 
 export type JournalNote<K extends string> = { line: number; kind: K; message: string };
 
+/**
+ * Lot 8, C1 — what a refused row said, read as written: the « Lignes non
+ * reprises » report (`purchase-import-refused-workbook.ts`) and the screen's
+ * message name the invoice. Null where the cell is empty or unreadable.
+ */
+export type RefusedRow = {
+  supplierName: string | null;
+  /** The number written in the file (never a generated « SN-… »). */
+  number: string | null;
+  /** The invoice's day « AAAA-MM-JJ » when readable. */
+  day: string | null;
+  ht: number | null;
+  vat: number | null;
+  ttc: number | null;
+  euro: number | null;
+};
+
+/**
+ * A refusal: `reason` is the label and its detail; `message` adds the
+ * invoice (supplier, number, day) when the row gives it — what the screen
+ * prints after « Ligne n ».
+ */
+export type RefusedNote = JournalNote<RefusalKind> & { reason: string; row: RefusedRow };
+
+/** « FOURNISSEUR, n° F-12, du 03/02/2026 » — the parts the row gives; empty for none. */
+export function refusedRowIdentity(row: RefusedRow): string {
+  return [row.supplierName, row.number ? `n° ${row.number}` : null, row.day ? `du ${row.day.split("-").reverse().join("/")}` : null]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** A refusal of `kind` on `line`, its message naming the invoice when known. */
+export function refusedNote(line: number, kind: RefusalKind, row: RefusedRow, detail?: string): RefusedNote {
+  const reason = detail ? `${REFUSAL_LABELS[kind]} : ${detail}` : REFUSAL_LABELS[kind];
+  const identity = refusedRowIdentity(row);
+  return { line, kind, reason, message: identity ? `${reason} — ${identity}` : reason, row };
+}
+
+/** The facts of a row the plan refuses (it passed the file's checks: they are the draft's). */
+export function draftRefusedRow(draft: JournalDraft): RefusedRow {
+  const invoice = draft.invoice;
+  return {
+    supplierName: draft.supplierName,
+    number: draft.generatedNumber ? null : invoice.number,
+    day: invoice.issueDate.toISOString().slice(0, 10),
+    ht: invoice.amountHT,
+    vat: invoice.vatAmount,
+    ttc: invoice.amount,
+    euro: invoice.currency === "EUR" ? invoice.amountForeign : null,
+  };
+}
+
 export type ProposedSupplier = {
   key: string;
   name: string;
@@ -306,7 +358,7 @@ export type PurchaseJournal = {
   /** Template rows (no supplier, no number, amounts at zero) — ignored. */
   templateRows: number;
   drafts: JournalDraft[];
-  refused: JournalNote<RefusalKind>[];
+  refused: RefusedNote[];
   warnings: JournalNote<WarningKind>[];
   /** Same supplier + number on different rows: none imported. */
   conflicts: { supplierName: string; number: string; lines: number[] }[];
@@ -418,10 +470,12 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
   const cellTypes = { dateCells: options.dateCells ?? new Set<string>(), zeroCells: options.zeroCells ?? new Set<string>() };
 
   const drafts: JournalDraft[] = [];
-  const refused: JournalNote<RefusalKind>[] = [];
+  const refused: RefusedNote[] = [];
   const warnings: JournalNote<WarningKind>[] = [];
+  // Lot 8, C1 — each row's facts as written, for the refusals (the report « Lignes non reprises »).
+  const rowFacts = new Map<number, RefusedRow>();
   const refuse = (line: number, kind: RefusalKind, detail?: string) =>
-    refused.push({ line, kind, message: detail ? `${REFUSAL_LABELS[kind]} : ${detail}` : REFUSAL_LABELS[kind] });
+    refused.push(refusedNote(line, kind, rowFacts.get(line) as RefusedRow, detail));
   const warn = (line: number, kind: WarningKind, detail?: string) =>
     warnings.push({ line, kind, message: detail ? `${WARNING_LABELS[kind]} (${detail})` : WARNING_LABELS[kind] });
 
@@ -451,6 +505,16 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
         continue;
       }
     }
+    const amountOf = (index: number) => cellNumber(at_(row, index));
+    rowFacts.set(line, {
+      supplierName: supplierName || null,
+      number: writtenNumber || null,
+      day: journalDay(at_(row, col.date)),
+      ht: amountOf(col.ht),
+      vat: amountOf(col.vat),
+      ttc: amountOf(col.ttc),
+      euro: amountOf(col.euro),
+    });
     if (!supplierName) {
       refuse(line, "fournisseur");
       continue;
@@ -695,7 +759,7 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
       for (const line of group.lines) dropped.add(line);
       conflicts.push({ supplierName: group.supplierName, number: group.number, lines: group.lines });
       for (const line of group.lines) {
-        if (fingerprints.has(line)) refuse(line, "a-trancher", `${group.supplierName} n° ${group.number}, lignes ${group.lines.join(", ")}`);
+        if (fingerprints.has(line)) refuse(line, "a-trancher", `lignes ${group.lines.join(", ")}`);
       }
     }
   }
@@ -760,7 +824,7 @@ export type PurchaseJournalPlan = {
   invoices: InvoicePlan[];
   /** Already in the database (supplier + number): skipped, never modified. */
   existing: { line: number; supplierName: string; number: string; same: boolean }[];
-  refused: JournalNote<RefusalKind>[];
+  refused: RefusedNote[];
   warnings: JournalNote<WarningKind>[];
   totals: {
     invoices: number;
@@ -846,7 +910,7 @@ export function planPurchaseJournal(journal: PurchaseJournal, context: PlanConte
     if (!known) {
       const check = validateSupplier({ name: proposed.name, paymentTermDays: proposed.paymentTermDays });
       if (!check.ok) {
-        refused.push({ line: draft.line, kind: "fournisseur-invalide", message: `${REFUSAL_LABELS["fournisseur-invalide"]} : ${check.error}` });
+        refused.push(refusedNote(draft.line, "fournisseur-invalide", draftRefusedRow(draft), check.error));
         continue;
       }
     }
@@ -911,7 +975,7 @@ export function planPurchaseJournal(journal: PurchaseJournal, context: PlanConte
     } else {
       const computed = withholdingFor(draft.invoice, supplierFacts, context.settings);
       if (computed.refusal) {
-        refused.push({ line: draft.line, kind: "retenue", message: `${REFUSAL_LABELS.retenue} : ${computed.refusal}` });
+        refused.push(refusedNote(draft.line, "retenue", draftRefusedRow(draft), computed.refusal));
         continue;
       }
       withholding = { rate: computed.rate, amount: computed.amount, base: computed.base, certificate: computed.certificate };
