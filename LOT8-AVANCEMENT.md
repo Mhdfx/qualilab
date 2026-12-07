@@ -76,22 +76,22 @@
 
 | # | Item | Detail | Status |
 |---|---|---|---|
-| **A1** | Importer guard | A row where quantity × price ≠ total and no pack size is known is **refused** (« à saisir à la main ») instead of imported. The « /1400 » hint on a header is read and flagged | ⏳ |
-| **A2** | Outlier warning | Dashboard: « valeur à vérifier : <article> » when one article is > 50 % of the total and > 100 kDH. Manual entry: confirmation required for an abnormal amount | ⏳ |
-| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ⏳ |
-| **A4** | « dont périmés : X DH » | Shown under the stock value. Default: still counted, displayed separately | ⏳ |
+| **A1** | Importer guard | A row where quantity × price ≠ total and no pack size is known is **refused** (« à saisir à la main ») instead of imported. The « /1400 » hint on a header is read and flagged | ✅ built locally (`854428c`, merge `40a94c7`) |
+| **A2** | Outlier warning | Dashboard: « valeur à vérifier : <article> » when one article is > 50 % of the total and > 100 kDH. Manual entry: confirmation required for an abnormal amount | ✅ built locally (`854428c`): > 100 000 DH HT or > 20× the previous entry's amount → « Je confirme ce montant » |
+| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ✅ built locally (`854428c`); route open to **MAGASINIER and ADMIN** (the build task's choice, see Journal) |
+| **A4** | « dont périmés : X DH » | Shown under the stock value. Default: still counted, displayed separately | ✅ built locally (`854428c`) |
 | **A5** | BP 55mm data fix on prod | If destroyed: the magasinier records a SORTIE of 4200 with a note. If kept: A3 → 3 cartons of 1400 at 1000 DH | 🟡 lab |
-| **B1** | Photos: server | `SampleLinePhoto` table (additive), files on disk, upload/view/delete routes, JPEG check + EXIF/GPS strip, max 6 per line, audit ADDED/VIEWED/DELETED, role matrix | ⏳ |
-| **B2** | Photos: phone | « Photos du prélèvement n / 6 » block: **Appareil photo** + **Joindre photo**, compression and rotation on the phone, **draft saved on the phone** (no loss if the camera reloads the page), upload after saving with progress + « Réessayer » | ⏳ |
-| **B3** | Photos: lab screens | Read-only thumbnails on the préleveur visit page, reception and validation. **Never** for technicians, the portal or PDFs | ⏳ |
-| **B4** | Photos: infra | Docker volume + host folder, uid pinned, daily photo snapshot in the backup, DEPLOY/HANDOFF docs | ⏳ |
-| **B5** | « Caméra en direct » | Built behind a switch, **off**, shown as « disponible après HTTPS » | ⛔ HTTPS |
-| **C1** | « Lignes non reprises » report | Excel download from the import analysis: line, supplier, number, date, amounts, category (EUR / duplicate / anomaly), reason, action. Supplier + number added to the on-screen messages | ⏳ |
-| **C2** | Volet C ONSSA | Explanatory section (what is automatic, what is manual, the 9 differences) for the lab + **S22 set up on prod** (ONSSA groups and mappings) | 🟡 lab validation |
-| **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | ⏳ |
-| **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | ⏳ |
+| **B1** | Photos: server | `SampleLinePhoto` table (additive), files on disk, upload/view/delete routes, JPEG check + EXIF/GPS strip, max 6 per line, audit ADDED/VIEWED/DELETED, role matrix | ✅ built locally (`57dfae5`, `6041240`); migration `20261207020000_lot8_photos_prelevement` |
+| **B2** | Photos: phone | « Photos du prélèvement n / 6 » block: **Appareil photo** + **Joindre photo**, compression and rotation on the phone, **draft saved on the phone** (no loss if the camera reloads the page), upload after saving with progress + « Réessayer » | ✅ built locally (`57dfae5`, `6041240`, merge `7342d9e`) |
+| **B3** | Photos: lab screens | Read-only thumbnails on the préleveur visit page, reception and validation. **Never** for technicians, the portal or PDFs | ✅ built locally; programmation hidden behind `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` (off, Q3) |
+| **B4** | Photos: infra | Docker volume + host folder, uid pinned, daily photo snapshot in the backup, DEPLOY/HANDOFF docs | ✅ built locally (uid/gid 997, `SAMPLE_PHOTO_DIR`, `scripts/backup-db.sh` snapshot, `restore-photos.sh`, `sweep-sample-photos.ts`); DEPLOY « Lot 8 » |
+| **B5** | « Caméra en direct » | Built behind a switch, **off**, shown as « disponible après HTTPS » | ⛔ HTTPS (switch `LIVE_CAMERA` built, off; the button shows the HTTPS hint) |
+| **C1** | « Lignes non reprises » report | Excel download from the import analysis: line, supplier, number, date, amounts, category (EUR / duplicate / anomaly), reason, action. Supplier + number added to the on-screen messages | ✅ built locally (`e91f0fc`, merge `cd27bf4`); real list in git-ignored `backups/lot8/` |
+| **C2** | Volet C ONSSA | Explanatory section (what is automatic, what is manual, the 9 differences) for the lab + **S22 set up on prod** (ONSSA groups and mappings) | ✅ `ONSSA-CANEVAS.md` + S22 proposal (`fdacb4b`); 🟡 S22 apply waits for the lab's validation |
+| **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | 🟡 prod step (no delete route by design): « Rouvrir » → « Annuler la saisie » → archive — DEPLOY « Lot 8 » step 4 |
+| **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | 🔄 gates ✅ on the merged tree (see Journal); hostile review ⏳ |
 | **D** | Deploy + prod recette | Tag + dump before, deploy, migration, recette on « TEST UI » data only (photos in mobile emulation; **real phone test by the owner**), then delete the test data | ⏳ |
-| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | ⏳ |
+| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | 🔄 DEPLOY « Lot 8 », HANDOFF entry and this Journal written (integration); notification ⏳ |
 
 ## 4. Open questions (owner or lab)
 
@@ -115,7 +115,14 @@
 | Analysis finished | 06/12 ≈23:03 | ≈ 9 min |
 | Owner's « start and finish » | 06/12 23:56:59 | (waiting on the owner's go) |
 | Build workflow started (`wf_e9f8fdf7-b85`) | 07/12 00:00:39 | 4 min |
-| Build + merge + review + fixes finished | ⏳ | ⏳ |
+| Builders A, B, C committed (`854428c` 00:30, `57dfae5` 00:30 + `6041240` 00:52, `e91f0fc` / `fdacb4b` 00:24) | 07/12 00:52 | 52 min |
+| Three merges committed (`40a94c7`, `7342d9e`, `cd27bf4`) | 07/12 00:54 | 2 min |
+| Integration resumed after the session restart (Docker restarted: `qlab-local-db` started again) | 07/12 01:01:40 | 8 min |
+| Gates green on the merged tree (tsc, eslint, vitest, build) | 07/12 01:06:58 | 5 min |
+| Local e2e on the merged tree (`next dev`): V26 49/49, V27 28/28, 6 regression scripts green | 07/12 01:17:14 | 10 min |
+| Same on next 16.4.6 (`npm ci --offline` worktree: gates + `next start`) | 07/12 01:21:29 | 4 min |
+| Integration docs committed (this file, DEPLOY « Lot 8 », HANDOFF) | 07/12 ≈01:25 | ≈ 4 min |
+| Build + merge + review + fixes finished | ⏳ (hostile review not run yet) | ⏳ |
 | Production deploy done | ⏳ | ⏳ |
 | Production recette done (end) | ⏳ | ⏳ |
 | **Total from request to end / from « start » to end** | ⏳ | ⏳ |
@@ -129,3 +136,26 @@
 | C (report + ONSSA section + cleanup) | ≈ 1–2 h |
 | Review + deploy + prod recette | ≈ 1–2 h |
 | **Total** | **≈ 8–12 h** after « start », run in parallel where possible |
+
+## 6. Journal
+
+### 07/12 00:00–00:54 — build (workflow `wf_e9f8fdf7-b85`), three builders in worktrees `qualilab-lot8-{A,B,C}`
+
+- **A** `854428c` (branch `lot8-A`): A1 importer guard (row refused when quantity × price ≠ total and no pack size; « /N » on another header quoted), A2 « Valeur à vérifier » (> 50 % of the total and > 100 000 DH) + « Je confirme ce montant » (> 100 000 DH HT, or > 20× the **amount** of the article's previous priced entry), A3 `PATCH /api/stock/movements/[id]` « Corriger » (entries only, reason ≥ 5 chars, one transaction with the article row locked, later levels replayed, refused if a level goes negative, `STOCK_MOVEMENT_CORRECTED`), A4 « dont périmés » (`expiredStockValue`, FIFO).
+- **B** `57dfae5`, `6041240` (branch `lot8-B`): table `SampleLinePhoto` (migration `20261207020000_lot8_photos_prelevement`), files under `SAMPLE_PHOTO_DIR`, routes `GET/POST /api/series/[id]/lines/[line]/photos` and `GET/DELETE /api/sample-photos/[photoId]`, JPEG check + EXIF/GPS strip, 6 per line, 2 MB, `SAMPLE_PHOTO_ADDED/VIEWED/DELETED`, phone draft in IndexedDB, thumbnails at the préleveur's visit page, reception and validation; switches `LIVE_CAMERA` and `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` off; Dockerfile uid/gid 997 pinned, compose mount, backup snapshot, `restore-photos.sh`, `sweep-sample-photos.ts`; CSP for the photo route in `next.config.ts`.
+- **C** `e91f0fc`, `fdacb4b` (branch `lot8-C`): « Lignes non reprises » (`mode=analyse&format=xlsx`, `PURCHASE_IMPORT_REFUSED_EXPORTED` counts only, invoice named in every refusal message), `ONSSA-CANEVAS.md`, S22 proposal + dry-run apply script (git-ignored `backups/lot8/`), F-12 to F-16 in `RETOUR-LABO-06-12.md` §10, C3 clean-up written as a production step (no delete route).
+
+### 07/12 00:53–01:22 — integration on `lot2-retour-16-10`
+
+- **Merges:** `40a94c7` (A), `7342d9e` (B), `cd27bf4` (C), no fast-forward; then `fe54e4e` (timing table). Checked after the session restart: the three branch tips are ancestors of HEAD, no conflict markers, every file of each branch identical in HEAD except the three shared files, which hold **both** sides (`audit.ts`: `STOCK_MOVEMENT_CORRECTED` + the three `SAMPLE_PHOTO_*`; `audit-labels.ts`: those four + `PURCHASE_IMPORT_REFUSED_EXPORTED`; `direction-guards.test.ts`: the two photo GET routes + the A3 guard pinned `["MAGASINIER","ADMIN"]`). The builders' worktrees had no uncommitted work.
+- **Local DB:** `npx prisma generate`; `prisma migrate deploy` on `qualilab_local` (127.0.0.1:3317): 61 migrations, none pending (B had applied its migration).
+- **Gates, main tree (next 16.2.9 still in its `node_modules`):** `npx tsc --noEmit -p .` 0 errors · `npx eslint src` 0 · `npx vitest run` **246 files / 4 358 tests passed** · `npm run build` OK. `scan-lab-values.py --range 5ea07cb..HEAD`: 0 lab values.
+- **Gates on next 16.4.6** (what the image installs; throwaway worktree, `npm ci --offline` from the npm cache, removed afterwards): tsc 0 · eslint 0 · vitest 243 files passed + 3 skipped (the lab-file tests: no `backups/` there) / 4 345 + 13 skipped · `next build` OK.
+- **Local e2e, port 3245, `qualilab_local`:** on `next dev --webpack` (main tree) and again on the 16.4.6 build with `next start` (`AUTH_COOKIE_SECURE=false`):
+  - `v26-photos-local` (B, from builder B's worktree) **49/49** both times;
+  - `v27-lot8-integration-local` (new, A + C, invented data) **28/28** both times: 150 000 DH entry refused then confirmed (journalled), the 20× rule, « Corriger » 10 → 5 with unit « carton de 2 » (the later exit replayed 5 → 1, article at 1, note « Corrigée le … par … », `STOCK_MOVEMENT_CORRECTED`), negative replay refused, exit refused, reason < 5 refused, `tech1` 403, « dont périmés » on /magasin; « Lignes non reprises » .xlsx (4 rows + « Synthèse », every row names its invoice), nothing written, audit counts only, commit + xlsx 400, unknown format 400, `tech1` 403;
+  - regressions: `v24-lot6-local` 51/51, `v25-lot7a-local` 46/46, `v25-lot7c-local` 58/58 (both servers); `v25-lot7-relecture-local` 4/4, `v25-lot7b-roundtrip-local` 19/19 (real journal: 486 attached, export = file, 0 difference), `v25-lot7b-ui-local` 24/24 (dev server).
+  - No regression found; no code changed by the integration. Server stopped.
+- **First run of V27 failed one check (A14)** because the test assumed the 20× rule compares unit prices; the code compares the entry's **amount** with the previous entry's amount (`largeEntry`, `stock.ts`), as builder A reported. Test fixed, not the code.
+- `backups/lot8/` (C's real « Lignes non reprises » file and the S22 proposal) copied from `qualilab-lot8-C` to the main tree (git-ignored).
+- **Open, for the review / owner:** see §4 Q1–Q8 and HANDOFF §8 « 2026-12-07 — lot 8 ». Not done: hostile review, production deploy, real-phone test.

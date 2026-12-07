@@ -1959,6 +1959,147 @@ payments of their DH amount. A single behaviour can be turned back by its switch
 the default export again; `WITHHOLDING_ANSWER_PER_INVOICE` off: the retenue follows the
 supplier's attestation as before 7C), then a deploy. 7B alone: the `UPDATE` above.
 
+## Lot 8 (07/12) — stock valuation (A), « Photos du prélèvement » (B), « Lignes non reprises » + ONSSA canevas (C)
+
+Built in three branches and merged on `lot2-retour-16-10` (`LOT8-AVANCEMENT.md` §3 and
+« Journal », `HANDOFF.md` §8 « 2026-12-07 — lot 8 »): A `854428c` (merge `40a94c7`),
+B `57dfae5` `6041240` (merge `7342d9e`), C `e91f0fc` `fdacb4b` (merge `cd27bf4`), then the
+integration commit. Production runs `fd05616` (lot 7) plus docs commits. **One additive
+migration** (B), **one new host folder** (B), **one optional variable**; A and C are code
+only. The data fixes (BP 55mm, S22) are **not** part of the deploy: they wait for the
+laboratory's answers (Q1, C2).
+
+| Migration | What | Touches existing rows? |
+|---|---|---|
+| `20261207020000_lot8_photos_prelevement` (B1) | new table `SampleLinePhoto` (unique `serieId, lineNumber, slot`; FK `Serie` ON DELETE CASCADE, FK `User` `takenById` ON DELETE RESTRICT) | no |
+
+### Lot 8 — 0. Before the window
+
+- Gates on the merged head (07/12, see `LOT8-AVANCEMENT.md` « Journal »): tsc 0, eslint 0,
+  vitest 246 files / 4 358, `npm run build` OK — on the main tree **and** on next 16.4.6 in a
+  throwaway worktree (`npm ci --offline`), which is what the image installs. Local recette
+  on `next dev` (main tree) **and** on the 16.4.6 build served by `next start`
+  (`AUTH_COOKIE_SECURE=false`, as production over HTTP): `v26-photos-local` 49/49,
+  `v27-lot8-integration-local` 28/28 (A + C), regressions `v24-lot6-local` 51/51,
+  `v25-lot7a-local` 46/46, `v25-lot7c-local` 58/58; on `next dev` also
+  `v25-lot7-relecture-local` 4/4, `v25-lot7b-roundtrip-local` 19/19 (real journal, 0
+  difference), `v25-lot7b-ui-local` 24/24.
+- `npm run scan:labo -- --range 5ea07cb..HEAD` → 0 lab values (the repository is public).
+- **Behaviour change to tell the magasinier:** a row of the stock workbook whose quantity ×
+  price ≠ total (no pack size known) is now **refused** (« Corrigez le fichier ou saisissez
+  l'entrée à la main »), even with `STOCK_IMPORT_QUANTITY_FROM_PRICE`; a manual entry over
+  100 000 DH HT or over 20× the article's previous entry asks « Je confirme ce montant ».
+- On the VPS, read only, written down: `docker compose exec app id` (expected `uid=997`:
+  the Dockerfile now **pins** 997 — if it printed another uid, the backup-journal mount and
+  the photo folder must follow the new number); `getent group 997`; `command -v rsync`.
+
+### Lot 8 — 1. Restore point
+
+- **Code:** `git tag v1.13-avant-lot8 <commit production runs> && git push origin v1.13-avant-lot8`
+  (`sudo -u qualilab git rev-parse --short HEAD` on the VPS); then `git checkout master &&
+  git merge --ff-only lot2-retour-16-10 && git push origin master`.
+- **Database:** `/var/backups/qualilab/qualilab_avant-lot8.sql.gz`, the app stopped, right
+  before `deploy.sh` (the commands of « Lot 2 du 16/10 » step 2 with this name: `gzip -t`,
+  « -- Dump completed », `chown qualilab:`).
+
+### Lot 8 — 2. Host: the photo folder and the backup's access (as root, before the deploy)
+
+```bash
+sudo mkdir -p /var/lib/qualilab/photos
+sudo chown 997:997 /var/lib/qualilab/photos
+sudo chmod 2750 /var/lib/qualilab/photos          # setgid: new folders keep group 997
+sudo apt install -y rsync                         # the backup's photo snapshot needs it
+# The backup cron runs as the host user « qualilab » (uid 1001): it must read the folder.
+getent group 997 || sudo groupadd --gid 997 qualilab-app
+sudo usermod -aG "$(getent group 997 | cut -d: -f1)" qualilab
+sudo -u qualilab test -r /var/lib/qualilab/photos -a -x /var/lib/qualilab/photos && echo lisible
+```
+
+If group 997 already belongs to a system service, prefer running the backup cron as root
+rather than adding `qualilab` to that group. Without read access the backup run is
+journalled **failed** (« photos : le dossier … n'est pas lisible ») — the dump itself is
+still written (it runs first), but the script stops there, so the off-site copy of that
+night's dump is skipped too once `BACKUP_REMOTE` is set; a **missing** folder only adds a
+note to the journal message. Optional
+`.env` line: `SAMPLE_PHOTO_HOST_DIR=/var/lib/qualilab/photos` (the default);
+`SAMPLE_PHOTO_DIR` is set by `docker-compose.yml` (`/app/storage/photos`). nginx's
+`client_max_body_size 10M` is enough (server limit 2 MB per photo).
+
+### Lot 8 — 3. Deploy and check (on the VPS, as root)
+
+- Read only, written down for step 5: `SELECT COUNT(*) FROM StockItem`, `StockMovement`,
+  `PurchaseInvoice`, `Supplier`, `Serie`; the last migration
+  `20261206030000_lot7_fournisseurs_paiements`, none unfinished.
+- `sudo -u qualilab git pull --ff-only`; `docker compose build`; `docker compose stop app`;
+  the dump of step 1; `bash scripts/deploy.sh`.
+
+```bash
+docker compose ps -a migrate                     # Exited (0)
+docker compose logs migrate | tail -8            # 20261207020000_lot8_photos_prelevement applied
+curl -s localhost:3000/api/health                # {"status":"ok","database":"connected"}
+docker compose exec app id                       # uid=997(qualilab) gid=997(qualilab)
+docker compose exec app sh -c 'touch /app/storage/photos/.w && rm /app/storage/photos/.w && echo ecriture-ok'
+docker compose exec app ls /app/backup-journal   # still readable (the journal mount)
+docker compose logs app --since 10m              # no error
+curl -sI "http://localhost:3000/api/sample-photos/x" | grep -i content-security   # default-src 'none'; sandbox; frame-ancestors 'none'
+```
+
+- Read only: `SHOW TABLES LIKE 'SampleLinePhoto';` → one row, `SELECT COUNT(*) FROM
+  SampleLinePhoto;` → 0; the counts written down unchanged.
+- Run the backup once by hand (`sudo -u qualilab bash scripts/backup-db.sh`) → the journal
+  line is OK with « photos : 0 photo(s) … »; `ls /var/backups/qualilab/photos/` → one
+  `AAAA-MM-JJ_HHMM` folder.
+- Orphan sweep, dry run (expect 0 / 0): `docker compose run --rm -v
+  /var/lib/qualilab/photos:/app/storage/photos -e SAMPLE_PHOTO_DIR=/app/storage/photos
+  migrate npx tsx scripts/sweep-sample-photos.ts`.
+
+### Lot 8 — 4. Production steps through the app (MAGASINIER / ADMIN, demo panel — never a password typed)
+
+1. **C3, clean the 06/12 recette** (no delete route, by design): for each of the 3 TEST
+   purchase invoices, « Rouvrir » if paid, then « Annuler la saisie » with the reason
+   « Données de recette du 06/12 (TEST) »; then archive the 2 TEST suppliers. Journal:
+   `PURCHASE_INVOICE_REOPENED`, `PURCHASE_INVOICE_CANCELLED`, `SUPPLIER_ARCHIVED`.
+   Cancelled invoices leave every export, total, alert and the « factures en devise » list.
+2. **BP 55mm (A5) — only after the laboratory answers Q1.** Destroyed: a SORTIE of the
+   whole quantity of that entry, with a note. Kept: « Corriger » on that entry in the
+   article's « Historique » (quantity in cartons, unit « carton de <n> », the carton's
+   price, a reason — the figures of `LOT8-AVANCEMENT.md` §2 A and §3 A5). Then the laboratory
+   discards the four stock-journal exports of 26–27/11 and exports again. A later
+   re-import of the same workbook reports that row « modifiée — non réimportée » (expected).
+3. **S22 (ONSSA groups) — only after the laboratory validates the proposal**
+   (`backups/lot8/s22-proposition.xlsx`, git-ignored): the click path of `ONSSA-CANEVAS.md`
+   §5 (never « Créer la liste proposée (9 groupes) »), or `s22-appliquer.mts --apply
+   --confirm-host <hôte> --actor <admin>` after its dry run.
+4. **C1:** send the laboratory `backups/lot8/lignes-non-reprises-2026-12-07.xlsx` with the
+   questions F-12 to F-16 (`RETOUR-LABO-06-12.md` §10). Do **not** re-import the 83 lines
+   while the magasinier types any of them by hand (they would be created twice).
+
+### Lot 8 — 5. Production recette (« TEST UI » only)
+
+- A: on a « TEST UI » article: an entry over 100 000 DH refused then confirmed, an exit, a
+  « Corriger » (levels recomputed, journal `STOCK_MOVEMENT_CORRECTED`), « dont périmés » and
+  « Valeur à vérifier » on /magasin (the real BP 55mm triggers it until step 4.2).
+- B: **a real Android phone and a real iPhone** (owner), on the « TEST UI » client: a visit
+  with photos by « Appareil photo » and « Joindre photo », the camera-reload case
+  (« Brouillon restauré »), upload « Photos : x / y envoyées », thumbnails at reception and
+  validation, refused for the technicien (403), the full image in its sandboxed tab
+  (check iOS Safari). Then purge the test séries (`purge-clients` removes the files) and
+  run the sweep: 0 / 0.
+- C: « Télécharger les lignes non reprises (Excel) » after an analysis of an invented
+  journal: the file opens, nothing written.
+- Then the 5-minute check below and the regression smoke (`demo-login-all-prod.mjs`,
+  `v25-lot7-prod.mjs`).
+
+### Lot 8 — 6. Rollback
+
+`git checkout v1.13-avant-lot8` + `docker compose build` + `bash scripts/deploy.sh`, then
+restore the dump of step 1 (removes `SampleLinePhoto` and every correction). Without the
+dump: the old code ignores the new table; photos already taken stay on disk in
+`/var/lib/qualilab/photos` (keep the folder — it is the only copy while `BACKUP_REMOTE` is
+unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS`
+(off, Q3), `LIVE_CAMERA` (off: needs HTTPS + a domain, then `camera=(self)` in
+`next.config.ts`).
+
 ## After every deploy — 5-minute check
 
 1. `/api/health` answers `ok`.
