@@ -200,7 +200,8 @@ export function VisitDetail({
         lineNumber={lineNumber}
         initial={savedPhotos[lineNumber] ?? []}
         canEdit={photosEditable}
-        lockedText={SAMPLE_PHOTO_LOCKED_MESSAGE}
+        lockedText="La série est réceptionnée : les photos ne se modifient plus ici ; la réception du laboratoire peut encore en ajouter."
+        pendingLockedText={SAMPLE_PHOTO_LOCKED_MESSAGE}
         pending={pendingPhotos.filter((photo) => photo.lineNumber === lineNumber)}
         onPendingGone={(key) => setPendingPhotos((all) => all.filter((photo) => photo.key !== key))}
       />

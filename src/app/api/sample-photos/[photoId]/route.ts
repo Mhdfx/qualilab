@@ -82,7 +82,8 @@ export async function GET(request: Request, { params }: Params) {
       "Content-Disposition": `inline; filename="${name}"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      // next.config.ts sends the same for this path (its global rule would replace this one).
+      "Content-Security-Policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
       "Cross-Origin-Resource-Policy": "same-origin",
     },
   });

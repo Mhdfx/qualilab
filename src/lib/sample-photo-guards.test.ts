@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROLES } from "./roles";
 import { SAMPLE_PHOTO_EDIT_ROLES, canSeeSamplePhotos } from "./sample-photos";
+import { LIVE_CAMERA } from "./lab-proposals";
 
 /**
  * « Photos du prélèvement » (lot 8, B1/B3) — where the photos can never go.
@@ -181,5 +182,21 @@ describe("the série's own answers carry no photo (GET /api/series/[id] also adm
       "app/api/series/[id]/lines/[line]/photos/route.ts",
       "lib/sample-photos-server.ts",
     ]);
+  });
+});
+
+describe("the headers of a photo (next.config.ts)", () => {
+  const config = readFileSync(fileURLToPath(new URL("../../next.config.ts", import.meta.url)), "utf8");
+
+  it("a photo opened alone runs nothing: its own CSP, declared after the global one (the last rule wins)", () => {
+    expect(config).toContain(`value: "default-src 'none'; sandbox; frame-ancestors 'none'"`);
+    expect(config.indexOf('source: "/api/sample-photos/:path*"')).toBeGreaterThan(config.indexOf('source: "/:path*"'));
+  });
+
+  it("the camera stays forbidden until HTTPS (« Caméra en direct » is off: LIVE_CAMERA)", () => {
+    expect(config).toContain('value: "camera=(), microphone=(), geolocation=(), interest-cohort=()"');
+    expect(LIVE_CAMERA).toBe(false);
+    // The button checks the secure context itself, whatever the switch says.
+    expect(read("components/photos/PhotoCapture.tsx")).toMatch(/LIVE_CAMERA && window\.isSecureContext/);
   });
 });

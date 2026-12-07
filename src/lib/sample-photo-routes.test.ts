@@ -230,7 +230,7 @@ describe("GET /api/sample-photos/[photoId]", () => {
     expect(response.headers.get("content-type")).toBe("image/jpeg");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
     expect(response.headers.get("content-disposition")).toBe('inline; filename="photo-12-26-1-2.jpg"');
   });
 

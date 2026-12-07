@@ -124,6 +124,14 @@ export async function POST(request: Request, { params }: Params) {
   if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
   if (!found.lineExists) return notFound("Échantillon introuvable.");
 
+  const where = { serieId: found.serie.id, lineNumber: found.lineNumber };
+  const usedSlots = async () =>
+    (await prisma.sampleLinePhoto.findMany({ where, select: { slot: true } })).map((row) => row.slot);
+  // A full line is refused before its body is even read.
+  if (nextFreeSlot(await usedSlots()) === null) {
+    return NextResponse.json({ error: SAMPLE_PHOTO_FULL_MESSAGE }, { status: 409 });
+  }
+
   let form: FormData;
   try {
     form = await request.formData();
@@ -146,13 +154,6 @@ export async function POST(request: Request, { params }: Params) {
   const fullBytes = stripJpegMetadata(full.bytes);
   const thumbBytes = stripJpegMetadata(thumb.bytes);
   const sha256 = sha256Hex(fullBytes);
-
-  const where = { serieId: found.serie.id, lineNumber: found.lineNumber };
-  const usedSlots = async () =>
-    (await prisma.sampleLinePhoto.findMany({ where, select: { slot: true } })).map((row) => row.slot);
-  if (nextFreeSlot(await usedSlots()) === null) {
-    return NextResponse.json({ error: SAMPLE_PHOTO_FULL_MESSAGE }, { status: 409 });
-  }
 
   // The files first, then the row: a row never points at a file that is not
   // there. A row that cannot be written takes its files away again.

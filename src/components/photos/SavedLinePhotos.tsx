@@ -35,6 +35,7 @@ export function SavedLinePhotos({
   initial,
   canEdit,
   lockedText,
+  pendingLockedText,
   pending = [],
   onPendingGone,
 }: {
@@ -44,6 +45,8 @@ export function SavedLinePhotos({
   canEdit: boolean;
   /** Why the photos are read-only here (shown under them when `canEdit` is false). */
   lockedText?: string;
+  /** What to do with the photos still on the phone once read-only (« remettez-les à la réception »). */
+  pendingLockedText?: string;
   pending?: readonly StoredPhoto[];
   /** A pending photo sent or removed: the parent forgets it. */
   onPendingGone?: (key: string) => void;
@@ -193,7 +196,7 @@ export function SavedLinePhotos({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {pending.length} photo{pending.length > 1 ? "s" : ""} encore sur ce téléphone, non envoyée{pending.length > 1 ? "s" : ""}.
           </p>
-          {!canEdit && lockedText && <p className="mt-1 text-xs">{lockedText}</p>}
+          {!canEdit && (pendingLockedText ?? lockedText) && <p className="mt-1 text-xs">{pendingLockedText ?? lockedText}</p>}
           <ul className="mt-2 flex flex-wrap gap-3">
             {pending.map((photo, index) => {
               const state = local[photo.key];
