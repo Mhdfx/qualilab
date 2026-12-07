@@ -122,8 +122,22 @@ export const SERIE_LAB_SELECT = {
   },
 } as const;
 
+/**
+ * The comptable's view (audit lot 9): the laboratory view without who took
+ * each line at the bench and when — as `SAMPLE_OFFICE_SELECT`.
+ */
+export const SERIE_OFFICE_SELECT = {
+  ...SERIE_LAB_SELECT,
+  samples: {
+    ...SERIE_LAB_SELECT.samples,
+    select: { ...SERIE_LAB_SELECT.samples.select, technician: false, assignedAt: false },
+  },
+} as const;
+
 export function serieSelectFor(role: Role) {
-  return role === "PRELEVEUR" ? SERIE_FIELD_SELECT : SERIE_LAB_SELECT;
+  if (role === "PRELEVEUR") return SERIE_FIELD_SELECT;
+  if (role === "COMPTABLE") return SERIE_OFFICE_SELECT;
+  return SERIE_LAB_SELECT;
 }
 
 type Numeric = { toString(): string } | number | null | undefined;
