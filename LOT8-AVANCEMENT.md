@@ -106,6 +106,20 @@
 | Q7 | EUR rate(s) for the 70 EUR rows; choice for the 4 duplicate groups; corrected file for the 3 anomalies; ML BUREAU = MMD? | The 83 lines stay out, but the report lists them |
 | Q8 | Read Achraf's PDF « PROPOSITION_ROLES_PRIVILEGES_CLIENT_2026-12-06.pdf »? What do the 2 voice notes say? | Not read |
 
+## 4b. Timing (asked by the owner on 07/12 00:04; times taken from the session timestamps)
+
+| Milestone | Time | Duration since the previous milestone |
+|---|---|---|
+| Request « check the latest messages… photos for the préleveur » | 06/12 22:52:06 | — |
+| Analysis workflow started (`wf_9f609310-c96`) | 06/12 22:54:22 | 2 min |
+| Analysis finished | 06/12 ≈23:03 | ≈ 9 min |
+| Owner's « start and finish » | 06/12 23:56:59 | (waiting on the owner's go) |
+| Build workflow started (`wf_e9f8fdf7-b85`) | 07/12 00:00:39 | 4 min |
+| Build + merge + review + fixes finished | ⏳ | ⏳ |
+| Production deploy done | ⏳ | ⏳ |
+| Production recette done (end) | ⏳ | ⏳ |
+| **Total from request to end / from « start » to end** | ⏳ | ⏳ |
+
 ## 5. Estimate
 
 | Block | Build time |
