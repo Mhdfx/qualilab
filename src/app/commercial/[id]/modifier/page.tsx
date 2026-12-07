@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { clientCompletionGaps, completionHint } from "@/lib/client-completion";
 import { siteOptions } from "@/components/clients/client-form-logic";
+import { clientVersion } from "@/lib/client-version";
 
 
 export const metadata = { title: "Modifier le client" };
@@ -55,6 +56,7 @@ export default async function ModifierClientPage({
           mergedInto={client.mergedInto}
           toComplete={client.toComplete && !client.archived ? { hint: completionHint(clientCompletionGaps(client)) } : null}
           sites={sites}
+          version={clientVersion(client)}
           initial={{
             name: client.name,
             contact: client.contact ?? "",
