@@ -1963,6 +1963,18 @@ supplier's attestation as before 7C), then a deploy. 7B alone: the `UPDATE` abov
 
 ## Lot 8 (07/12) — stock valuation (A), « Photos du prélèvement » (B), « Lignes non reprises » + ONSSA canevas (C)
 
+> **DEPLOYED on 07/12/2026 at `3597b4f`** (VPS 03:21:47; restore tag `v1.13-avant-lot8` on `fd05616`,
+> dump `/var/backups/qualilab/qualilab_avant-lot8.sql.gz`, 25 491 815 bytes). Steps 0–3: 16/16.
+> Host: group 997 is the system group **`crontab`** on this VPS, so the backup cron runs as
+> **root** (`/etc/cron.d/qualilab-backup`, user field only; original in
+> `/root/qualilab-backup.cron.avant-lot8`). Production recette (step 5, « TEST UI » only, demo
+> panel): **A 37/37, B 51/51 (phone emulation; real phones still to do by the owner), C
+> 27/27**, `demo-login-all-prod` 11/11, `v25-lot7-prod` 38/38, sample walk + report PDF OK; test
+> data purged (0 photo row, 0 file, sweep 0 / 0). Hostile re-check (read-only): **PRÊT**, no
+> write on real data. Step 4.1 was already done on 06/12 (see below). Still open: 4.2 BP 55mm
+> (Q1), 4.3 S22 (C2), 4.4 send the « Lignes non reprises » file, 5 B on real phones, `BACKUP_REMOTE`,
+> the demo panel. Detail: `LOT8-AVANCEMENT.md` « Journal » 07/12.
+
 Built in three branches and merged on `lot2-retour-16-10` (`LOT8-AVANCEMENT.md` §3 and
 « Journal », `HANDOFF.md` §8 « 2026-12-07 — lot 8 »): A `854428c` (merge `40a94c7`),
 B `57dfae5` `6041240` (merge `7342d9e`), C `e91f0fc` `fdacb4b` (merge `cd27bf4`), then the
@@ -2022,7 +2034,8 @@ sudo -u qualilab test -r /var/lib/qualilab/photos -a -x /var/lib/qualilab/photos
 ```
 
 If group 997 already belongs to a system service, prefer running the backup cron as root
-rather than adding `qualilab` to that group. Without read access (or without rsync, or
+rather than adding `qualilab` to that group. **Production (07/12): `getent group 997` →
+`crontab`, so the cron line's user is `root`** — run every manual backup as root too (below). Without read access (or without rsync, or
 with a photo file rsync cannot read) the backup run is journalled **failed** (« photos :
 le dossier … n'est pas lisible », « … a échoué (rsync code 23) ») and exits 1 — but the
 dump is written (it runs first) **and still copied off-site** when `BACKUP_REMOTE` is set:
@@ -2056,6 +2069,10 @@ curl -sI "http://localhost:3000/api/sample-photos/x" | grep -i content-security 
 - Run the backup once by hand, with the cron line's environment (`sudo` resets it: without
   `.env`, `DB_PASSWORD` and `SAMPLE_PHOTO_HOST_DIR` are unset):
   `sudo -u qualilab bash -c 'cd /opt/qualilab && set -a && . ./.env && set +a && bash scripts/backup-db.sh'`
+  — **on production the cron runs as root** (step 2): there run
+  `bash -c 'cd /opt/qualilab && set -a && . ./.env && set +a && bash scripts/backup-db.sh'` as root
+  (as `qualilab` the photo snapshot is journalled failed: the folder is not readable; dumps made
+  by root are owned by root and rotate the same)
   → the journal line is OK with « photos : 0 photo(s) … »; `ls /var/backups/qualilab/photos/` → one
   `AAAA-MM-JJ_HHMM` folder.
 - Orphan sweep, dry run (expect 0 / 0): `docker compose run --rm -v
@@ -2064,7 +2081,10 @@ curl -sI "http://localhost:3000/api/sample-photos/x" | grep -i content-security 
 
 ### Lot 8 — 4. Production steps through the app (MAGASINIER / ADMIN, demo panel — never a password typed)
 
-1. **C3, clean the 06/12 recette** (no delete route, by design): for each of the 3 TEST
+1. **C3, clean the 06/12 recette** — ✅ **already done on 06/12 08:08** by `v25-lot7-prod`'s own
+   clean-up (reason « TEST UI — recette V25 du lot 7 (données de test) »; a cancelled invoice cannot
+   be cancelled again). Checked 07/12: ANNULEE, 0 payment, suppliers archived, out of every export.
+   The original instruction (no delete route, by design): for each of the 3 TEST
    purchase invoices, « Rouvrir » if paid, then « Annuler la saisie » with the reason
    « Données de recette du 06/12 (TEST) »; then archive the 2 TEST suppliers. Journal:
    `PURCHASE_INVOICE_REOPENED`, `PURCHASE_INVOICE_CANCELLED`, `SUPPLIER_ARCHIVED`.

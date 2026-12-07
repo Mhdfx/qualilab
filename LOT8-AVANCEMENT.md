@@ -76,22 +76,22 @@
 
 | # | Item | Detail | Status |
 |---|---|---|---|
-| **A1** | Importer guard | A row where quantity × price ≠ total and no pack size is known is **refused** (« à saisir à la main ») instead of imported. The « /1400 » hint on a header is read and flagged | ✅ built locally (`854428c`, merge `40a94c7`) |
-| **A2** | Outlier warning | Dashboard: « valeur à vérifier : <article> » when one article is > 50 % of the total and > 100 kDH. Manual entry: confirmation required for an abnormal amount | ✅ built locally (`854428c`): > 100 000 DH HT or > 20× the previous entry's amount → « Je confirme ce montant » |
-| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ✅ built locally (`854428c`); **ADMIN only** since the review fix of 07/12 (the build had opened it to the magasinier too; see Journal). If the owner wants the magasinier to correct, record his decision here first |
-| **A4** | « dont périmés : X DH » | Shown under the stock value. Default: still counted, displayed separately | ✅ built locally (`854428c`) |
+| **A1** | Importer guard | A row where quantity × price ≠ total and no pack size is known is **refused** (« à saisir à la main ») instead of imported. The « /1400 » hint on a header is read and flagged | ✅ deployed 07/12 (`3597b4f`), prod recette A 37/37 |
+| **A2** | Outlier warning | Dashboard: « valeur à vérifier : <article> » when one article is > 50 % of the total and > 100 kDH. Manual entry: confirmation required for an abnormal amount | ✅ deployed 07/12: > 100 000 DH HT or > 20× the previous entry's amount → « Je confirme ce montant »; prod: 150 000 DH refused then confirmed, `largeAmountConfirmed` journalled |
+| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ✅ deployed 07/12; prod: magasin1 / tech1 403, admin « Corriger » ×2, levels replayed, `STOCK_MOVEMENT_CORRECTED`; **ADMIN only** since the review fix of 07/12 (the build had opened it to the magasinier too; see Journal). If the owner wants the magasinier to correct, record his decision here first |
+| **A4** | « dont périmés : X DH » | Shown under the stock value. Default: still counted, displayed separately | ✅ deployed 07/12; « dont périmés » shown on /magasin to magasin1 and admin (prod, invented expired lot on the TEST article) |
 | **A5** | BP 55mm data fix on prod | If destroyed: the magasinier records a SORTIE of 4200 with a note. If kept: A3 → 3 cartons of 1400 at 1000 DH | 🟡 lab |
-| **B1** | Photos: server | `SampleLinePhoto` table (additive), files on disk, upload/view/delete routes, JPEG check + EXIF/GPS strip, max 6 per line, audit ADDED/VIEWED/DELETED, role matrix | ✅ built locally (`57dfae5`, `6041240`); migration `20261207020000_lot8_photos_prelevement` |
-| **B2** | Photos: phone | « Photos du prélèvement n / 6 » block: **Appareil photo** + **Joindre photo**, compression and rotation on the phone, **draft saved on the phone** (no loss if the camera reloads the page), upload after saving with progress + « Réessayer » | ✅ built locally (`57dfae5`, `6041240`, merge `7342d9e`) |
-| **B3** | Photos: lab screens | Read-only thumbnails on the préleveur visit page, reception and validation. **Never** for technicians, the portal or PDFs | ✅ built locally; programmation hidden behind `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` (off, Q3) |
-| **B4** | Photos: infra | Docker volume + host folder, uid pinned, daily photo snapshot in the backup, DEPLOY/HANDOFF docs | ✅ built locally (uid/gid 997, `SAMPLE_PHOTO_DIR`, `scripts/backup-db.sh` snapshot, `restore-photos.sh`, `sweep-sample-photos.ts`); DEPLOY « Lot 8 » |
+| **B1** | Photos: server | `SampleLinePhoto` table (additive), files on disk, upload/view/delete routes, JPEG check + EXIF/GPS strip, max 6 per line, audit ADDED/VIEWED/DELETED, role matrix | ✅ deployed 07/12; migration `20261207020000_lot8_photos_prelevement` applied; prod recette B 51/51, then purged (0 rows, 0 files, sweep 0 / 0) |
+| **B2** | Photos: phone | « Photos du prélèvement n / 6 » block: **Appareil photo** + **Joindre photo**, compression and rotation on the phone, **draft saved on the phone** (no loss if the camera reloads the page), upload after saving with progress + « Réessayer » | ✅ deployed 07/12; tested in phone emulation (draft restored, « Photos : 2 / 3 envoyées », « Réessayer » without duplicate); 🟡 **real Android + iPhone test by the owner** (DEPLOY « Lot 8 » 5 B) |
+| **B3** | Photos: lab screens | Read-only thumbnails on the préleveur visit page, reception and validation. **Never** for technicians, the portal or PDFs | ✅ deployed 07/12 (thumbnails at reception and validation on prod; technicien and comptable 403, anonymous 401); programmation hidden behind `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` (off, Q3) |
+| **B4** | Photos: infra | Docker volume + host folder, uid pinned, daily photo snapshot in the backup, DEPLOY/HANDOFF docs | ✅ deployed 07/12: `/var/lib/qualilab/photos` 997:997 2750, container uid 997; backup cron now runs as **root** (gid 997 is the host's `crontab` group — DEPLOY « Lot 8 » 2); manual backup 03:22 « photos : 0 photo(s) » |
 | **B5** | « Caméra en direct » | Built behind a switch, **off**, shown as « disponible après HTTPS » | ⛔ HTTPS (switch `LIVE_CAMERA` built, off; the button shows the HTTPS hint) |
-| **C1** | « Lignes non reprises » report | Excel download from the import analysis: line, supplier, number, date, amounts, category (EUR / duplicate / anomaly), reason, action. Supplier + number added to the on-screen messages | ✅ built locally (`e91f0fc`, merge `cd27bf4`); real list in git-ignored `backups/lot8/` |
+| **C1** | « Lignes non reprises » report | Excel download from the import analysis: line, supplier, number, date, amounts, category (EUR / duplicate / anomaly), reason, action. Supplier + number added to the on-screen messages | ✅ deployed 07/12; prod recette C 27/27 (invented journal: 5 rows listed, nothing written); real list in git-ignored `backups/lot8/` — 🟡 to send to the lab (DEPLOY « Lot 8 » 4.4) |
 | **C2** | Volet C ONSSA | Explanatory section (what is automatic, what is manual, the 9 differences) for the lab + **S22 set up on prod** (ONSSA groups and mappings) | ✅ `ONSSA-CANEVAS.md` + S22 proposal (`fdacb4b`); 🟡 S22 apply waits for the lab's validation |
-| **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | 🟡 prod step (no delete route by design): « Rouvrir » → « Annuler la saisie » → archive — DEPLOY « Lot 8 » step 4 |
+| **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | ✅ already done on 06/12 08:08 by `v25-lot7-prod`'s own clean-up (3 invoices ANNULEE, 0 payment, 2 suppliers archived; reason « TEST UI — recette V25 du lot 7 »); checked 07/12: out of every export and total |
 | **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | ✅ gates on the merged tree; hostile review done (14 findings, all real, all fixed — see Journal 07/12 01:32–01:55) |
-| **D** | Deploy + prod recette | Tag + dump before, deploy, migration, recette on « TEST UI » data only (photos in mobile emulation; **real phone test by the owner**), then delete the test data | ⏳ |
-| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | 🔄 DEPLOY « Lot 8 », HANDOFF entry and this Journal written (integration); notification ⏳ |
+| **D** | Deploy + prod recette | Tag + dump before, deploy, migration, recette on « TEST UI » data only (photos in mobile emulation; **real phone test by the owner**), then delete the test data | ✅ deployed 07/12 (prod `3597b4f`, tag `v1.13-avant-lot8`, dump `qualilab_avant-lot8.sql.gz`), deploy checks 16/16, recette A 37/37 · B 51/51 · C 27/27, smoke 11/11 + 38/38 + walk 11/12 (the miss is the check's own error), hostile re-check PRÊT (photo routes 20/20); 🟡 real phones (owner) |
+| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | ✅ DEPLOY « Lot 8 », HANDOFF and this Journal updated after the deploy (07/12); notification ⏳ |
 
 ## 4. Open questions (owner or lab)
 
@@ -106,7 +106,7 @@
 | Q7 | EUR rate(s) for the 70 EUR rows; choice for the 4 duplicate groups; corrected file for the 3 anomalies; ML BUREAU = MMD? | The 83 lines stay out, but the report lists them |
 | Q8 | Read Achraf's PDF « PROPOSITION_ROLES_PRIVILEGES_CLIENT_2026-12-06.pdf »? What do the 2 voice notes say? | Not read |
 
-## 4b. Timing (asked by the owner on 07/12 00:04; times taken from the session timestamps)
+## 4b. Timing (asked by the owner on 07/12 00:04; times taken from the session timestamps — the PC's `date`; the VPS clock reads ≈ 1 h 01 later)
 
 | Milestone | Time | Duration since the previous milestone |
 |---|---|---|
@@ -124,9 +124,10 @@
 | Integration docs committed (this file, DEPLOY « Lot 8 », HANDOFF) | 07/12 ≈01:25 | ≈ 4 min |
 | Review findings fixed (14/14), gates + local e2e green, committed | 07/12 ≈01:55 | fixes started 01:32:01, ≈ 23 min |
 | Build + merge + review + fixes finished | 07/12 ≈01:55 | — |
-| Production deploy done | ⏳ | ⏳ |
-| Production recette done (end) | ⏳ | ⏳ |
-| **Total from request to end / from « start » to end** | ⏳ | ⏳ |
+| Production deploy done (gates from 02:12:38, `deploy.sh` exit 0 at VPS 03:21:47, checks 16/16 at VPS 03:22:33 ≈ 02:21:30 here) | 07/12 ≈02:21:30 | ≈ 26 min (deploy started 02:12:38) |
+| Production recette done (C 02:24–02:31, A 02:25–02:26, B last run 02:38–02:40, post-check VPS 03:42:10 ≈ 02:41:10 here) | 07/12 ≈02:41:10 | ≈ 20 min |
+| Hostile re-check done (read-only, PRÊT) | 07/12 ≈02:47 | ≈ 6 min |
+| **Total from request to end / from « start » to end** (end = recette done 02:41) | — | **≈ 3 h 49 min / ≈ 2 h 44 min** |
 
 ## 5. Estimate
 
@@ -172,3 +173,32 @@
 - **Ops:** `backup-db.sh` no longer stops in the photo block — a failed snapshot is journalled « echec » (exit 1) but the night's dump still goes off-site (checked in Git Bash with stubbed docker / rsync / rclone: rsync missing, rsync exit 23, success, no folder). DEPLOY: the two manual backup commands (Lot 3 and Lot 8 step 3) source `.env` like the cron line; Lot 8 wording updated (ADMIN « Corriger », re-import, backup).
 - **Gates:** tsc 0 · eslint src 0 · vitest **247 files / 4 378 tests** passed · `npm run build` OK. Local e2e on `next dev --webpack -p 3245` (`qualilab_local`): `v26-photos-local` **49/49**, `v27-lot8-integration-local` **29/29** (its corrections now as `admin`, new check A12b magasinier 403); live check: the same photo posted twice → 201 then 200, same id, one row.
 
+
+### 07/12 02:12–02:22 — production deploy (prod `3597b4f`)
+
+- **Gates (PC 02:12:38–02:12:49):** `scan:labo --range 5ea07cb..HEAD` 0 lab values. VPS read only (VPS 03:14:34): prod `fd05616` clean, `docker compose exec app id` uid 997, `getent group 997` → **`crontab`** (a system group), rsync present, `BACKUP_REMOTE` unset.
+- **Restore point (PC 02:13:41):** tag `v1.13-avant-lot8` on `fd05616` pushed; `master` fast-forwarded `8a2daef` → `3597b4f` and pushed; `lot2-retour-16-10` pushed. Dump `/var/backups/qualilab/qualilab_avant-lot8.sql.gz` (app stopped, VPS 03:21:28, 25 491 815 bytes, `gzip -t` OK, « Dump completed », owner qualilab).
+- **Host (VPS 03:15:41):** `/var/lib/qualilab/photos` 997:997 mode 2750. Group 997 is `crontab` → `qualilab` **not** added to it; DEPLOY's alternative applied: `/etc/cron.d/qualilab-backup` runs as **root** (only the user field changed; original kept in `/root/qualilab-backup.cron.avant-lot8`).
+- **Deploy:** counts before (StockItem 32, StockMovement 44, PurchaseInvoice 494, Supplier 91, Serie 106; last migration lot 7, 0 unfinished); `git pull --ff-only` → `3597b4f`; build 03:15:58–03:21:08; `deploy.sh` exit 0 (03:21:47). Checks 16/16: migrate exit 0 with `20261207020000_lot8_photos_prelevement`, health ok, app uid 997, photo folder writable (`ecriture-ok`), `/app/backup-journal` readable, logs clean, `/api/sample-photos/x` 401 with the sandbox CSP, `SampleLinePhoto` 0 rows, counts unchanged; manual backup as root (03:22) journal `ok` « photos : 0 photo(s), 4 Ko »; sweep dry run 0 / 0; public health ok.
+- Not done (by design): `UPDATE Session` of « Lot 2 du 16/10 » step 2 (lot 7 did not run it either).
+
+### 07/12 02:19–02:41 — production recette (« TEST UI » only; demo panel, no password typed)
+
+- **A — stock, 37/37** (`v27-lot8-prod-A.mjs`, 02:25:08–02:26:29): new article « TEST UI Lot8 recette »; 150 000 DH entry refused (400 `needsConfirmation`) then confirmed (201, `largeAmountConfirmed`); exit; « Corriger » 403 for magasin1 and tech1, 400 for ADMIN without confirmation; via the screen (button for admin on entries only), two corrections, levels replayed, `STOCK_MOVEMENT_CORRECTED` ×2 (1 with `largeAmountConfirmed`); « dont périmés » and « Valeur à vérifier » (names the real BP 55mm, not the TEST article) on /magasin; article back to 0 and archived; real articles, totals and BP 55mm fingerprint unchanged.
+- **B — photos, 51/51** on the 5th run (02:38:02–02:40:22): phone emulation (Edge missing → Chrome), « Caméra en direct » off with the HTTPS hint, « Appareil photo » + « Joindre photo », « Brouillon restauré », « Photos : 2 / 3 envoyées » then « Réessayer » without duplicate (resend → 200, same id), 7th photo 409; reception thumbnails, sandboxed full image, add/delete; files JPEG, uid 997, no EXIF/GPS, SHA-256 = DB; technicien 403 (photo, thumbnail, list; no trace in its pages), comptable 403, anonymous 401; validateur thumbnails. Each run purged its client « TEST UI Lot8 photos » (3 `CLIENT_CREATED`, 3 `DEMO_DATA_PURGED`, 27 photos and files removed). Runs 1–4: script errors only (run 2 crashed and left série 108/26, purged by run 3). Counters back to SERIE 107 / CONTROLE 222: the next real série is **108/26**, a number seen in the journal of the purged test séries.
+- **C — « Lignes non reprises », 27/27** (2nd run, 02:25:34–02:26:07): invented 6-row journal as magasin1, « Analyser » then the Excel download (2 sheets, 11 columns, 5 rows: devise 1, doublon 2, anomalie 2; Synthèse 6 / 1 / 5); nothing written (invoices, suppliers, payments unchanged), `PURCHASE_IMPORT_REFUSED_EXPORTED` ×2 (counts only).
+- **C3:** nothing to do — the 3 TEST invoices of 06/12 were already cancelled (0 payment) and the 2 TEST suppliers archived by `v25-lot7-prod`'s clean-up on 06/12 08:08.
+- **Regressions:** `demo-login-all-prod` 11/11; `v25-lot7-prod` 38/38 (left 3 more cancelled TEST invoices `TEST-UI-V25-nhvh5-*`, suppliers archived again); 5-minute check: health ok, sample 107/26-1 (« TEST UI 2026-10-06 Traiteur ») walked visit → approval, report PDF 200 (192 KB, RAP-2026-00053 — a real report number used by a TEST sample, as in earlier recettes), walk 11/12 (the miss: the check looked for « 107/26-1 », which the PDF does not print); logs clean, nginx 0 × 5xx; demo panel still present (owner's decision).
+- Scripts and logs (git-ignored): `.ui-tests/v27-lot8-prod-A.*`, `.ui-tests/v26-photos-prod.*`, `.ui-tests/lot8-recette-C/`.
+
+### 07/12 02:41–02:47 — hostile re-check (read-only SELECTs + HTTP; demo panel only) — **PRÊT**
+
+- Commit: VPS `3597b4f` (clean tree) = `origin/master` = `lot2-retour-16-10`; tag `v1.13-avant-lot8` → `fd05616` on origin. Migration `20261207020000_lot8_photos_prelevement` finished 02:21:43 UTC, not rolled back, 0 unfinished.
+- **Journal of the window (from 01:00 UTC, 113 lines):** every write is on TEST objects — stock: only « TEST UI Lot8 recette »; suppliers: only the 2 « TEST UI Fournisseur … »; invoices: only `TEST-UI-V25-nhvh5-*` (plus `PURCHASE_JOURNAL_EXPORTED` ×8 and `PURCHASE_IMPORT_REFUSED_EXPORTED` ×2, entity-less exports); séries / samples: 107/26 on « TEST UI 2026-10-06 Traiteur » and the purged « TEST UI Lot8 photos » séries; clients: only « TEST UI Lot8 photos » (created and purged ×3); report: RAP-2026-00053 on the TEST sample. **No exception.**
+- **Real data:** 28 real articles / 37 real movements (unchanged), 86 real suppliers, 490 real invoices (PAYEE 419, A_PAYER 71, 486 imported), 0 real row created / corrected / cancelled / paid since 01:00 UTC, 0 real client or série created, 0 real `STOCK_MOVEMENT_CORRECTED`. BP 55mm: its single entry unchanged (quantity, price, levels), never corrected.
+- Totals now: StockItem 33, StockMovement 48, PurchaseInvoice 497, Supplier 91, PurchasePayment 293, Serie 107 — the differences from the deploy counts are all TEST objects.
+- Photos: `SampleLinePhoto` 0 rows, 0 files in `/var/lib/qualilab/photos` (two empty folders `2026/12` left by the uploads — harmless), no « TEST UI Lot8 photos » client, sweep dry run 0 / 0 (VPS 03:46:51). Counters SERIE 107 / CONTROLE 222 = highest in use.
+- TEST leftovers: « TEST UI Lot8 recette » archived at 0; the 6 TEST invoices of 06/12 and 07/12 ANNULEE with 0 payment; all 5 TEST suppliers archived. Older TEST samples from October (14 PROGRAMME among others) are unchanged pre-existing leftovers, not lot 8's.
+- HTTP (`.ui-tests/lot8-verif/v29-lot8-verif-prod.mjs`, 20/20): health ok, /login 200; anonymous 401 and **tech1 / compta1 403** on `GET /api/sample-photos/x` (full and thumb), `DELETE`, `GET`/`POST /api/series/<107/26>/lines/1/photos`; recep1 404 / 200 (route live); CSP `default-src 'none'; sandbox; frame-ancestors 'none'`.
+- Logs since the deploy: app 0 error / exception / EACCES / unhandled, db 0 `[ERROR]`, nginx 0 × 5xx. Backup: cron line `0 2 * * * root … backup-db.sh` in place, cron active, root reads the photo folder, rsync present, journal's last line `ok` « photos : 0 photo(s), 4 Ko (photos/2026-12-07_0322) » → tonight's 02:00 run snapshots the photos.
+- **Still open:** real Android + iPhone test (owner, DEPLOY « Lot 8 » 5 B); BP 55mm (Q1) and S22 (C2) wait for the laboratory; send `lignes-non-reprises-2026-12-07.xlsx` + F-12…F-16 (4.4); `BACKUP_REMOTE` (Q6); demo panel removal (owner).
