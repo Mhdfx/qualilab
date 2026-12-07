@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileSpreadsheet, Info, Link2, PlayCircle } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, Info, Link2, PlayCircle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatCurrency, formatDecimal } from "@/lib/labels";
 import { formatDateOnly, parseIsoDay } from "@/lib/date-only";
 import { PURCHASE_PAYMENT_METHOD_LABELS } from "@/lib/purchase-invoice";
+import { attachmentFileName } from "@/lib/sales-journal";
 import type { PaymentMode } from "@/generated/prisma/enums";
 
 /**
@@ -21,6 +22,11 @@ import type { PaymentMode } from "@/generated/prisma/enums";
  * lot 7B, so the « Journal des achats » export gives the file back as it
  * was: an analysis, then the attachment on confirmation (only the cells are
  * written; a second pass writes nothing).
+ *
+ * Lot 8, C1 (LOT8-AVANCEMENT.md §3): after an analysis with rows not taken,
+ * « Télécharger les lignes non reprises (Excel) » — the same file analysed
+ * again, returned as the list the laboratory works from (invoice, category,
+ * reason, action expected). Nothing is written.
  */
 
 type CellsReport = {
@@ -149,6 +155,39 @@ export function PurchaseJournalImport() {
     }
   }
 
+  async function downloadNotTaken() {
+    if (!file || !report || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("mode", "analyse");
+      form.append("format", "xlsx");
+      // The list of the analysis shown: the rate it used.
+      form.append("eurRate", report.eurRate === null ? "" : String(report.eurRate));
+      const response = await fetch("/api/purchase-invoices/import", { method: "POST", body: form });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error ?? "Le téléchargement a échoué. Réessayez.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachmentFileName(response.headers.get("Content-Disposition")) ?? "lignes-non-reprises.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Give the browser the time to start the download before releasing the file.
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (cause) {
+      setError(cause instanceof TypeError ? "Connexion perdue : le fichier n'a pas pu être téléchargé." : (cause as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const reset = () => {
     setReport(null);
     setCells(null);
@@ -231,6 +270,24 @@ export function PurchaseJournalImport() {
         <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
           {error}
         </p>
+      )}
+
+      {report && report.refused.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2">
+          <p className="text-sm text-rose-800">
+            {plural(report.refused.length, "ligne non reprise", "lignes non reprises")} : la liste détaillée (fournisseur, n° de facture, montants,
+            motif, action attendue) se télécharge pour être complétée.
+          </p>
+          <button
+            type="button"
+            onClick={downloadNotTaken}
+            disabled={busy}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Télécharger les lignes non reprises (Excel)
+          </button>
+        </div>
       )}
 
       {report && <JournalReportView report={report} />}

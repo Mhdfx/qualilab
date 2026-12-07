@@ -16,6 +16,7 @@ import {
   writeCellsAttach,
   writePurchasePlan,
 } from "@/lib/purchase-import-server";
+import { buildNonImportedWorkbook, nonImportedFileName, nonImportedSummary } from "@/lib/purchase-import-refused-workbook";
 
 /**
  * Import of the supplier invoices of the laboratory's « Journal Achat »
@@ -46,6 +47,13 @@ import {
  * imported invoices without them; nothing else changes, no invoice is
  * created; a second pass writes 0. Journalled (PURCHASE_IMPORT_CELLS_ATTACHED)
  * when something is written.
+ *
+ * Lot 8, C1 (LOT8-AVANCEMENT.md §3) — `mode=analyse&format=xlsx`: the same
+ * analysis (same guard, same limits), returned as the Excel file « Lignes non
+ * reprises » (one row per row not taken: invoice, category, reason, action
+ * expected, plus a summary sheet). Writes nothing but the journal entry
+ * PURCHASE_IMPORT_REFUSED_EXPORTED — counts only. `format=xlsx` with any
+ * other mode is refused (400).
  */
 export async function POST(request: Request) {
   const session = await requireApiRole("MAGASINIER", "ADMIN");
@@ -62,6 +70,12 @@ export async function POST(request: Request) {
   const mode = form.get("mode");
   const commit = mode === "commit";
   const cells = mode === "cellules" || mode === "cellules-commit";
+  const format = form.get("format");
+  const workbook = format === "xlsx";
+  if (format !== null && !workbook) return NextResponse.json({ error: "Format inconnu." }, { status: 400 });
+  if (workbook && mode !== "analyse") {
+    return NextResponse.json({ error: "Le fichier des lignes non reprises se télécharge depuis l'analyse." }, { status: 400 });
+  }
   if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ error: "Choisissez le fichier du journal des achats." }, { status: 400 });
   }
@@ -108,6 +122,37 @@ export async function POST(request: Request) {
   }
 
   const plan = await purchasePlanFromDatabase(journal, { today, settings: settings.withholding });
+  if (workbook) {
+    try {
+      const buffer = await buildNonImportedWorkbook({ file: file.name.slice(0, 191), day: today, eurRate, journal, plan });
+      const summary = nonImportedSummary(journal, plan);
+      await logAudit({
+        actorId: session.id,
+        action: "PURCHASE_IMPORT_REFUSED_EXPORTED",
+        entity: "PurchaseInvoice",
+        metadata: {
+          rows: summary.rows,
+          templateRows: summary.templateRows,
+          taken: summary.taken,
+          notTaken: summary.notTaken,
+          devise: summary.byCategory.devise,
+          doublon: summary.byCategory.doublon,
+          anomalie: summary.byCategory.anomalie,
+        },
+      });
+      return new NextResponse(new Uint8Array(buffer), {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${nonImportedFileName(today)}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch (error) {
+      console.error("[purchase-invoices/import] non-imported export failed", error);
+      return NextResponse.json({ error: "Le fichier n'a pas pu être généré. Réessayez." }, { status: 500 });
+    }
+  }
+
   const report = { file: file.name.slice(0, 191), eurRate, ...purchasePlanReport(journal, plan, today) };
   if (!commit) return NextResponse.json({ mode: "analyse", ...report, written: null });
   if (!purchasePlanWrites(plan)) {

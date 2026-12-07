@@ -180,6 +180,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   SUPPLIER_KIND_CHANGED: "Type de fournisseur changé (national / international)",
   PURCHASE_CERTIFICATE_ANSWERED: "Attestation fiscale renseignée sur une facture fournisseur",
   PURCHASE_PAYMENTS_EXPORTED: "Paiements fournisseurs exportés",
+  // Lot 8, C1 — « Lignes non reprises » of the journal's import (LOT8-AVANCEMENT.md §3).
+  PURCHASE_IMPORT_REFUSED_EXPORTED: "Lignes non reprises du journal des achats exportées (Excel)",
 };
 
 /** The French wording of an action; an unknown code is shown as it was written. */
