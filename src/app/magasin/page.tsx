@@ -21,6 +21,7 @@ import { viewHref } from "@/lib/dashboard-view";
 import type { PurchaseInvoiceView } from "@/lib/management-views";
 import { loadAchatSettings } from "@/lib/achat-settings";
 import { loadStockOverview } from "@/lib/stock-overview";
+import { StockValueNotice } from "@/components/magasin/StockValueNotice";
 import {
   PURCHASE_INVOICE_INCLUDE,
   answerMissingWhere,
@@ -75,7 +76,7 @@ export default async function MagasinPage() {
   const expiring = items
     .filter((item) => item.expiry)
     .sort((a, b) => (a.expiry!.expiryDay < b.expiry!.expiryDay ? -1 : 1));
-  // M5 — the stock's value at the last prices (HT).
+  // M5 — the stock's value at the last prices (HT); lot 8: of it, the expired (A4) and the articles to check (A2).
   const totals = stockTotals(items);
 
   // What is left to pay: net à payer (TTC − retenue) less the payments.
@@ -101,6 +102,8 @@ export default async function MagasinPage() {
         subtitle="Suivez le stock du laboratoire, les fournisseurs et leurs échéances de paiement."
       />
 
+      <StockValueNotice outliers={totals.outliers} stockHref="/magasin/stock" />
+
       <section aria-label="Indicateurs" className="mb-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard label="Articles en stock" value={items.length} icon={Boxes} accent="brand" href="/magasin/stock" />
@@ -112,6 +115,7 @@ export default async function MagasinPage() {
             icon={Coins}
             accent="emerald"
             href="/magasin/stock"
+            hint={totals.expired > 0 ? `dont périmés : ${formatCurrency(totals.expired)}` : undefined}
           />
           <StatCard label="Factures à payer" value={unpaidCount} icon={ReceiptText} accent="blue" href={unpaidHref} />
           <StatCard

@@ -3,7 +3,8 @@ import { isEmail, isIce } from "./client-validation";
 import { parseIsoDay } from "./date-only";
 import { isValidAmount } from "./money";
 import { PURCHASE_PAYMENT_METHODS } from "./purchase-invoice";
-import { movementDayError } from "./stock";
+import { formatCurrency } from "./labels";
+import { CORRECTION_REASON_MIN, largeEntry, movementDayError, type LargeEntry } from "./stock";
 import {
   parseCertificateAnswer,
   parseRate,
@@ -571,7 +572,40 @@ export type CleanMovement = {
   unitPriceHT: number | null;
   /** Lot 6A, M14 — an entry's bon de commande (« Libellé » of the stock sheet); null otherwise. */
   orderReference: string | null;
+  /** Lot 8 (A2) — « Je confirme ce montant »: an unusual entry amount was checked by the person. */
+  confirmLargeAmount: boolean;
 };
+
+/** A refusal; `needsConfirmation` when only « Je confirme ce montant » is missing (lot 8, A2). */
+export type MovementRefusal = { ok: false; error: string; needsConfirmation?: true };
+
+/**
+ * Lot 8 (A2) — the French refusal of an unusual entry amount not yet
+ * confirmed: the figures, the threshold crossed, and what to check (the case
+ * of 06/12: a carton's price typed against pieces).
+ */
+export function largeEntryMessage(quantity: number, unitPrice: number, large: LargeEntry): string {
+  const why =
+    large.kind === "absolute"
+      ? "plus de 100 000 DH HT"
+      : `plus de 20 fois la précédente entrée de l'article (${formatCurrency(large.previousAmount ?? 0)} HT)`;
+  return (
+    `Montant inhabituel : ${quantity} × ${formatCurrency(unitPrice)} = ${formatCurrency(large.amount)} HT, ${why}. ` +
+    "Vérifiez l'unité et le prix (prix d'un carton ou d'une pièce ?), puis cochez « Je confirme ce montant »."
+  );
+}
+
+/** The refusal of an unusual, unconfirmed entry — or null (`previousAmount`: the article's previous priced entry, when known). */
+export function largeEntryRefusal(
+  quantity: number,
+  unitPrice: number | null,
+  previousAmount: number | null,
+  confirmed: boolean
+): MovementRefusal | null {
+  if (confirmed || unitPrice === null) return null;
+  const large = largeEntry(quantity, unitPrice, previousAmount);
+  return large ? { ok: false, error: largeEntryMessage(quantity, unitPrice, large), needsConfirmation: true } : null;
+}
 
 /** `StockMovement.orderReference` is a VARCHAR(64). */
 export const ORDER_REFERENCE_MAX = 64;
@@ -585,7 +619,7 @@ const MOVEMENT_TYPES = ["ENTREE", "SORTIE", "AJUSTEMENT"] as const;
 export function validateMovement(
   input: Record<string, unknown>,
   today: string
-): { ok: true; value: CleanMovement } | { ok: false; error: string } {
+): { ok: true; value: CleanMovement } | MovementRefusal {
   const itemId = typeof input.itemId === "string" ? input.itemId : "";
   if (!itemId) return { ok: false, error: "Article manquant." };
   const type = input.type as CleanMovement["type"];
@@ -628,6 +662,11 @@ export function validateMovement(
   if (orderReference.length > ORDER_REFERENCE_MAX) {
     return { ok: false, error: `Le bon de commande est trop long (${ORDER_REFERENCE_MAX} caractères max).` };
   }
+  // Lot 8 (A2): above 100 000 DH HT, the person confirms (the « 20 times the
+  // previous entry » rule needs the article's history: the route adds it).
+  const confirmLargeAmount = flag(input.confirmLargeAmount);
+  const large = type === "ENTREE" ? largeEntryRefusal(quantity, unitPriceHT, null, confirmLargeAmount) : null;
+  if (large) return large;
 
   return {
     ok: true,
@@ -641,6 +680,119 @@ export function validateMovement(
       movementDate,
       unitPriceHT,
       orderReference: orderReference || null,
+      confirmLargeAmount,
+    },
+  };
+}
+
+// ————— Lot 8 (A3) — the audited correction of an entry —————
+
+/** What the entry holds now (and its article's unit). */
+export type EntryAsRecorded = {
+  quantity: number;
+  unitPriceHT: number | null;
+  lot: string | null;
+  /** « AAAA-MM-JJ » or null. */
+  expiryDay: string | null;
+  unit: string;
+};
+
+export type CleanCorrection = {
+  quantity: number;
+  unitPriceHT: number | null;
+  lot: string | null;
+  expiryDate: Date | null;
+  /** The article's new unit, or null when it stays. */
+  unit: string | null;
+  reason: string;
+  /** What changes, « quantité 2500 → 2 », in French — the journal's and the screen's summary. */
+  changes: string[];
+};
+
+export const CORRECTION_REASON_MAX = 1000;
+
+/**
+ * « Corriger l'entrée » as typed (`PATCH /api/stock/movements/[id]`): a
+ * field left out keeps its value; an empty price, lot or expiry clears it;
+ * the quantity stays a positive number; the unit, when given, renames the
+ * article's unit (« carton de 1250 ») in the same request. A reason of at
+ * least 5 characters; nothing changed is refused. An unusual amount wants
+ * « Je confirme ce montant », as a typed entry.
+ */
+export function validateMovementCorrection(
+  input: Record<string, unknown>,
+  current: EntryAsRecorded
+): { ok: true; value: CleanCorrection } | MovementRefusal {
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined && input[key] !== null;
+  const reason = text(input.reason);
+  if (reason.length < CORRECTION_REASON_MIN) {
+    return { ok: false, error: `Indiquez le motif de la correction (${CORRECTION_REASON_MIN} caractères au moins).` };
+  }
+  if (reason.length > CORRECTION_REASON_MAX) {
+    return { ok: false, error: `Le motif est trop long (${CORRECTION_REASON_MAX} caractères max).` };
+  }
+
+  let quantity = current.quantity;
+  if (has("quantity")) {
+    quantity = Math.round(numberFrom(input.quantity) * 100) / 100;
+    if (!filled(input.quantity) || !Number.isFinite(quantity) || quantity <= 0) {
+      return { ok: false, error: "La quantité doit être un nombre positif." };
+    }
+    if (quantity > MAX_QUANTITY) return { ok: false, error: "Quantité hors limites : vérifiez la saisie." };
+  }
+
+  let unitPriceHT = current.unitPriceHT;
+  if (has("unitPriceHT")) {
+    if (!filled(input.unitPriceHT)) unitPriceHT = null;
+    else {
+      const price = numberFrom(input.unitPriceHT);
+      if (!isValidAmount(price)) return { ok: false, error: "Le prix unitaire HT doit être un nombre positif." };
+      unitPriceHT = price > 0 ? Math.round(price * 100) / 100 : null;
+    }
+  }
+
+  let lot = current.lot;
+  if (has("lot")) {
+    lot = text(input.lot) || null;
+    if (lot && lot.length > TEXT_MAX) return { ok: false, error: `Le lot est trop long (${TEXT_MAX} caractères max).` };
+  }
+
+  let expiryDay = current.expiryDay;
+  if (has("expiryDate")) {
+    const day = optionalDay(input.expiryDate);
+    if (day === false) return { ok: false, error: "Date de péremption invalide." };
+    expiryDay = day ? day.toISOString().slice(0, 10) : null;
+  }
+
+  let unit: string | null = null;
+  if (has("unit") && text(input.unit) && text(input.unit) !== current.unit) {
+    unit = text(input.unit);
+    if (unit.length > TEXT_MAX) return { ok: false, error: `L'unité de comptage est trop longue (${TEXT_MAX} caractères max).` };
+  }
+
+  const shown = (value: string | number | null) => (value === null ? "vide" : String(value));
+  const changes: string[] = [];
+  if (quantity !== current.quantity) changes.push(`quantité ${current.quantity} → ${quantity}`);
+  if (unitPriceHT !== current.unitPriceHT) changes.push(`prix unitaire HT ${shown(current.unitPriceHT)} → ${shown(unitPriceHT)}`);
+  if (lot !== current.lot) changes.push(`lot ${shown(current.lot)} → ${shown(lot)}`);
+  if (expiryDay !== current.expiryDay) changes.push(`péremption ${shown(current.expiryDay)} → ${shown(expiryDay)}`);
+  if (unit !== null) changes.push(`unité « ${current.unit} » → « ${unit} »`);
+  if (changes.length === 0) return { ok: false, error: "Aucune modification : changez au moins un champ." };
+
+  const amountChanged = quantity !== current.quantity || unitPriceHT !== current.unitPriceHT;
+  const large = amountChanged ? largeEntryRefusal(quantity, unitPriceHT, null, flag(input.confirmLargeAmount)) : null;
+  if (large) return large;
+
+  return {
+    ok: true,
+    value: {
+      quantity,
+      unitPriceHT,
+      lot,
+      expiryDate: expiryDay ? parseIsoDay(expiryDay) : null,
+      unit,
+      reason,
+      changes,
     },
   };
 }

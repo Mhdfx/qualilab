@@ -3,12 +3,13 @@ import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { toMoney } from "@/lib/money";
-import { applyMovement, isLowStock } from "@/lib/stock";
+import { applyMovement, entryAmount, isLowStock } from "@/lib/stock";
 import { isLockConflict } from "@/lib/billing";
-import { validateMovement } from "@/lib/achat-validation";
+import { largeEntryRefusal, validateMovement } from "@/lib/achat-validation";
 import { labDayOf } from "@/lib/lab-time";
 import { isoDayOf } from "@/lib/date-only";
 import { pageParams, toPage } from "@/lib/pagination";
+import { serializeMovement } from "@/lib/stock-movement-view";
 
 /**
  * One stock movement — the ONLY writer of an article's quantity, inside a
@@ -21,6 +22,10 @@ import { pageParams, toPage } from "@/lib/pagination";
  * future), the levels before and after it (written in the same guarded
  * transaction, so they are exactly the levels the update moved between) and,
  * for an entry, its unit price HT — and (lot 6A, M14) its bon de commande.
+ *
+ * Lot 8 (A2): an entry above 100 000 DH HT, or above 20 times the article's
+ * previous priced entry, is refused (400, `needsConfirmation`) until the
+ * person ticks « Je confirme ce montant » (`confirmLargeAmount`).
  */
 export async function POST(request: Request) {
   const session = await requireApiRole("MAGASINIER", "ADMIN");
@@ -35,9 +40,24 @@ export async function POST(request: Request) {
 
   const validated = validateMovement((body ?? {}) as Record<string, unknown>, labDayOf(new Date()));
   if (!validated.ok) {
-    return NextResponse.json({ error: validated.error }, { status: 400 });
+    return NextResponse.json(
+      { error: validated.error, ...(validated.needsConfirmation ? { needsConfirmation: true } : {}) },
+      { status: 400 }
+    );
   }
   const input = validated.value;
+
+  if (input.type === "ENTREE" && input.unitPriceHT !== null && !input.confirmLargeAmount) {
+    // The article's previous priced entry (the « dernier prix » rule's): its amount bounds this one.
+    const previous = await prisma.stockMovement.findFirst({
+      where: { itemId: input.itemId, type: "ENTREE", unitPriceHT: { gt: 0 } },
+      orderBy: [{ movementDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+      select: { quantity: true, unitPriceHT: true },
+    });
+    const previousAmount = previous ? entryAmount(toMoney(previous.quantity), toMoney(previous.unitPriceHT)) : null;
+    const refusal = largeEntryRefusal(input.quantity, input.unitPriceHT, previousAmount, false);
+    if (refusal) return NextResponse.json({ error: refusal.error, needsConfirmation: true }, { status: 400 });
+  }
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const item = await prisma.stockItem.findUnique({ where: { id: input.itemId } });
@@ -102,6 +122,7 @@ export async function POST(request: Request) {
         day: isoDayOf(input.movementDate),
         ...(input.unitPriceHT !== null ? { unitPriceHT: input.unitPriceHT } : {}),
         ...(input.orderReference ? { orderReference: input.orderReference } : {}),
+        ...(input.confirmLargeAmount && input.type === "ENTREE" ? { largeAmountConfirmed: true } : {}),
       },
     });
 
@@ -122,28 +143,6 @@ export async function POST(request: Request) {
     { error: "Mouvements simultanés sur cet article — réessayez." },
     { status: 409 }
   );
-}
-
-type StoredMovement = {
-  quantity: unknown;
-  levelBefore: unknown;
-  levelAfter: unknown;
-  unitPriceHT: unknown;
-  movementDate: Date | null;
-  createdAt: Date;
-};
-
-/** Decimals as numbers, the day as « AAAA-MM-JJ » (its recording day before lot 3D). */
-function serializeMovement<T extends StoredMovement>(movement: T) {
-  const optional = (value: unknown) => (value === null || value === undefined ? null : toMoney(value as string));
-  return {
-    ...movement,
-    quantity: toMoney(movement.quantity as string),
-    levelBefore: optional(movement.levelBefore),
-    levelAfter: optional(movement.levelAfter),
-    unitPriceHT: optional(movement.unitPriceHT),
-    day: movement.movementDate ? isoDayOf(movement.movementDate) : labDayOf(movement.createdAt),
-  };
 }
 
 /**

@@ -33,6 +33,11 @@ export const AUDIT_ACTIONS = {
   REPORT_DUPLICATE: "REPORT_DUPLICATE",
   /** A CLIENT account opened the portal — metadata `{ clientId }`. */
   PORTAL_LOGIN: "PORTAL_LOGIN",
+  /**
+   * Lot 8 (A3) — « Corriger l'entrée » of a stock entry (entity StockItem) —
+   * metadata `{ name, movementId, day, reason, changes, before, after, level, relevelled }`.
+   */
+  STOCK_MOVEMENT_CORRECTED: "STOCK_MOVEMENT_CORRECTED",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

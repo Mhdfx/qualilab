@@ -8,6 +8,8 @@ import {
   planStockWorkbook,
   reconcile,
   rowChanges,
+  strayPackageHint,
+  unpackagedMismatchMessage,
   workbookKeys,
   MAX_IGNORED,
   type ExistingArticle,
@@ -107,7 +109,7 @@ describe("reconcile — quantities against prices", () => {
     expect(reconcile(5, 100, 2100, 100)).toMatchObject({ check: "non-departage", quantity: 5 });
   });
 
-  it("imports as written what the arithmetic does not settle", () => {
+  it("answers « non-departage » for what the arithmetic does not settle (the row is then refused: lot 8, A1)", () => {
     expect(reconcile(7, 100, 33, 50)).toEqual({ quantity: 7, unitPriceHT: 33, check: "non-departage" });
   });
 
@@ -483,9 +485,21 @@ describe("parseStockWorkbook — rows whose prices settle nothing (constat 4)", 
     expect(parsed.articles[0]).toMatchObject({ lastStock: 4, lastStockLine: 4 });
   });
 
-  it("keeps such a row as written where the article has no package size", () => {
+  it("refuses such a row where the article has no package size — never imported as written (lot 8, A1)", () => {
     const parsed = parse(sheet("Gants", [header("Entrée"), PRICE_SUB(true, 0), row(0, ["2026-01-05", "41/26", null, null, 7, null, 7, 33, 50])]));
-    expect(parsed.articles[0].movements).toEqual([expect.objectContaining({ quantity: 7, unitPriceHT: 33, check: "non-departage" })]);
+    expect(parsed.articles[0].movements).toEqual([]);
+    expect(parsed.refused).toEqual([
+      {
+        sheet: "Gants",
+        line: 3,
+        message:
+          "Quantité × prix unitaire ≠ prix total (7 × 33 ≠ 50) et aucun conditionnement indiqué sur « Entrée » — ligne non importée. " +
+          "Corrigez le fichier ou saisissez l'entrée à la main.",
+      },
+    ]);
+    // Its « Stock » still feeds the level check.
+    expect(parsed.articles[0]).toMatchObject({ lastStock: 7, lastStockLine: 3 });
+    expect(parsed.warnings).toEqual([]);
   });
 
   it("refuses an exit of a table counted in pieces (pieces or packages: nothing tells)", () => {
@@ -560,7 +574,13 @@ describe("importKey — an edited row keeps its fingerprint (constat 5)", () => 
     const plan = planStockWorkbook(tubes(130, "L-7"), existing, imported, TODAY);
     expect(plan.articles[0]).toMatchObject({ skipped: 2, movements: [], adjustment: null });
     expect(plan.articles[0].changed).toEqual([
-      { sheet: "Tubes", line: 3, message: expect.stringContaining("Ligne modifiée depuis l'import précédent (lot vide → L-7, prix unitaire HT vide → 130)") },
+      {
+        sheet: "Tubes",
+        line: 3,
+        message:
+          "Ligne modifiée depuis l'import précédent (lot vide → L-7, prix unitaire HT vide → 130) — non réimportée, à vérifier : " +
+          "si besoin, corrigez l'entrée avec « Corriger » dans l'historique de l'article (page Stock).",
+      },
     ]);
     expect(plan.totals).toMatchObject({ movements: 0, skipped: 2, changed: 1 });
   });
@@ -569,5 +589,102 @@ describe("importKey — an edited row keeps its fingerprint (constat 5)", () => 
     const [movement] = tubes(130, "L-7").articles[0].movements;
     expect(rowChanges({ type: "ENTREE", quantity: 2, lot: "L-7", expiryDay: null, unitPriceHT: 130 }, movement)).toEqual([]);
     expect(rowChanges({ type: "ENTREE", quantity: 3, lot: "L-7", expiryDay: null, unitPriceHT: 130 }, movement)).toEqual(["quantité 3 → 2"]);
+  });
+});
+
+/**
+ * Lot 8 (A1) — the case of 06/12, rebuilt with invented names and figures: the package
+ * size written on the expiry header (« Exp/1250 »), a plain « Entrée »
+ * counted in pieces (2 500 = 2 × 1 250) and the price of a carton (800,
+ * total 1 600, typed as text). Imported as written it was worth 2 000 000
+ * DH; it must be refused, with the likely reading and the stray header.
+ */
+describe("lot 8 — a row whose prices settle nothing, with no package size (A1)", () => {
+  const dishes = () =>
+    sheet(
+      "Boîtes test",
+      [
+        [],
+        [],
+        ["Date", "Libellé", "lot", "Exp/1250", "Entrée", "Sortie", "Stock", "Prix (dh/ht)", null],
+        [null, null, null, null, null, null, null, "prix total", "prix unitaire"],
+        ["2022-03-14", "07/22", "L-900", "2026-04-01", 2_500, null, 2_500, "1600", "800"],
+      ],
+      ["4,3"]
+    );
+
+  it("refuses the row, quoting the figures, the likely reading and the stray header", () => {
+    const parsed = parse(dishes());
+    const [article] = parsed.articles;
+    expect(article).toMatchObject({ name: "Boîtes test", unit: "unité", packSize: null, movements: [] });
+    expect(parsed.refused).toEqual([
+      {
+        sheet: "Boîtes test",
+        line: 5,
+        message:
+          "Quantité × prix unitaire ≠ prix total (2500 × 800 ≠ 1600) et aucun conditionnement indiqué sur « Entrée » — ligne non importée. " +
+          "2500 = 2 × 1250 : s'agit-il de 2 cartons de 1250 à 800 DH HT le carton ? " +
+          "L'en-tête « Exp/1250 » porte « /1250 » : un conditionnement s'écrit sur la colonne « Entrée » (« Entrée/1250 »). " +
+          "Corrigez le fichier ou saisissez l'entrée à la main.",
+      },
+    ]);
+    // The header is reported once, on its own line.
+    expect(parsed.warnings).toEqual([
+      {
+        sheet: "Boîtes test",
+        line: 3,
+        message: expect.stringContaining("En-tête « Exp/1250 » : « /1250 » ressemble à un conditionnement"),
+      },
+    ]);
+    // No priced entry is written: the article only reaches the file's last « Stock » by an
+    // adjustment (as for every refused row, constat 4) — unpriced, so worth nothing until corrected.
+    const plan = planStockWorkbook(parsed, new Map(), new Set(), TODAY);
+    expect(plan.articles[0].movements).toEqual([]);
+    expect(plan.articles[0].adjustment).toMatchObject({ from: 0, to: 2_500 });
+    expect(plan.totals.refused).toBe(1);
+  });
+
+  it("still reads the column « Exp/1250 » as the expiry", () => {
+    const fixed = dishes();
+    // The lab's correction: the package on « Entrée », the quantity in cartons.
+    fixed.rows[2][3] = "Exp";
+    fixed.rows[2][4] = "Entrée/1250";
+    fixed.rows[4][4] = 2;
+    fixed.rows[4][6] = 2;
+    const parsed = parse(fixed);
+    expect(parsed.refused).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.articles[0]).toMatchObject({ unit: "lot de 1250", packSize: 1250 });
+    expect(parsed.articles[0].movements).toEqual([
+      expect.objectContaining({ quantity: 2, unitPriceHT: 800, check: "ok", expiryDay: "2026-04-30", lot: "L-900" }),
+    ]);
+  });
+
+  it("refuses an opening stock row the same way", () => {
+    const parsed = parse(sheet("Flacons test", [header("Entrée"), PRICE_SUB(true, 0), row(0, ["2026-01-05", null, null, null, null, null, 600, 50, 300])]));
+    expect(parsed.articles[0].movements).toEqual([]);
+    expect(parsed.refused).toEqual([{ sheet: "Flacons test", line: 3, message: expect.stringContaining("600 = 6 × 100 : s'agit-il de 6 cartons de 100 à 50 DH HT le carton ?") }]);
+  });
+
+  it("keeps importing a row the arithmetic settles, with no package size", () => {
+    const parsed = parse(sheet("Gants", [header("Entrée"), PRICE_SUB(true, 0), row(0, ["2026-01-05", "41/26", null, null, 7, null, 7, 33, 231])]));
+    expect(parsed.refused).toEqual([]);
+    expect(parsed.articles[0].movements).toEqual([expect.objectContaining({ quantity: 7, unitPriceHT: 33, check: "ok" })]);
+  });
+
+  it("strayPackageHint reads « /N » on any header but « Entrée », never « dh/ht » or « Stock/ml »", () => {
+    expect(strayPackageHint(["Date", "Libellé", "Exp/1250", "Entrée"], 3)).toEqual({ title: "Exp/1250", size: 1250 });
+    expect(strayPackageHint(["Date", "Libellé", "Exp", "Entrée/500", "Stock / 48"], 3)).toEqual({ title: "Stock / 48", size: 48 });
+    expect(strayPackageHint(["Date", "Libellé", "Exp", "Entrée/500", "Stock/ml", "Prix (dh/ht)"], 3)).toBeNull();
+    expect(strayPackageHint(["Date", "Exp/1"], -1)).toBeNull();
+  });
+
+  it("unpackagedMismatchMessage offers a reading only when the figures are whole", () => {
+    expect(unpackagedMismatchMessage(7, 33, 50, null)).not.toContain("s'agit-il");
+    // Titles inverted: the larger figure under « prix unitaire ».
+    expect(unpackagedMismatchMessage(2_500, 1_600, 800, null)).toContain("2500 = 2 × 1250 : s'agit-il de 2 cartons de 1250 à 800 DH HT le carton ?");
+    // Only the stray header divides the quantity: the reading without a price.
+    expect(unpackagedMismatchMessage(3_750, 7, 50, { title: "Exp/1250", size: 1250 })).toContain("3750 = 3 × 1250 : s'agit-il de 3 cartons de 1250 ?");
+    expect(unpackagedMismatchMessage(1_251, 800, 1_600, null)).not.toContain("s'agit-il");
   });
 });

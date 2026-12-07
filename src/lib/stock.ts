@@ -202,13 +202,141 @@ export function movementDayError(day: string, today: string): string | null {
   return null;
 }
 
-/** M5 — the value of the whole stock (HT, at the last prices) and how many articles in stock have no price yet. */
-export function stockTotals(rows: { value: number | null; quantity: number }[]) {
+/**
+ * Lot 8 (A4) — the part of an article's value whose lot is past its expiry:
+ * the units presumed on the shelf (FIFO, `entriesInStock`) of an entry
+ * « Périmé » today, at the same last unit price as the value — so it is a
+ * part of `stockValue`, never more. Null without a price, 0 when nothing on
+ * the shelf is expired (or no expiry was recorded).
+ */
+export function expiredStockValue(entries: StockEntry[], level: number, unitPrice: number | null, today: string): number | null {
+  if (unitPrice === null) return null;
+  const expired = entriesInStock(entries, level)
+    .filter((entry) => entry.expiryDay !== null && expiryState(entry.expiryDay, today, 0) === "PERIME")
+    .reduce((sum, entry) => sum + Math.round(entry.remaining * 100), 0);
+  return stockValue(expired / 100, unitPrice) ?? 0;
+}
+
+/**
+ * Lot 8 (A2) — an article whose value is more than half of the whole stock
+ * AND more than 100 000 DH is « à vérifier » (the case of 06/12: one article
+ * worth almost the whole stock, a carton's price read as a piece's). Both conditions, so
+ * that a small stock with one dear article stays quiet.
+ */
+export const OUTLIER_SHARE = 0.5;
+export const OUTLIER_MIN_VALUE = 100_000;
+
+export type ValueOutlier = { id: string; name: string; value: number; /** Percent of the total, rounded. */ share: number };
+
+type TotalsRow = { id?: string; name?: string; value: number | null; quantity: number; expiredValue?: number | null };
+
+/**
+ * M5 — the value of the whole stock (HT, at the last prices) and how many
+ * articles in stock have no price yet; lot 8: of that value, the part
+ * expired (A4, « dont périmés ») and the articles « à vérifier » (A2).
+ */
+export function stockTotals(rows: TotalsRow[]) {
   const priced = rows.filter((row) => row.value !== null);
+  const cents = priced.reduce((sum, row) => sum + Math.round((row.value ?? 0) * 100), 0);
+  const value = cents / 100;
+  const outliers: ValueOutlier[] = priced
+    .filter((row) => (row.value as number) > OUTLIER_MIN_VALUE && (row.value as number) > value * OUTLIER_SHARE)
+    .map((row) => ({ id: row.id ?? "", name: row.name ?? "", value: row.value as number, share: Math.round(((row.value as number) / value) * 100) }))
+    .sort((a, b) => b.value - a.value);
   return {
-    value: priced.reduce((sum, row) => sum + Math.round((row.value ?? 0) * 100), 0) / 100,
+    value,
     unpriced: rows.filter((row) => row.value === null && row.quantity > 0).length,
+    expired: priced.reduce((sum, row) => sum + Math.round((row.expiredValue ?? 0) * 100), 0) / 100,
+    outliers,
   };
+}
+
+/**
+ * Lot 8 (A2) — an entry typed with an unusual amount must be confirmed:
+ * above 100 000 DH HT, or above 20 times the article's previous priced
+ * entry (quantity × price). « absolute » / « relative » says which, null
+ * when the amount is ordinary (or unpriced).
+ */
+export const LARGE_ENTRY_AMOUNT = 100_000;
+export const LARGE_ENTRY_FACTOR = 20;
+
+export type LargeEntry = { kind: "absolute" | "relative"; amount: number; previousAmount: number | null };
+
+export function largeEntry(quantity: number, unitPrice: number | null, previousAmount: number | null): LargeEntry | null {
+  const amount = entryAmount(quantity, unitPrice);
+  if (amount === null || amount <= 0) return null;
+  if (amount > LARGE_ENTRY_AMOUNT) return { kind: "absolute", amount, previousAmount };
+  if (previousAmount !== null && previousAmount > 0 && amount > previousAmount * LARGE_ENTRY_FACTOR) {
+    return { kind: "relative", amount, previousAmount };
+  }
+  return null;
+}
+
+/** Lot 8 (A3) — the reason of « Corriger l'entrée »: at least this many characters (the journal must explain it). */
+export const CORRECTION_REASON_MIN = 5;
+
+/** A movement of an article's chain, in recording order (lot 8, A3). */
+export type ChainMovement = {
+  id: string;
+  type: MovementType;
+  quantity: number;
+  /** « AAAA-MM-JJ », for the refusal's wording. */
+  day: string;
+  levelBefore: number | null;
+  levelAfter: number | null;
+};
+
+export type Relevelled = { id: string; levelBefore: number; levelAfter: number };
+
+/**
+ * Lot 8 (A3) — the levels after an entry's quantity is corrected: the chain
+ * replayed from the entry (its `levelBefore` unchanged) with `applyMovement`
+ * — an entry adds, an exit subtracts and may never go below zero, an
+ * inventory adjustment sets the counted level again (the chain after it no
+ * longer moves). `chain`: the article's movements in recording order;
+ * `currentLevel`: the article's quantity now. Answers every movement whose
+ * levels change, the final level of the chain before and after, and the
+ * article's new quantity (its current one moved by the same difference).
+ */
+export function replayLevels(
+  chain: ChainMovement[],
+  targetId: string,
+  newQuantity: number,
+  currentLevel: number
+): { ok: true; changed: Relevelled[]; quantity: number } | { ok: false; error: string } {
+  const at = chain.findIndex((movement) => movement.id === targetId);
+  if (at < 0) return { ok: false, error: "Mouvement introuvable dans l'historique de l'article." };
+  const start = chain[at].levelBefore;
+  if (start === null) {
+    return { ok: false, error: "Entrée enregistrée avant le suivi des niveaux : corrigez la quantité par un ajustement d'inventaire." };
+  }
+  const changed: Relevelled[] = [];
+  let level = start;
+  let previousFinal: number | null = start;
+  for (let index = at; index < chain.length; index += 1) {
+    const movement = chain[index];
+    const quantity = index === at ? newQuantity : movement.quantity;
+    const result = applyMovement(level, movement.type, quantity);
+    if (!result.ok) {
+      const what = movement.type === "SORTIE" ? `la sortie du ${movement.day} (${round2(quantity)})` : `le mouvement du ${movement.day}`;
+      return {
+        ok: false,
+        error:
+          movement.type === "SORTIE" && index !== at
+            ? `Correction impossible : le stock deviendrait négatif — ${what} dépasserait le stock (${round2(level)}).`
+            : `Correction impossible : ${result.error}`,
+      };
+    }
+    if (movement.levelBefore !== level || movement.levelAfter !== result.next) {
+      changed.push({ id: movement.id, levelBefore: level, levelAfter: result.next });
+    }
+    previousFinal = movement.levelAfter ?? previousFinal;
+    level = result.next;
+  }
+  const quantity = round2(currentLevel + level - (previousFinal ?? currentLevel));
+  if (quantity < 0) return { ok: false, error: "Correction impossible : le stock de l'article deviendrait négatif." };
+  if (quantity > MAX_STOCK_LEVEL) return { ok: false, error: "Quantité hors limites : vérifiez la saisie." };
+  return { ok: true, changed, quantity };
 }
 
 /** M1 — the places already used: the suggestions of « Lieu de stockage ». */

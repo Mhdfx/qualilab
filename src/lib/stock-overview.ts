@@ -3,15 +3,16 @@ import { prisma } from "./prisma";
 import { toMoney } from "./money";
 import { isoDayOf } from "./date-only";
 import { labDayOf } from "./lab-time";
-import { isLowStock, itemExpiry, lastUnitPrice, stockValue, type ItemExpiry, type StockEntry } from "./stock";
+import { expiredStockValue, isLowStock, itemExpiry, lastUnitPrice, stockValue, type ItemExpiry, type StockEntry } from "./stock";
 
 export { knownLocations, stockTotals } from "./stock";
 
 /**
  * The articles as the magasin shows them (lot 3D): level, threshold, place
  * (M1), the expiry of the units presumed on the shelf (M4, FIFO) and the
- * last unit price with the stock's value (M5). Shared by /magasin, the
- * stock page and `GET /api/stock/items` — one computation, one answer.
+ * last unit price with the stock's value (M5) — and, lot 8 (A4), the part
+ * of that value whose lot is expired. Shared by /magasin, the stock page and
+ * `GET /api/stock/items` — one computation, one answer.
  */
 
 export type StockOverviewRow = {
@@ -27,6 +28,8 @@ export type StockOverviewRow = {
   expiry: ItemExpiry | null;
   lastUnitPrice: number | null;
   value: number | null;
+  /** Lot 8 (A4) — of `value`, the units presumed on the shelf whose lot is expired; null without a price. */
+  expiredValue: number | null;
 };
 
 export async function loadStockOverview(options: { includeArchived?: boolean; expiryWarningDays: number; now?: Date }) {
@@ -71,6 +74,7 @@ export async function loadStockOverview(options: { includeArchived?: boolean; ex
       expiry: itemExpiry(itemEntries, quantity, today, options.expiryWarningDays),
       lastUnitPrice: price,
       value: stockValue(quantity, price),
+      expiredValue: expiredStockValue(itemEntries, quantity, price, today),
     };
   });
 }
