@@ -52,10 +52,12 @@ describe("lot 6A — the switches back to the file as written", () => {
       ],
       { today: "2026-11-25" }
     );
-    expect(parsed.articles.map((article) => [article.movements[0].quantity, article.lastStock])).toEqual([
-      [4000, 4000],
-      [4000, 4000],
-    ]);
+    expect(parsed.articles[0].movements[0].quantity).toBe(4000);
+    expect(parsed.articles[0].lastStock).toBe(4000);
+    // Lot 8 (A1): with no package size (« Entrée/1l » is a volume), a mismatch is refused, switch or not —
+    // 4 000 mL read as 4 000 flacons at 85 DH would be worth 340 000 DH.
+    expect(parsed.articles[1].movements).toEqual([]);
+    expect(parsed.refused).toEqual([{ sheet: "Huile", line: 3, message: expect.stringContaining("(4000 × 85 ≠ 340)") }]);
   });
 
   it("LEVEL_FROM_FILE off: the level is entries − exits, no adjustment", () => {

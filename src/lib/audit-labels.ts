@@ -28,6 +28,8 @@ const SLICE_ACTION_LABELS = {
   REPORT_CORRECTION_ISSUED: "Rapport corrigé avant envoi émis (même numéro)",
   REPORT_DUPLICATE: "Duplicata de rapport édité",
   PORTAL_LOGIN: "Connexion au portail client",
+  // Lot 8 (A3) — « Corriger l'entrée » (prix, quantité, lot, péremption, unité) avec motif.
+  STOCK_MOVEMENT_CORRECTED: "Entrée de stock corrigée",
 } satisfies Record<AuditAction, string>;
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {

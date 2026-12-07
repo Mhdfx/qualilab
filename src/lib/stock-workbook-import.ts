@@ -38,7 +38,12 @@ import { STOCK_EXPIRY_MONTH_END, STOCK_IMPORT_LEVEL_FROM_FILE, STOCK_IMPORT_QUAN
  *   settle nothing is never imported as written (constat 4): read in pieces
  *   when the table's other rows are (« pieces-deduites »), else refused —
  *   « à saisir à la main »; an exit of a table counted in pieces is refused
- *   too (pieces or packages: nothing tells).
+ *   too (pieces or packages: nothing tells). Lot 8 (A1, the case of 06/12):
+ *   in a table with **no** package size, such a row is refused as well —
+ *   never imported as written — its refusal quoting the figures and the
+ *   likely reading (« 2500 = 2 × 1250 : 2 cartons de 1250 ? »,
+ *   `unpackagedMismatchMessage`); a stray « /N » on another header of the
+ *   table (« Exp/1250 ») is reported (`strayPackageHint`).
  * - Texts outside any table are ignored and listed; every doubt is a
  *   warning in French, with its tab and line.
  */
@@ -54,7 +59,11 @@ export type PriceCheck =
   | "prix-piece"
   /** total = (quantité ÷ taille) × unitaire: the quantity was in pieces. */
   | "quantite-pieces"
-  /** the two prices agree with none of the above: imported as written (no package size). */
+  /**
+   * the two prices agree with none of the above. Refused at the import
+   * (constat 4, lot 8 A1); imported as written only with the switch
+   * `STOCK_IMPORT_QUANTITY_FROM_PRICE` off, in a table with a package size.
+   */
   | "non-departage"
   /**
    * the prices agree with nothing, in a table counted in pieces elsewhere: the
@@ -254,6 +263,65 @@ export const PRICE_CHECK_LABELS: Record<PriceCheck, string> = {
   "un-prix": "un seul prix — non vérifié",
   "sans-prix": "sans prix",
 };
+
+/** Whole within a rounding hair (the cells are often typed as text, « 1600 »). */
+const whole = (value: number) => Number.isFinite(value) && Math.abs(value - Math.round(value)) < 1e-6;
+
+/**
+ * Lot 8 (A1) — a header of the table other than « Entrée… » ending in
+ * « /N » (« Exp/1250 »): a package size written on the wrong column. The
+ * importer never reads it as the article's package (nothing says which
+ * column was meant); it reports it. The first one, or null.
+ */
+export function strayPackageHint(header: SheetRow, entryColumn: number): { title: string; size: number } | null {
+  for (let c = 0; c < header.length; c += 1) {
+    if (c === entryColumn || typeof header[c] !== "string") continue;
+    const title = text(header[c]);
+    const match = /\/\s*(\d{1,6})\s*$/.exec(title);
+    if (match && Number(match[1]) > 1) return { title, size: Number(match[1]) };
+  }
+  return null;
+}
+
+/**
+ * Lot 8 (A1) — the refusal of a row whose quantity × unit price ≠ total in
+ * a table with no package size: the figures, then the likely reading when
+ * the arithmetic offers one — total ÷ unit = k and quantity ÷ k = N whole
+ * (« 2500 = 2 × 1250 : s'agit-il de 2 cartons de 1250 à 800 DH HT ? »),
+ * or the stray « /N » of a header dividing the quantity — and what to do.
+ */
+export function unpackagedMismatchMessage(
+  quantity: number,
+  unitPrice: number,
+  totalPrice: number,
+  stray: { title: string; size: number } | null
+): string {
+  let reading: { k: number; n: number; price: number | null } | null = null;
+  for (const [u, t] of [
+    [unitPrice, totalPrice],
+    [totalPrice, unitPrice],
+  ]) {
+    if (u <= 0 || t <= 0) continue;
+    const k = t / u;
+    if (!whole(k) || Math.round(k) < 1 || Math.round(k) >= quantity) continue;
+    const n = quantity / Math.round(k);
+    if (whole(n) && Math.round(n) >= 2) {
+      reading = { k: Math.round(k), n: Math.round(n), price: u };
+      break;
+    }
+  }
+  if (stray && (!reading || reading.n !== stray.size) && whole(quantity / stray.size) && quantity / stray.size >= 1) {
+    reading = { k: Math.round(quantity / stray.size), n: stray.size, price: reading?.n === stray.size ? reading.price : null };
+  }
+  const parts = [`Quantité × prix unitaire ≠ prix total (${quantity} × ${unitPrice} ≠ ${totalPrice}) et aucun conditionnement indiqué sur « Entrée » — ligne non importée.`];
+  if (reading) {
+    const cartons = `${reading.k} carton${reading.k > 1 ? "s" : ""} de ${reading.n}`;
+    parts.push(`${quantity} = ${reading.k} × ${reading.n} : s'agit-il de ${cartons}${reading.price !== null ? ` à ${reading.price} DH HT le carton` : ""} ?`);
+  }
+  if (stray) parts.push(`L'en-tête « ${stray.title} » porte « /${stray.size} » : un conditionnement s'écrit sur la colonne « Entrée » (« Entrée/${stray.size} »).`);
+  parts.push("Corrigez le fichier ou saisissez l'entrée à la main.");
+  return parts.join(" ");
+}
 
 // ————— Tables —————
 
@@ -492,6 +560,15 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
       const c = table.col;
       const size = table.pkg.size;
       const piecesFix = STOCK_IMPORT_QUANTITY_FROM_PRICE && size !== null && size > 1;
+      // Lot 8 (A1): « Exp/1250 » — a package size on the wrong header, reported once.
+      const stray = strayPackageHint(rows[table.header] ?? [], c.entry);
+      if (stray) {
+        warn(
+          table.header + 1,
+          `En-tête « ${stray.title} » : « /${stray.size} » ressemble à un conditionnement, mais un conditionnement s'écrit sur la colonne « Entrée » ` +
+            `(« Entrée/${stray.size} ») — non repris : l'article est lu en « ${table.pkg.unit} ». Vérifiez la fiche.`
+        );
+      }
       // The latest row's « Stock » (by day, then by line): the level the sheet ends on.
       const noteStock = (stock: number | null, day: string, line: number) => {
         if (stock !== null && (lastStockDay === null || day >= lastStockDay)) {
@@ -619,6 +696,12 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
               noteStock(opening ? null : stock, day, line);
               continue;
             }
+          }
+          // Lot 8 (A1, the case of 06/12): no package size to settle it — refused, never imported as written.
+          if (result.check === "non-departage" && !(size !== null && size > 1)) {
+            refuse(line, unpackagedMismatchMessage(quantityWritten, unitPrice as number, totalPrice as number, stray));
+            noteStock(opening ? null : stock, day, line);
+            continue;
           }
           if (result.check === "non-departage") {
             warn(line, `Quantité × prix unitaire ≠ prix total — importée telle qu'écrite (${quantityWritten} × ${unitPrice} ≠ ${totalPrice}), à vérifier.`);
@@ -848,7 +931,11 @@ export function planStockWorkbook(
         plan.changed.push({
           sheet: movement.sheet,
           line: movement.line,
-          message: `Ligne modifiée depuis l'import précédent (${changes.join(", ")}) — non réimportée, à vérifier : corrigez le mouvement à la main si besoin.`,
+          message:
+            `Ligne modifiée depuis l'import précédent (${changes.join(", ")}) — non réimportée, à vérifier : ` +
+            (movement.type === "ENTREE"
+              ? "si besoin, corrigez l'entrée avec « Corriger » dans l'historique de l'article (page Stock)."
+              : "si besoin, corrigez le niveau par un ajustement d'inventaire (page Stock)."),
         });
       }
       return false;

@@ -9,9 +9,19 @@ import {
   PackagePlus,
   Pencil,
   Scale,
+  SquarePen,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { EXPIRY_STATE_LABELS, stockTotals, type ItemExpiry, type MovementType } from "@/lib/stock";
+import {
+  CORRECTION_REASON_MIN,
+  EXPIRY_STATE_LABELS,
+  LARGE_ENTRY_AMOUNT,
+  entryAmount,
+  stockTotals,
+  type ItemExpiry,
+  type MovementType,
+} from "@/lib/stock";
+import { StockValueNotice } from "./StockValueNotice";
 import { formatCurrency, formatDecimal } from "@/lib/labels";
 import { formatDateOnly, parseIsoDay } from "@/lib/date-only";
 import { MOVEMENT_TYPE_LABELS } from "@/lib/stock-journal";
@@ -22,7 +32,10 @@ import { MOVEMENT_TYPE_LABELS } from "@/lib/stock-journal";
  * Lot 3D (RETOUR-LABO-28-10.md M1, M4, M5): the place of each article, the
  * movement's day and the level after it, an entry's unit price HT, the
  * expiry of the units presumed on the shelf, the last price and the
- * stock's value; the history pages through every movement.
+ * stock's value; the history pages through every movement. Lot 8: the
+ * value « dont périmés » (A4) and « Valeur à vérifier » (A2), the
+ * confirmation of an unusual entry amount (A2), and « Corriger » on an
+ * entry of the history (A3).
  */
 
 export type StockItemRow = {
@@ -38,6 +51,8 @@ export type StockItemRow = {
   expiry: ItemExpiry | null;
   lastUnitPrice: number | null;
   value: number | null;
+  /** Lot 8 (A4) — of `value`, the expired lots (FIFO); null without a price. */
+  expiredValue: number | null;
 };
 
 type Movement = {
@@ -48,6 +63,7 @@ type Movement = {
   expiryDate: string | null;
   note: string | null;
   day: string;
+  levelBefore: number | null;
   levelAfter: number | null;
   unitPriceHT: number | null;
   orderReference: string | null;
@@ -55,6 +71,11 @@ type Movement = {
 };
 
 const inputClass = "input-field px-3 text-sm" as const;
+/** A number typed in a field (« 12,5 »), or null when it does not read as one. */
+const typedNumber = (value: string): number | null => {
+  const parsed = value.trim() === "" ? Number.NaN : Number(value.replace(",", ".").replace(/\s/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+};
 const day = (iso: string) => formatDateOnly(parseIsoDay(iso.slice(0, 10)) ?? new Date(iso));
 
 export function StockManager({
@@ -95,6 +116,9 @@ export function StockManager({
           {expiring} à surveiller (péremption, {expiryWarningDays} j) · valeur{" "}
           <span className="font-semibold text-slate-700">{formatCurrency(totals.value)}</span> HT
           {totals.unpriced > 0 && ` (${totals.unpriced} sans prix)`}
+          {totals.expired > 0 && (
+            <span className="text-rose-700"> · dont périmés : {formatCurrency(totals.expired)}</span>
+          )}
         </p>
         <button
           type="button"
@@ -105,6 +129,8 @@ export function StockManager({
           {creating ? "Fermer" : "Nouvel article"}
         </button>
       </div>
+
+      <StockValueNotice outliers={totals.outliers} />
 
       {creating && (
         <ItemForm
@@ -264,6 +290,9 @@ function ItemRow({
             {item.lastUnitPrice !== null
               ? `Dernier prix ${formatCurrency(item.lastUnitPrice)} HT / ${item.unit} · valeur ${formatCurrency(item.value ?? 0)} HT`
               : "Aucun prix d'achat enregistré"}
+            {item.expiredValue !== null && item.expiredValue > 0 && (
+              <span className="text-rose-700"> · dont périmés : {formatCurrency(item.expiredValue)}</span>
+            )}
           </p>
         </div>
 
@@ -316,7 +345,7 @@ function ItemRow({
           />
         </div>
       )}
-      {panel === "history" && <MovementHistory itemId={item.id} unit={item.unit} />}
+      {panel === "history" && <MovementHistory item={item} onChanged={onChanged} />}
     </Card>
   );
 }
@@ -369,9 +398,23 @@ function MovementForm({
   const [expiryDate, setExpiryDate] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  // Lot 8 (A2): an unusual entry amount is confirmed — above 100 000 DH as typed,
+  // or when the server finds it 20 times the article's previous entry.
+  const [confirmed, setConfirmed] = useState(false);
+  const [serverAsks, setServerAsks] = useState("");
+  const typedQuantity = typedNumber(quantity);
+  const typedPrice = typedNumber(unitPriceHT);
+  const amount = type === "ENTREE" && typedQuantity !== null && typedPrice !== null ? entryAmount(typedQuantity, typedPrice) : null;
+  const askConfirm = type === "ENTREE" && ((amount !== null && amount > LARGE_ENTRY_AMOUNT) || serverAsks !== "");
+  // A changed figure is a new amount: confirmed again.
+  const reset = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    setConfirmed(false);
+    setServerAsks("");
+  };
 
   async function save() {
-    if (saving) return;
+    if (saving || (askConfirm && !confirmed)) return;
     setSaving(true);
     onError("");
     try {
@@ -388,10 +431,16 @@ function MovementForm({
           lot,
           expiryDate,
           note,
+          confirmLargeAmount: askConfirm && confirmed,
         }),
       });
       const data = await response.json();
       if (!response.ok) {
+        if (data.needsConfirmation) {
+          setServerAsks(data.error ?? "Montant inhabituel : confirmez-le.");
+          setConfirmed(false);
+          return;
+        }
         onError(data.error ?? "Mouvement impossible.");
         return;
       }
@@ -416,7 +465,7 @@ function MovementForm({
           <span className="font-medium text-slate-700">Type</span>
           <select
             value={type}
-            onChange={(e) => setType(e.target.value as MovementType)}
+            onChange={(e) => reset(setType)(e.target.value as MovementType)}
             className={`mt-1 ${inputClass} bg-white`}
           >
             {(Object.keys(MOVEMENT_TYPE_LABELS) as MovementType[]).map((key) => (
@@ -434,12 +483,12 @@ function MovementForm({
           <span className="font-medium text-slate-700">
             {type === "AJUSTEMENT" ? "Quantité comptée" : "Quantité"} ({item.unit})
           </span>
-          <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="0" />
+          <input value={quantity} onChange={(e) => reset(setQuantity)(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="0" />
         </label>
         {type === "ENTREE" && (
           <label className="block text-sm">
             <span className="font-medium text-slate-700">Prix unitaire HT (facultatif)</span>
-            <input value={unitPriceHT} onChange={(e) => setUnitPriceHT(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder={item.lastUnitPrice !== null ? formatDecimal(item.lastUnitPrice, 2) : "DH"} />
+            <input value={unitPriceHT} onChange={(e) => reset(setUnitPriceHT)(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder={item.lastUnitPrice !== null ? formatDecimal(item.lastUnitPrice, 2) : "DH"} />
           </label>
         )}
         {type === "ENTREE" && (
@@ -461,11 +510,22 @@ function MovementForm({
           <input value={note} onChange={(e) => setNote(e.target.value)} className={`mt-1 ${inputClass}`} placeholder="Facultatif" />
         </label>
       </div>
+      {askConfirm && (
+        <LargeAmountConfirm
+          id={`confirm-${item.id}`}
+          message={
+            serverAsks ||
+            `Montant de l'entrée : ${formatCurrency(amount ?? 0)} HT, plus de 100 000 DH. Vérifiez l'unité et le prix (prix d'un carton ou d'une pièce ?).`
+          }
+          checked={confirmed}
+          onChange={setConfirmed}
+        />
+      )}
       <button
         type="button"
         onClick={save}
-        disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        disabled={saving || (askConfirm && !confirmed)}
+        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:min-h-[40px]"
       >
         {(() => {
           const Icon = typeIcons[type];
@@ -477,10 +537,47 @@ function MovementForm({
   );
 }
 
-function MovementHistory({ itemId, unit }: { itemId: string; unit: string }) {
+/** Lot 8 (A2) — « Je confirme ce montant »: the figures, what to check, the box to tick. */
+function LargeAmountConfirm({
+  id,
+  message,
+  checked,
+  onChange,
+}: {
+  id: string;
+  message: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+      <p id={`${id}-message`} role="status">
+        {message}
+      </p>
+      <label htmlFor={id} className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2.5 font-medium">
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-describedby={`${id}-message`}
+          className="h-5 w-5 rounded border-amber-400 text-brand focus:ring-brand"
+        />
+        Je confirme ce montant
+      </label>
+    </div>
+  );
+}
+
+function MovementHistory({ item, onChanged }: { item: StockItemRow; onChanged: () => void }) {
+  const itemId = item.id;
+  const unit = item.unit;
   const [movements, setMovements] = useState<Movement[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [done, setDone] = useState("");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -497,7 +594,7 @@ function MovementHistory({ itemId, unit }: { itemId: string; unit: string }) {
     return () => {
       cancelled = true;
     };
-  }, [itemId]);
+  }, [itemId, version]);
 
   async function more() {
     if (!nextCursor || loading) return;
@@ -523,32 +620,74 @@ function MovementHistory({ itemId, unit }: { itemId: string; unit: string }) {
 
   return (
     <div className="mt-3">
+      {done && (
+        <p role="status" className="mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {done}
+        </p>
+      )}
       <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
         {movements.map((movement) => (
-          <li key={movement.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-sm">
-            <span
-              className={`font-medium ${
-                movement.type === "ENTREE"
-                  ? "text-emerald-700"
-                  : movement.type === "SORTIE"
-                    ? "text-rose-700"
-                    : "text-slate-700"
-              }`}
-            >
-              {MOVEMENT_TYPE_LABELS[movement.type]} · {movement.quantity}
-              {movement.levelAfter !== null && (
-                <span className="font-normal text-slate-500"> → stock {movement.levelAfter} {unit}</span>
-              )}
-            </span>
-            <span className="text-xs text-slate-500">
-              {day(movement.day)}
-              {movement.orderReference && ` · BC ${movement.orderReference}`}
-              {movement.lot && ` · lot ${movement.lot}`}
-              {movement.expiryDate && ` · péremption ${day(movement.expiryDate)}`}
-              {movement.unitPriceHT !== null && ` · ${formatCurrency(movement.unitPriceHT)} HT / ${unit}`}
-              {movement.createdBy && ` · ${movement.createdBy.name}`}
-              {movement.note && ` · ${movement.note}`}
-            </span>
+          <li key={movement.id} className="px-3.5 py-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`font-medium ${
+                  movement.type === "ENTREE"
+                    ? "text-emerald-700"
+                    : movement.type === "SORTIE"
+                      ? "text-rose-700"
+                      : "text-slate-700"
+                }`}
+              >
+                {MOVEMENT_TYPE_LABELS[movement.type]} · {movement.quantity}
+                {movement.levelAfter !== null && (
+                  <span className="font-normal text-slate-500"> → stock {movement.levelAfter} {unit}</span>
+                )}
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-slate-500">
+                  {day(movement.day)}
+                  {movement.orderReference && ` · BC ${movement.orderReference}`}
+                  {movement.lot && ` · lot ${movement.lot}`}
+                  {movement.expiryDate && ` · péremption ${day(movement.expiryDate)}`}
+                  {movement.unitPriceHT !== null && ` · ${formatCurrency(movement.unitPriceHT)} HT / ${unit}`}
+                  {movement.createdBy && ` · ${movement.createdBy.name}`}
+                  {movement.note && ` · ${movement.note}`}
+                </span>
+                {movement.type === "ENTREE" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDone("");
+                      setCorrecting(correcting === movement.id ? null : movement.id);
+                    }}
+                    aria-expanded={correcting === movement.id}
+                    aria-controls={`correction-${movement.id}`}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[32px] ${
+                      correcting === movement.id
+                        ? "border-brand bg-brand/5 text-brand"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
+                    Corriger
+                  </button>
+                )}
+              </span>
+            </div>
+            {correcting === movement.id && (
+              <CorrectionForm
+                id={`correction-${movement.id}`}
+                movement={movement}
+                item={item}
+                onCancel={() => setCorrecting(null)}
+                onDone={(summary) => {
+                  setCorrecting(null);
+                  setDone(summary);
+                  setVersion((current) => current + 1);
+                  onChanged();
+                }}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -557,11 +696,198 @@ function MovementHistory({ itemId, unit }: { itemId: string; unit: string }) {
           type="button"
           onClick={more}
           disabled={loading}
-          className="mt-2 inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+          className="mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[36px]"
         >
           {loading ? "Chargement…" : "Mouvements plus anciens"}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Lot 8 (A3) — « Corriger l'entrée »: price, quantity, lot, expiry, and
+ * optionally the article's new unit, with a reason; the effect is shown
+ * before saving (the entry's amount, the article's level, the unit). The
+ * server replays the levels of the later movements and journals it.
+ */
+function CorrectionForm({
+  id,
+  movement,
+  item,
+  onCancel,
+  onDone,
+}: {
+  id: string;
+  movement: Movement;
+  item: StockItemRow;
+  onCancel: () => void;
+  onDone: (summary: string) => void;
+}) {
+  const [unitPriceHT, setUnitPriceHT] = useState(movement.unitPriceHT !== null ? String(movement.unitPriceHT) : "");
+  const [quantity, setQuantity] = useState(String(movement.quantity));
+  const [lot, setLot] = useState(movement.lot ?? "");
+  const [expiryDate, setExpiryDate] = useState(movement.expiryDate ? movement.expiryDate.slice(0, 10) : "");
+  const [unit, setUnit] = useState("");
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [serverAsks, setServerAsks] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const newQuantity = typedNumber(quantity);
+  const newPrice = unitPriceHT.trim() === "" ? null : typedNumber(unitPriceHT);
+  const priceReadable = unitPriceHT.trim() === "" || newPrice !== null;
+  const before = entryAmount(movement.quantity, movement.unitPriceHT);
+  const after = newQuantity !== null && newQuantity > 0 && priceReadable ? entryAmount(newQuantity, newPrice) : null;
+  const newUnit = unit.trim() && unit.trim() !== item.unit ? unit.trim() : null;
+  const quantityChanged = newQuantity !== null && Math.round(newQuantity * 100) !== Math.round(movement.quantity * 100);
+  const amountChanged = quantityChanged || (priceReadable && newPrice !== movement.unitPriceHT);
+  const askConfirm = (amountChanged && after !== null && after > LARGE_ENTRY_AMOUNT) || serverAsks !== "";
+  const reasonOk = reason.trim().length >= CORRECTION_REASON_MIN;
+  // The article's level, as the server will move it (a later inventory adjustment would fix it again).
+  const levelAfter = newQuantity !== null ? Math.round((item.quantity + newQuantity - movement.quantity) * 100) / 100 : null;
+  const reset = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    setConfirmed(false);
+    setServerAsks("");
+  };
+
+  async function save() {
+    if (saving || !reasonOk || (askConfirm && !confirmed)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/stock/movements/${encodeURIComponent(movement.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unitPriceHT,
+          quantity,
+          lot,
+          expiryDate,
+          ...(newUnit ? { unit: newUnit } : {}),
+          reason,
+          confirmLargeAmount: askConfirm && confirmed,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (data.needsConfirmation) {
+          setServerAsks(data.error ?? "Montant inhabituel : confirmez-le.");
+          setConfirmed(false);
+          return;
+        }
+        setError(data.error ?? "Correction impossible.");
+        return;
+      }
+      onDone(
+        `Entrée corrigée (${(data.changes as string[]).join(", ")}) — stock de l'article : ${data.item.quantity} ${data.item.unit}.` +
+          (data.relevelled > 0 ? ` Niveaux de ${data.relevelled} mouvement${data.relevelled > 1 ? "s" : ""} suivant${data.relevelled > 1 ? "s" : ""} recalculés.` : "")
+      );
+    } catch {
+      setError("Une erreur réseau est survenue. Réessayez.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div id={id} className="mt-2 rounded-xl border border-brand/30 bg-slate-50/80 p-3.5">
+      <p className="text-sm font-semibold text-slate-800">Corriger l&apos;entrée du {day(movement.day)}</p>
+      <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Prix unitaire HT</span>
+          <input value={unitPriceHT} onChange={(e) => reset(setUnitPriceHT)(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} placeholder="Vide = sans prix" />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Quantité</span>
+          <input value={quantity} onChange={(e) => reset(setQuantity)(e.target.value)} inputMode="decimal" className={`mt-1 ${inputClass}`} />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Nouvelle unité de l&apos;article (facultatif)</span>
+          <input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={191} className={`mt-1 ${inputClass}`} placeholder={item.unit} />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Lot</span>
+          <input value={lot} onChange={(e) => setLot(e.target.value)} maxLength={191} className={`mt-1 ${inputClass}`} />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Péremption</span>
+          <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className={`mt-1 ${inputClass}`} />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-slate-700">Motif (obligatoire)</span>
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={1000}
+            required
+            aria-invalid={reason !== "" && !reasonOk}
+            className={`mt-1 ${inputClass}`}
+            placeholder="Ex. : 2500 pièces = 2 cartons de 1250"
+          />
+        </label>
+      </div>
+
+      <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600" aria-live="polite">
+        <p className="font-semibold text-slate-700">Effet de la correction</p>
+        <ul className="mt-1 space-y-0.5">
+          <li>
+            Montant HT de l&apos;entrée : {before !== null ? formatCurrency(before) : "sans prix"} →{" "}
+            <span className="font-semibold text-slate-800">
+              {!priceReadable || newQuantity === null || newQuantity <= 0 ? "à vérifier" : after !== null ? formatCurrency(after) : "sans prix"}
+            </span>
+          </li>
+          {quantityChanged && levelAfter !== null && (
+            <li>
+              Stock de l&apos;article : {item.quantity} → <span className="font-semibold text-slate-800">{levelAfter}</span> {newUnit ?? item.unit}{" "}
+              (les niveaux des mouvements suivants sont recalculés ; un ajustement d&apos;inventaire postérieur fixe à nouveau le niveau)
+            </li>
+          )}
+          {newUnit && (
+            <li>
+              Unité de l&apos;article : « {item.unit} » → <span className="font-semibold text-slate-800">« {newUnit} »</span> (les quantités des autres
+              mouvements ne sont pas converties)
+            </li>
+          )}
+        </ul>
+      </div>
+
+      {askConfirm && (
+        <LargeAmountConfirm
+          id={`${id}-confirm`}
+          message={
+            serverAsks ||
+            `Montant de l'entrée : ${formatCurrency(after ?? 0)} HT, plus de 100 000 DH. Vérifiez l'unité et le prix (prix d'un carton ou d'une pièce ?).`
+          }
+          checked={confirmed}
+          onChange={setConfirmed}
+        />
+      )}
+      {error && (
+        <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving || !reasonOk || (askConfirm && !confirmed)}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[40px]"
+        >
+          {saving ? "Enregistrement…" : "Enregistrer la correction"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[40px]"
+        >
+          Annuler
+        </button>
+      </div>
+      {!reasonOk && <p className="mt-2 text-xs text-slate-500">Le motif est obligatoire ({CORRECTION_REASON_MIN} caractères au moins).</p>}
     </div>
   );
 }

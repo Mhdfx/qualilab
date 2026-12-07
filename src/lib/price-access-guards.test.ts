@@ -268,6 +268,9 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
     // (lot 6B, M16: the import of the journal's invoices too).
     for (const rel of [
       "api/stock/items/route.ts",
+      // Lot 8 — the movements carry the entries' prices, and « Corriger l'entrée » rewrites them (A3).
+      "api/stock/movements/route.ts",
+      "api/stock/movements/[id]/route.ts",
       "api/stock/journal/route.ts",
       "api/stock/journal/export/route.ts",
       "api/stock/import/route.ts",
@@ -289,6 +292,7 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       expect(handlersOf(rel).length, rel).toBeGreaterThan(0);
     }
     expect(handlersOf("api/stock/settings/route.ts").find((handler) => handler.name === "PUT")?.guards).toEqual([["ADMIN"]]);
+    expect(handlersOf("api/stock/movements/[id]/route.ts").map((handler) => [handler.name, handler.guards])).toEqual([["PATCH", [["MAGASINIER", "ADMIN"]]]]);
   });
 
   it("keeps the counter's advance to the réception: the deposit form and the bon, nothing else", () => {
