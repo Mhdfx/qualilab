@@ -65,3 +65,6 @@ finalversion.md
 
 # Browser recette scripts and screenshots (local only)
 /.ui-tests/
+
+# « Photos du prélèvement » stored locally (SAMPLE_PHOTO_DIR default ./storage/photos)
+/storage/

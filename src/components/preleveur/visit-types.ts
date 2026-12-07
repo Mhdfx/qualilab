@@ -143,6 +143,25 @@ export type LineDraft = {
   remarks: string;
   unitCount: number;
   parameterIds: string[];
+  /**
+   * « Photos du prélèvement » (lot 8, B2) taken on the visit and not sent
+   * yet: the préleveur's form only (the counter's never has any). Never sent
+   * with the line (`linePayload` leaves them out): they go one by one to
+   * `POST /api/series/[id]/lines/[line]/photos` once the visit is saved.
+   */
+  photos?: PendingPhoto[];
+};
+
+/** A photo compressed on the phone (`photo-compress.ts`), waiting to be sent. */
+export type PendingPhoto = {
+  /** Its own id on the phone (the IndexedDB key of the draft, visit-draft-store.ts). */
+  key: string;
+  full: Blob;
+  thumb: Blob;
+  width: number;
+  height: number;
+  /** Date.now() when it was taken: the order of the line's photos. */
+  takenAt: number;
 };
 
 let keySeed = 0;
@@ -531,8 +550,11 @@ export function emptyLine(natures: readonly NatureOption[], previous?: LineDraft
  * default box.
  */
 export function duplicateDraft(line: LineDraft, natures: readonly NatureRef[]): LineDraft {
+  // The photos show THIS item: the copy starts without any (lot 8, B2).
+  const { photos: _photos, ...rest } = line;
+  void _photos;
   const copy: LineDraft = {
-    ...line,
+    ...rest,
     key: newKey(),
     numeroLot: "",
     productionDate: "",
@@ -626,7 +648,7 @@ export function lineDraftError(
 }
 
 /** A line as `POST /api/series` reads it. */
-export type LinePayload = Omit<LineDraft, "key" | "surfaceState" | "airMethod" | "handsState" | "airExposureMin"> & {
+export type LinePayload = Omit<LineDraft, "key" | "photos" | "surfaceState" | "airMethod" | "handsState" | "airExposureMin"> & {
   surfaceState?: SurfaceState;
   airMethod?: AirMethod;
   handsState?: HandsState;
@@ -637,14 +659,16 @@ export type LinePayload = Omit<LineDraft, "key" | "surfaceState" | "airMethod" |
 };
 
 /**
- * The line sent to the API: without its key, without what its type does
+ * The line sent to the API: without its key and its photos (sent on their
+ * own once the visit is saved — lot 8, B2), without what its type does
  * not show (a surface designation left on a food line, a method left on a
  * water line…), and with "" choices sent as absent. The area's « Autre »
  * goes as an area or as a text (`surfaceAreaPayload`).
  */
 export function linePayload(line: LineDraft): LinePayload {
-  const { key: _key, surfaceState, airMethod, handsState, airExposureMin, ...rest } = line;
+  const { key: _key, photos: _photos, surfaceState, airMethod, handsState, airExposureMin, ...rest } = line;
   void _key;
+  void _photos;
   const surface = line.lineKind === "SURFACE";
   const hands = line.lineKind === "MAINS";
   const area = surface ? surfaceAreaPayload(rest.surfaceAreaCm2) : { surfaceAreaCm2: "", surfaceAreaNote: "" };

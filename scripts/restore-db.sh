@@ -11,6 +11,11 @@
 # expects. Restoring straight over the live tables would leave newer tables
 # behind with no migration record, and the next `docker compose up` would
 # fail on "table already exists".
+#
+# The « Photos du prélèvement » (lot 8) are files, not rows: restore the
+# photo snapshot of the same night with scripts/restore-photos.sh
+# ($BACKUP_DIR/photos/AAAA-MM-JJ_HHMM), then run the orphan sweep
+# (scripts/sweep-sample-photos.ts, dry run) to check rows and files agree.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -44,3 +49,4 @@ docker compose up migrate
 docker compose up -d app
 
 echo "restore complete — check the app before telling anyone it is done."
+echo "photos: restore the snapshot of the same night with scripts/restore-photos.sh $(dirname "$DUMP")/photos/<AAAA-MM-JJ_HHMM>"

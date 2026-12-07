@@ -38,6 +38,20 @@
 # last runs in Administration → « Sauvegardes », with a warning when the last
 # run failed or is older than 26 h; the file is downloadable there. The line
 # is written by the EXIT trap, so a run killed by `set -e` is journalled too.
+#
+# « Photos du prélèvement » (lot 8, B4) — the photo files live on disk, not
+# in the database: each run also snapshots SAMPLE_PHOTO_HOST_DIR (default
+# /var/lib/qualilab/photos, the folder docker-compose.yml mounts in the app)
+# into $BACKUP_DIR/photos/AAAA-MM-JJ_HHMM/ with `rsync --link-dest` on the
+# previous snapshot: a photo already saved is a hard link, not a copy, so
+# thirty daily snapshots cost about one copy of the folder. Snapshots older
+# than RETENTION_DAYS go (by their name's date). The run's journal line
+# carries « photos : N photo(s), X Ko (photos/<stamp>) » as its message; a
+# failed snapshot is a failed run (the dump is kept). Off-site (BACKUP_REMOTE
+# set), the snapshot is copied to <remote>/photos — new files only, a photo
+# deleted here stays there. The cron user must be able to READ the folder
+# (owned by the container's uid 997): put it in group 997 (DEPLOY.md).
+# Restore: scripts/restore-photos.sh <snapshot>.
 
 set -euo pipefail
 
@@ -60,6 +74,7 @@ RESULT_SHA=""
 OFFSITE="non-tentee"
 MESSAGE=""
 CLEANUP=()
+CLEANUP_DIRS=()
 
 # A field never carries the separator nor a line break.
 journal_field() {
@@ -74,6 +89,7 @@ finish() {
   set +e
   local file
   for file in "${CLEANUP[@]}"; do rm -f "$file"; done
+  for file in "${CLEANUP_DIRS[@]}"; do rm -rf "$file"; done
   local status="ok"
   if [ "$code" -ne 0 ]; then
     status="echec"
@@ -139,6 +155,44 @@ RESULT_SHA="$(sha256sum "$FINAL" | cut -d' ' -f1)"
 find "$BACKUP_DIR" -maxdepth 1 -name "$ROTATING" -mtime "+${RETENTION_DAYS}" -delete
 
 echo "backup ok: $(basename "$FINAL") (${SIZE} bytes)"
+
+# ---- Photo snapshot (lot 8, B4) ---------------------------------------------
+
+PHOTO_DIR="${SAMPLE_PHOTO_HOST_DIR:-/var/lib/qualilab/photos}"
+PHOTO_BACKUPS="$BACKUP_DIR/photos"
+PHOTO_SNAPSHOT=""
+if [ ! -d "$PHOTO_DIR" ]; then
+  # Before the first deploy of lot 8 the folder does not exist yet: said, not failed.
+  MESSAGE="photos : dossier $PHOTO_DIR absent, aucune photo sauvegardée"
+  echo "$MESSAGE" >&2
+else
+  command -v rsync >/dev/null 2>&1 || fail "photos : rsync n'est pas installé (apt install rsync)"
+  [ -r "$PHOTO_DIR" ] && [ -x "$PHOTO_DIR" ] || fail "photos : le dossier $PHOTO_DIR n'est pas lisible par $(id -un) (groupe 997, DEPLOY.md)"
+  mkdir -p "$PHOTO_BACKUPS"
+  PREVIOUS="$(find "$PHOTO_BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??_????' | sort | tail -n 1)"
+  PARTIAL="$PHOTO_BACKUPS/.${STAMP}.partial"
+  rm -rf "$PARTIAL"
+  CLEANUP_DIRS+=("$PARTIAL")
+  LINK=()
+  [ -n "$PREVIOUS" ] && LINK=("--link-dest=$PREVIOUS")
+  MESSAGE="photos : la copie du dossier $PHOTO_DIR a échoué"
+  # The app's temporary files (« *.tmp », a write in progress) are not photos.
+  rsync -a --delete --exclude '*.tmp' "${LINK[@]}" "$PHOTO_DIR/" "$PARTIAL/"
+  rm -rf "$PHOTO_BACKUPS/$STAMP"
+  mv "$PARTIAL" "$PHOTO_BACKUPS/$STAMP"
+  PHOTO_SNAPSHOT="$PHOTO_BACKUPS/$STAMP"
+  PHOTO_COUNT="$(find "$PHOTO_SNAPSHOT" -type f -name '*.jpg' ! -name '*.thumb.jpg' | wc -l)"
+  PHOTO_KB="$(du -sk "$PHOTO_SNAPSHOT" | cut -f1)"
+  MESSAGE="photos : $PHOTO_COUNT photo(s), $PHOTO_KB Ko (photos/$STAMP)"
+  # Rotation by the snapshot's NAME: rsync -a gives a snapshot the source
+  # folder's date, so -mtime would read the last photo's day, not the run's.
+  CUTOFF="$(date -d "-${RETENTION_DAYS} days" +%Y-%m-%d_%H%M)"
+  find "$PHOTO_BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??_????' -print0     | while IFS= read -r -d '' SNAPSHOT; do
+        [[ "$(basename "$SNAPSHOT")" < "$CUTOFF" ]] && rm -rf "$SNAPSHOT"
+        true
+      done
+  echo "$MESSAGE"
+fi
 
 # ---- Off-site copy (opt-in) ------------------------------------------------
 
@@ -207,6 +261,20 @@ else
   fi
   "${SSH[@]}" "$HOST" "find $(printf '%q' "$RPATH") -maxdepth 1 \\( -name $(printf '%q' "$ROTATING") -o -name $(printf '%q' "$ROTATING.gpg") \\) -mtime +$RETENTION_DAYS -delete" \
     || offsite_fail "pruning $HOST:$RPATH (the copy itself succeeded: $NAME)"
+fi
+
+# The photo snapshot, new files only (a photo is never rewritten; one
+# deleted here stays off-site). Checked one way: every local file is there.
+if [ -n "$PHOTO_SNAPSHOT" ]; then
+  if [ "$MODE" = "rclone" ]; then
+    case "$REMOTE" in *:) PHOTO_TARGET="${REMOTE}photos" ;; *) PHOTO_TARGET="$REMOTE/photos" ;; esac
+    rclone copy "$PHOTO_SNAPSHOT" "$PHOTO_TARGET" || offsite_fail "photos : rclone copy to $PHOTO_TARGET"
+    rclone check --one-way --size-only "$PHOTO_SNAPSHOT" "$PHOTO_TARGET" >/dev/null 2>&1       || offsite_fail "photos : $PHOTO_TARGET incomplete after the copy"
+  else
+    "${SSH[@]}" "$HOST" "mkdir -p $(printf '%q' "$RPATH/photos")" || offsite_fail "photos : mkdir $HOST:$RPATH/photos"
+    rsync -a -e "$(printf '%q ' "${SSH[@]}")" "$PHOTO_SNAPSHOT/" "$HOST:$RPATH/photos/"       || offsite_fail "photos : rsync to $HOST:$RPATH/photos"
+  fi
+  echo "offsite ok: photos → $REMOTE"
 fi
 
 OFFSITE="ok"

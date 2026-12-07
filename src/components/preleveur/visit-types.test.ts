@@ -662,3 +662,39 @@ describe("lineFamilies", () => {
     expect(lineFamilies({ analysesMicro: false, analysesChimie: false })).toEqual([]);
   });
 });
+
+describe("« Photos du prélèvement » never travel with the line (lot 8, B2)", () => {
+  const photo = (key: string) => ({
+    key,
+    full: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }),
+    thumb: new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }),
+    width: 1600,
+    height: 1200,
+    takenAt: 1,
+  });
+
+  it("linePayload leaves the photos out — they are sent on their own once the visit is saved", () => {
+    const draft = line({ produit: "Produit test", lieu: "Cuisine test", photos: [photo("a"), photo("b")] });
+    const payload = linePayload(draft);
+    expect(payload).not.toHaveProperty("photos");
+    expect(payload).not.toHaveProperty("key");
+    expect(JSON.stringify(payload)).not.toContain("photos");
+    // The rest of the line is unchanged by the photos.
+    expect(payload).toEqual(linePayload(line({ produit: "Produit test", lieu: "Cuisine test", key: draft.key })));
+  });
+
+  it("duplicateDraft copies the sample, never its photos (they show THIS item)", () => {
+    const source = line({ produit: "Produit test", photos: [photo("a")] });
+    const copy = duplicateDraft(source, NATURES);
+    expect(copy.photos).toBeUndefined();
+    expect(copy.produit).toBe("Produit test");
+    expect(copy.key).not.toBe(source.key);
+    // The source keeps its own.
+    expect(source.photos).toHaveLength(1);
+  });
+
+  it("a new line starts without photos, the counter's lines never carry any", () => {
+    expect(emptyLine(NATURES).photos).toBeUndefined();
+    expect(emptyLine(NATURES, line({ photos: [photo("a")] })).photos).toBeUndefined();
+  });
+});

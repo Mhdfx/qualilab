@@ -130,6 +130,9 @@ const DIRECTION_ADMITTED = [
   "api/series/[id]/document/route.ts GET",
   "api/series/[id]/labels/route.ts GET",
   "api/series/[id]/protocol-photo/route.ts GET",
+  // Lot 8, B3: the « Photos du prélèvement » of a line, and one photo — seen, never added nor deleted.
+  "api/series/[id]/lines/[line]/photos/route.ts GET",
+  "api/sample-photos/[photoId]/route.ts GET",
   "api/bench-sheet/route.ts GET",
   // The quality system, the validateur's domain.
   "qualite/layout.tsx layout",

@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Building2,
+  Camera,
   CheckCircle2,
   ClipboardList,
   Clock,
   Hash,
+  History,
   MapPin,
   Plus,
+  RotateCw,
   User,
 } from "lucide-react";
 import type {
@@ -73,9 +77,30 @@ import {
   type LineDraft,
   type NatureOption,
   type ParameterOption,
+  type PendingPhoto,
   type ProfileOption,
 } from "./visit-types";
 import { familiesLabel, groupByLine, sampleHeading } from "./visit-samples";
+import {
+  VISIT_DRAFT_VERSION,
+  draftHasContent,
+  lineNumbersByKey,
+  linesWithoutPhotos,
+  readableDraft,
+  restoreLines,
+  type VisitDraftForm,
+} from "./visit-draft";
+import {
+  attachDraftPhotos,
+  deleteStoredPhotos,
+  discardVisitDraft,
+  loadVisitDraft,
+  putStoredPhoto,
+  saveVisitDraft,
+} from "@/lib/visit-draft-store";
+import { uploadLinePhoto } from "@/lib/sample-photo-upload";
+import { DraftLinePhotos } from "@/components/photos/DraftLinePhotos";
+import { BlobThumb } from "@/components/photos/BlobThumb";
 
 const subscribeNoop = () => () => {};
 
@@ -106,6 +131,18 @@ type CreatedSerie = {
 };
 
 type Preleveur = { id: string; name: string };
+
+/** One photo of the saved visit on its way to the server (step 3). */
+type PhotoUpload = {
+  key: string;
+  lineNumber: number;
+  photo: PendingPhoto;
+  state: "waiting" | "sending" | "sent" | "failed";
+  error?: string;
+};
+
+/** How long the form waits after a change before writing its draft to the phone. */
+const DRAFT_SAVE_DELAY_MS = 400;
 
 /** « Prélèvement effectué par » on a visit: « Service vétérinaire » is
  * entered « Autre » + name since 07/10 (RETOUR-LABO-06-10.md §5, V1). */
@@ -200,6 +237,19 @@ export function VisitForm({ me }: { me: Preleveur }) {
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [memory, setMemory] = useState<ClientMemory>({ places: [], products: [] });
 
+  // ---- the draft kept on the phone (lot 8, B2) -------------------------------
+  // The camera app may get the tab reloaded: the form is written to
+  // IndexedDB (visit-draft-store.ts) and read back on the next load.
+  /** The kept draft has been looked for (nothing is written before). */
+  const [draftChecked, setDraftChecked] = useState(false);
+  /** When the form was rebuilt from a kept draft: « Brouillon restauré ». */
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [uploads, setUploads] = useState<PhotoUpload[]>([]);
+  const naturesRef = useRef<NatureOption[]>([]);
+  /** Restored lines whose analyses wait for the catalogue. */
+  const awaitingCatalogue = useRef<LineDraft[]>([]);
+
   const ensureParameters = useCallback((type: SampleType | undefined) => {
     if (!type || requestedTypes.current.has(type)) return;
     requestedTypes.current.add(type);
@@ -227,12 +277,50 @@ export function VisitForm({ me }: { me: Preleveur }) {
       .then((r) => r.json())
       .then((n: NatureOption[]) => {
         const catalogue = Array.isArray(n) ? n : [];
+        naturesRef.current = catalogue;
         setNatures(catalogue);
         const first = emptyLine(catalogue);
         setLines((prev) => (prev.length ? prev : [first]));
-        ensureParameters(lineCategory(catalogue, first));
+        // A draft restored before the catalogue arrived: its lines' analyses too.
+        for (const line of [first, ...awaitingCatalogue.current]) ensureParameters(lineCategory(catalogue, line));
+        awaitingCatalogue.current = [];
       });
   }, [ensureParameters]);
+
+  // The draft kept on this phone, if any: the whole visit comes back.
+  useEffect(() => {
+    let cancelled = false;
+    loadVisitDraft<VisitDraftForm>(me.id).then((kept) => {
+      if (cancelled) return;
+      const form = kept ? readableDraft(kept.draft.form) : null;
+      if (kept && form) {
+        setClient(form.client);
+        setSiteId(form.siteId);
+        setInterlocutor(form.interlocutor);
+        setStartedAt(form.startedAt);
+        setEndedAt(form.endedAt);
+        setSamplerKind(form.samplerKind);
+        setSamplerName(form.samplerName);
+        setClientReference(form.clientReference);
+        setNotes(form.notes);
+        setCadre(form.cadre);
+        setCadreNote(form.cadreNote);
+        setOnssa(form.onssa);
+        const restored = restoreLines(form.lines, kept.photos);
+        setLines(restored);
+        if (naturesRef.current.length > 0) {
+          for (const line of restored) ensureParameters(lineCategory(naturesRef.current, line));
+        } else {
+          awaitingCatalogue.current = restored;
+        }
+        setRestoredAt(kept.draft.savedAt);
+      }
+      setDraftChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [me.id, ensureParameters]);
 
   // The client's panels and memory: fetched when the client (or site) changes,
   // so a second visit to the same site proposes the same places and products.
@@ -281,6 +369,103 @@ export function VisitForm({ me }: { me: Preleveur }) {
   // the recap sums them up on one line (§8.4: no block of its own any more).
   const analyses = serieAnalyses(lines);
 
+  const draftForm = useMemo<VisitDraftForm>(
+    () => ({
+      version: VISIT_DRAFT_VERSION,
+      client,
+      siteId,
+      interlocutor,
+      startedAt,
+      endedAt,
+      samplerKind,
+      samplerName,
+      clientReference,
+      notes,
+      cadre,
+      cadreNote,
+      onssa,
+      lines: linesWithoutPhotos(lines),
+    }),
+    [client, siteId, interlocutor, startedAt, endedAt, samplerKind, samplerName, clientReference, notes, cadre, cadreNote, onssa, lines]
+  );
+  const photoCount = lines.reduce((sum, line) => sum + (line.photos?.length ?? 0), 0);
+  /** Whether the form is a draft worth keeping now (never once the visit is saved). */
+  const keepDraft = draftChecked && step !== 3 && lines.length > 0 && draftHasContent(draftForm, photoCount);
+  const latestDraft = useRef<{ keep: boolean; form: VisitDraftForm }>({ keep: false, form: draftForm });
+  useEffect(() => {
+    latestDraft.current = { keep: keepDraft, form: draftForm };
+    if (!keepDraft) return;
+    const timer = window.setTimeout(() => void saveVisitDraft(me.id, draftForm), DRAFT_SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [keepDraft, draftForm, me.id]);
+
+  /** Written at once: before the camera or the gallery opens, and when the tab is hidden. */
+  const flushDraft = useCallback(() => {
+    const { keep, form } = latestDraft.current;
+    if (keep) void saveVisitDraft(me.id, form);
+  }, [me.id]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushDraft();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [flushDraft]);
+
+  /** A photo taken on a sample: on the phone at once, then in the form. */
+  function addPhoto(lineKey: string, photo: PendingPhoto) {
+    void putStoredPhoto({ ...photo, owner: me.id, lineKey });
+    setLines((prev) => prev.map((l) => (l.key === lineKey ? { ...l, photos: [...(l.photos ?? []), photo] } : l)));
+  }
+
+  function removePhoto(lineKey: string, photoKey: string) {
+    void deleteStoredPhotos([photoKey]);
+    setLines((prev) =>
+      prev.map((l) => (l.key === lineKey ? { ...l, photos: (l.photos ?? []).filter((p) => p.key !== photoKey) } : l))
+    );
+  }
+
+  /** « Abandonner le brouillon »: the form starts again, empty; its photos leave the phone. */
+  function discardDraft() {
+    void discardVisitDraft(me.id);
+    setClient(null);
+    setSiteId("");
+    setSitePending(false);
+    setInterlocutor("");
+    setStartedAt(toLocalInput(new Date()));
+    setEndedAt("");
+    setSamplerKind("QUALILAB");
+    setSamplerName("");
+    setClientReference("");
+    setNotes("");
+    setCadre(null);
+    setCadreNote("");
+    setOnssa(EMPTY_ONSSA_DRAFT);
+    setOnssaInvalid(false);
+    setMemory({ places: [], products: [] });
+    setLines([emptyLine(natures)]);
+    setError("");
+    setErrorLine(null);
+    setErrorField(null);
+    setStep(1);
+    setRestoredAt(null);
+    setConfirmDiscard(false);
+  }
+
+  /** Sends the photos one after the other (the weak network sends what it can); a sent one leaves the phone. */
+  async function sendPhotos(serieId: string, queue: PhotoUpload[]) {
+    for (const item of queue) {
+      setUploads((all) => all.map((u) => (u.key === item.key ? { ...u, state: "sending", error: undefined } : u)));
+      const result = await uploadLinePhoto(serieId, item.lineNumber, item.photo);
+      if (result.ok) void deleteStoredPhotos([item.key]);
+      setUploads((all) =>
+        all.map((u) =>
+          u.key === item.key ? (result.ok ? { ...u, state: "sent" } : { ...u, state: "failed", error: result.error }) : u
+        )
+      );
+    }
+  }
+
   function updateLine(key: string, patch: Partial<LineDraft>) {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   }
@@ -312,7 +497,12 @@ export function VisitForm({ me }: { me: Preleveur }) {
   }
 
   function removeLine(key: string) {
-    setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
+    setLines((prev) => {
+      if (prev.length <= 1) return prev;
+      // Its photos leave the phone with it.
+      void deleteStoredPhotos((prev.find((l) => l.key === key)?.photos ?? []).map((p) => p.key));
+      return prev.filter((l) => l.key !== key);
+    });
   }
 
   function setStepError(message: string, line: number | null = null) {
@@ -435,8 +625,17 @@ export function VisitForm({ me }: { me: Preleveur }) {
         setStepError(data.error ?? "Impossible d'enregistrer la visite.", typeof data.line === "number" ? data.line : null);
         return;
       }
+      // The visit exists: the draft goes, its photos wait for their line on the phone…
+      await attachDraftPhotos(me.id, { id: data.id, serialNumber: data.serialNumber }, lineNumbersByKey(lines));
+      const queue: PhotoUpload[] = lines.flatMap((line, index) =>
+        (line.photos ?? []).map((photo) => ({ key: photo.key, lineNumber: index + 1, photo, state: "waiting" as const }))
+      );
+      setUploads(queue);
+      setRestoredAt(null);
       setCreated(data);
       setStep(3);
+      // …and leave one by one (line N = index + 1, as serie-create.ts numbers them).
+      if (queue.length > 0) void sendPhotos(data.id, queue);
     } catch {
       setError("Une erreur réseau est survenue. Réessayez.");
     } finally {
@@ -505,6 +704,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
               Un échantillon coché en microbiologie et en physico-chimie devient deux échantillons au laboratoire, chacun avec son N° de contrôle et son rapport.
             </p>
           )}
+          {uploads.length > 0 && <PhotoUploads uploads={uploads} onRetry={() => void sendPhotos(created.id, uploads.filter((u) => u.state === "failed"))} />}
           <p className="mt-4 text-xs text-slate-500">
             Les numéros de contrôle sont attribués au laboratoire, à la réception.
           </p>
@@ -533,6 +733,60 @@ export function VisitForm({ me }: { me: Preleveur }) {
         }
       />
       <StepIndicator current={step as 1 | 2} />
+
+      {restoredAt !== null && (
+        <div
+          role="status"
+          className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+        >
+          <p className="flex items-start gap-2 font-semibold">
+            <History className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            Brouillon restauré
+          </p>
+          <p className="mt-1 text-emerald-800">
+            La visite en cours a été retrouvée sur ce téléphone
+            {isMounted ? ` (enregistrée le ${formatDateTime(new Date(restoredAt))})` : ""}, photos comprises. Vérifiez-la
+            puis continuez.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {confirmDiscard ? (
+              <>
+                <button
+                  type="button"
+                  onClick={discardDraft}
+                  className="min-h-[44px] rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                >
+                  Confirmer l&apos;abandon (photos comprises)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="min-h-[44px] rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  Garder le brouillon
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRestoredAt(null)}
+                  className="min-h-[44px] rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  Continuer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(true)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  Abandonner le brouillon
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {step === 1 && (
         <div className="space-y-5">
@@ -817,6 +1071,16 @@ export function VisitForm({ me }: { me: Preleveur }) {
                   showProfiles={false}
                   ambientRequired
                   productTemperatureRequired={visitRequiresSamplingTemperature(line.lineKind)}
+                  photoSlot={
+                    <DraftLinePhotos
+                      lineKey={line.key}
+                      lineNumber={index + 1}
+                      photos={line.photos ?? []}
+                      onAdd={(photo) => addPhoto(line.key, photo)}
+                      onRemove={(photoKey) => removePhoto(line.key, photoKey)}
+                      onBeforeCapture={flushDraft}
+                    />
+                  }
                 />
               </div>
             );
@@ -890,6 +1154,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                 const names = (category ? parametersByType[category] ?? [] : [])
                   .filter((p) => line.parameterIds.includes(p.id))
                   .map((p) => p.name);
+                const photoTotal = line.photos?.length ?? 0;
                 return (
                   <li key={line.key} className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
@@ -904,6 +1169,12 @@ export function VisitForm({ me }: { me: Preleveur }) {
                         {families.length > 1 && (
                           <p className="mt-0.5 text-xs text-slate-500">
                             Deux échantillons au laboratoire : un par domaine d&apos;analyses.
+                          </p>
+                        )}
+                        {photoTotal > 0 && (
+                          <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+                            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                            {`${photoTotal} photo${photoTotal > 1 ? "s" : ""}, envoyée${photoTotal > 1 ? "s" : ""} après l'enregistrement`}
                           </p>
                         )}
                       </div>
@@ -960,5 +1231,73 @@ function Row({ label, value }: { label: string; value: string }) {
       <span className="text-slate-500">{label}</span>
       <span className="text-right font-medium text-slate-800">{value}</span>
     </div>
+  );
+}
+
+/**
+ * Step 3: « Photos : x / y envoyées », each failure with its reason, and
+ * « Réessayer ». A photo not sent stays on the phone: the visit page offers
+ * it again until the reception.
+ */
+function PhotoUploads({ uploads, onRetry }: { uploads: PhotoUpload[]; onRetry: () => void }) {
+  const sent = uploads.filter((u) => u.state === "sent").length;
+  const failed = uploads.filter((u) => u.state === "failed");
+  const busy = uploads.some((u) => u.state === "sending" || u.state === "waiting");
+  return (
+    <section
+      aria-labelledby="photo-uploads-title"
+      className={`mx-auto mt-5 max-w-md rounded-xl px-4 py-3 text-left text-sm ring-1 ${
+        failed.length > 0 && !busy ? "bg-amber-50 ring-amber-200" : "bg-slate-50 ring-slate-100"
+      }`}
+    >
+      <h3 id="photo-uploads-title" className="flex items-center gap-2 font-semibold text-slate-800">
+        <Camera className="h-4 w-4 text-slate-500" aria-hidden="true" />
+        <span role="status">
+          Photos : {sent} / {uploads.length} envoyée{uploads.length > 1 ? "s" : ""}
+          {busy ? " — envoi en cours…" : ""}
+        </span>
+      </h3>
+      <div
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"
+        role="progressbar"
+        aria-label="Envoi des photos"
+        aria-valuemin={0}
+        aria-valuemax={uploads.length}
+        aria-valuenow={sent}
+      >
+        <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(sent / uploads.length) * 100}%` }} />
+      </div>
+      {failed.length > 0 && (
+        <>
+          <ul className="mt-3 space-y-2">
+            {failed.map((u) => (
+              <li key={u.key} className="flex items-center gap-3">
+                <BlobThumb blob={u.photo.thumb} alt={`Photo non envoyée de l'échantillon ${u.lineNumber}`} />
+                <p className="flex-1 text-xs text-amber-900">
+                  <span className="flex items-center gap-1 font-semibold">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Échantillon {u.lineNumber}
+                  </span>
+                  {u.error}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {!busy && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-amber-400 bg-white px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              Réessayer
+            </button>
+          )}
+          <p className="mt-2 text-xs text-slate-600">
+            Les photos non envoyées restent sur ce téléphone : la page de la visite les propose à nouveau.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

@@ -28,6 +28,10 @@ const SLICE_ACTION_LABELS = {
   REPORT_CORRECTION_ISSUED: "Rapport corrigé avant envoi émis (même numéro)",
   REPORT_DUPLICATE: "Duplicata de rapport édité",
   PORTAL_LOGIN: "Connexion au portail client",
+  // Lot 8, B1 — « Photos du prélèvement ».
+  SAMPLE_PHOTO_ADDED: "Photo du prélèvement ajoutée",
+  SAMPLE_PHOTO_VIEWED: "Photo du prélèvement consultée",
+  SAMPLE_PHOTO_DELETED: "Photo du prélèvement supprimée",
 } satisfies Record<AuditAction, string>;
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {

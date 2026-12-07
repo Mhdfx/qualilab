@@ -13,6 +13,9 @@ import {
   type ReceptionSerieData,
 } from "@/components/reception/SerieReceptionForm";
 import { invoiceReadIds, withVerbFacts } from "@/components/reception/reception-verbs";
+import { canEditSamplePhotos } from "@/lib/sample-photos";
+import { seriePhotosFor } from "@/lib/sample-photos-server";
+import { SeriePhotosCard } from "@/components/photos/SeriePhotosCard";
 
 export const metadata = { title: "Réception de la série" };
 
@@ -55,10 +58,13 @@ export default async function SerieReceptionPage({
   // (prise en charge libre, PROGRAMME.md §10); the summary of a received
   // série shows who took each one. The signed protocol's photo (C6) is
   // counted, never read: « Voir » opens it.
-  const [serie, settings, photos] = await Promise.all([
+  // The « Photos du prélèvement » (lot 8, B3): metadata only, the images
+  // are served by /api/sample-photos/[photoId].
+  const [serie, settings, photos, linePhotos] = await Promise.all([
     prisma.serie.findUnique({ where: { id }, select: SERIE_RECEPTION_SELECT }),
     getLabSettings(),
     prisma.serie.count({ where: { id, signedProtocolData: { not: null } } }),
+    seriePhotosFor(session.role, id),
   ]);
 
   if (!serie) notFound();
@@ -105,6 +111,25 @@ export default async function SerieReceptionPage({
         decided={decided}
         consultationRequired={settings.consultationRequired}
       />
+      {serie.kind === "VISITE" && (
+        <SeriePhotosCard
+          serieId={serie.id}
+          lines={serie.samples
+            .filter((s, i, all) => all.findIndex((o) => o.lineNumber === s.lineNumber) === i)
+            .map(({ lineNumber, lineKind, produit, surfaceLabel, personName, surfaceState, airMethod, airExposureMin }) => ({
+              lineNumber,
+              lineKind,
+              produit,
+              surfaceLabel,
+              personName,
+              surfaceState,
+              airMethod,
+              airExposureMin,
+            }))}
+          photos={linePhotos}
+          canEdit={canEditSamplePhotos(session, { createdById: serie.createdBy.id, receivedAt: serie.receivedAt, kind: serie.kind })}
+        />
+      )}
     </div>
   );
 }

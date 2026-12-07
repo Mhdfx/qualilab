@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, ExternalLink, FileText, Thermometer } from "lucide-react";
@@ -36,6 +36,9 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { protocolPhotoHref } from "@/lib/protocol-photo-access";
 import { OnssaControlPanel } from "@/components/onssa/OnssaControlPanel";
 import { ONSSA_OFFICIAL_CONTROL } from "@/lib/lab-proposals";
+import { SAMPLE_PHOTO_LOCKED_MESSAGE, photosByLine, type LinePhotoSummary } from "@/lib/sample-photos";
+import { pendingSeriePhotos, type StoredPhoto } from "@/lib/visit-draft-store";
+import { SavedLinePhotos } from "@/components/photos/SavedLinePhotos";
 import { fromLocalInput, lineDesignation, toLocalInput } from "./visit-types";
 import { familiesLabel, groupByLine, sampleFamily } from "./visit-samples";
 
@@ -163,9 +166,45 @@ function coolerChanged(typed: string, stored: number | null) {
   return !Number.isFinite(value) || value !== stored;
 }
 
-export function VisitDetail({ visit: initial }: { visit: VisitData }) {
+export function VisitDetail({
+  visit: initial,
+  ownerId,
+  linePhotos = [],
+}: {
+  visit: VisitData;
+  /** The signed-in préleveur (the page checked the visit is his): the photos still on his phone are his. */
+  ownerId: string;
+  /** « Photos du prélèvement » on the server (lot 8, B2). */
+  linePhotos?: LinePhotoSummary[];
+}) {
   const router = useRouter();
   const [visit, setVisit] = useState(initial);
+  // Photos taken in the form and not sent (network, tab closed): « Réessayer ».
+  const [pendingPhotos, setPendingPhotos] = useState<StoredPhoto[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    pendingSeriePhotos(ownerId, initial.id).then((photos) => {
+      if (!cancelled) setPendingPhotos(photos);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerId, initial.id]);
+  const savedPhotos = photosByLine(linePhotos);
+  // Until the reception, the préleveur adds and deletes; after it, the laboratory does.
+  const photosEditable = visit.kind === "VISITE" && !visit.receivedAt;
+  const linePhotoBlock = (lineNumber: number) =>
+    visit.kind === "VISITE" ? (
+      <SavedLinePhotos
+        serieId={visit.id}
+        lineNumber={lineNumber}
+        initial={savedPhotos[lineNumber] ?? []}
+        canEdit={photosEditable}
+        lockedText={SAMPLE_PHOTO_LOCKED_MESSAGE}
+        pending={pendingPhotos.filter((photo) => photo.lineNumber === lineNumber)}
+        onPendingGone={(key) => setPendingPhotos((all) => all.filter((photo) => photo.key !== key))}
+      />
+    ) : null;
   const [endedAt, setEndedAt] = useState(initial.endedAt ? toLocalInput(new Date(initial.endedAt)) : "");
   const [arrivedAt, setArrivedAt] = useState(initial.arrivedAt ? toLocalInput(new Date(initial.arrivedAt)) : "");
   const [cooler, setCooler] = useState(initial.coolerTemperature === null ? "" : String(initial.coolerTemperature));
@@ -328,16 +367,19 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                 const first = group.samples[0];
                 if (!group.twinned) {
                   return (
-                    <li key={group.lineNumber} className="flex items-start justify-between gap-3 py-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-                          Échantillon {group.lineNumber} · {first.nature.label}
-                        </p>
-                        <p className="font-medium text-slate-900">{lineDesignation(first)}</p>
-                        <p className="text-xs text-slate-500">{lineDetails(first, true)}</p>
-                        <p className="mt-1 text-xs text-slate-500">{analysesText(first)}</p>
+                    <li key={group.lineNumber} className="py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-brand">
+                            Échantillon {group.lineNumber} · {first.nature.label}
+                          </p>
+                          <p className="font-medium text-slate-900">{lineDesignation(first)}</p>
+                          <p className="text-xs text-slate-500">{lineDetails(first, true)}</p>
+                          <p className="mt-1 text-xs text-slate-500">{analysesText(first)}</p>
+                        </div>
+                        <StatusBadge status={first.status} />
                       </div>
-                      <StatusBadge status={first.status} />
+                      {linePhotoBlock(group.lineNumber)}
                     </li>
                   );
                 }
@@ -370,6 +412,7 @@ export function VisitDetail({ visit: initial }: { visit: VisitData }) {
                         </li>
                       ))}
                     </ul>
+                    {linePhotoBlock(group.lineNumber)}
                   </li>
                 );
               })}
