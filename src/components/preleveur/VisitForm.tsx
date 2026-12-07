@@ -86,7 +86,9 @@ import {
   draftHasContent,
   lineNumbersByKey,
   linesWithoutPhotos,
+  photosOfLines,
   readableDraft,
+  restoredDraftText,
   restoreLines,
   type VisitDraftForm,
 } from "./visit-draft";
@@ -98,7 +100,7 @@ import {
   putStoredPhoto,
   saveVisitDraft,
 } from "@/lib/visit-draft-store";
-import { uploadLinePhoto } from "@/lib/sample-photo-upload";
+import { PHOTO_NEVER_ACCEPTED_HINT, uploadLinePhoto } from "@/lib/sample-photo-upload";
 import { DraftLinePhotos } from "@/components/photos/DraftLinePhotos";
 import { BlobThumb } from "@/components/photos/BlobThumb";
 
@@ -139,7 +141,12 @@ type PhotoUpload = {
   photo: PendingPhoto;
   state: "waiting" | "sending" | "sent" | "failed";
   error?: string;
+  /** Refused for good (the line full, a thumbnail too small…): only « Retirer de ce téléphone » helps. */
+  permanent?: boolean;
 };
+
+/** Shown when a photo could not be kept on the phone (storage full, private browsing, connection lost). */
+const PHOTO_NOT_KEPT_MESSAGE = "Photo non conservée sur ce téléphone : enregistrez la visite avant de quitter la page.";
 
 /** How long the form waits after a change before writing its draft to the phone. */
 const DRAFT_SAVE_DELAY_MS = 400;
@@ -244,6 +251,10 @@ export function VisitForm({ me }: { me: Preleveur }) {
   const [draftChecked, setDraftChecked] = useState(false);
   /** When the form was rebuilt from a kept draft: « Brouillon restauré ». */
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  /** How many photos the restored draft brought back (the banner says so only when there are some). */
+  const [restoredPhotos, setRestoredPhotos] = useState(0);
+  /** A photo the phone could not keep (`putStoredPhoto` refused): a reload would lose it. */
+  const [photoWarning, setPhotoWarning] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [uploads, setUploads] = useState<PhotoUpload[]>([]);
   const naturesRef = useRef<NatureOption[]>([]);
@@ -313,6 +324,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
         } else {
           awaitingCatalogue.current = restored;
         }
+        setRestoredPhotos(photosOfLines(restored));
         setRestoredAt(kept.draft.savedAt);
       }
       setDraftChecked(true);
@@ -414,7 +426,9 @@ export function VisitForm({ me }: { me: Preleveur }) {
 
   /** A photo taken on a sample: on the phone at once, then in the form. */
   function addPhoto(lineKey: string, photo: PendingPhoto) {
-    void putStoredPhoto({ ...photo, owner: me.id, lineKey });
+    void putStoredPhoto({ ...photo, owner: me.id, lineKey }).then((kept) => {
+      if (!kept) setPhotoWarning(PHOTO_NOT_KEPT_MESSAGE);
+    });
     setLines((prev) => prev.map((l) => (l.key === lineKey ? { ...l, photos: [...(l.photos ?? []), photo] } : l)));
   }
 
@@ -449,6 +463,8 @@ export function VisitForm({ me }: { me: Preleveur }) {
     setErrorField(null);
     setStep(1);
     setRestoredAt(null);
+    setRestoredPhotos(0);
+    setPhotoWarning("");
     setConfirmDiscard(false);
   }
 
@@ -460,10 +476,20 @@ export function VisitForm({ me }: { me: Preleveur }) {
       if (result.ok) void deleteStoredPhotos([item.key]);
       setUploads((all) =>
         all.map((u) =>
-          u.key === item.key ? (result.ok ? { ...u, state: "sent" } : { ...u, state: "failed", error: result.error }) : u
+          u.key === item.key
+            ? result.ok
+              ? { ...u, state: "sent" }
+              : { ...u, state: "failed", error: result.error, permanent: result.permanent }
+            : u
         )
       );
     }
+  }
+
+  /** « Retirer de ce téléphone » on a photo not sent (step 3): it leaves the phone and the list. */
+  function forgetUpload(key: string) {
+    void deleteStoredPhotos([key]);
+    setUploads((all) => all.filter((u) => u.key !== key));
   }
 
   function updateLine(key: string, patch: Partial<LineDraft>) {
@@ -704,7 +730,13 @@ export function VisitForm({ me }: { me: Preleveur }) {
               Un échantillon coché en microbiologie et en physico-chimie devient deux échantillons au laboratoire, chacun avec son N° de contrôle et son rapport.
             </p>
           )}
-          {uploads.length > 0 && <PhotoUploads uploads={uploads} onRetry={() => void sendPhotos(created.id, uploads.filter((u) => u.state === "failed"))} />}
+          {uploads.length > 0 && (
+            <PhotoUploads
+              uploads={uploads}
+              onRetry={() => void sendPhotos(created.id, uploads.filter((u) => u.state === "failed" && !u.permanent))}
+              onForget={forgetUpload}
+            />
+          )}
           <p className="mt-4 text-xs text-slate-500">
             Les numéros de contrôle sont attribués au laboratoire, à la réception.
           </p>
@@ -745,8 +777,8 @@ export function VisitForm({ me }: { me: Preleveur }) {
           </p>
           <p className="mt-1 text-emerald-800">
             La visite en cours a été retrouvée sur ce téléphone
-            {isMounted ? ` (enregistrée le ${formatDateTime(new Date(restoredAt))})` : ""}, photos comprises. Vérifiez-la
-            puis continuez.
+            {isMounted ? ` (enregistrée le ${formatDateTime(new Date(restoredAt))})` : ""}
+            {restoredDraftText(restoredPhotos)}. Vérifiez-la puis continuez.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {confirmDiscard ? (
@@ -786,6 +818,16 @@ export function VisitForm({ me }: { me: Preleveur }) {
             )}
           </div>
         </div>
+      )}
+
+      {photoWarning && step !== 3 && (
+        <p
+          role="alert"
+          className="mb-5 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {photoWarning}
+        </p>
       )}
 
       {step === 1 && (
@@ -1237,11 +1279,22 @@ function Row({ label, value }: { label: string; value: string }) {
 /**
  * Step 3: « Photos : x / y envoyées », each failure with its reason, and
  * « Réessayer ». A photo not sent stays on the phone: the visit page offers
- * it again until the reception.
+ * it again until the reception. « Retirer de ce téléphone » (two taps) on
+ * each failure — the only way out for one the server will never accept.
  */
-function PhotoUploads({ uploads, onRetry }: { uploads: PhotoUpload[]; onRetry: () => void }) {
+function PhotoUploads({
+  uploads,
+  onRetry,
+  onForget,
+}: {
+  uploads: PhotoUpload[];
+  onRetry: () => void;
+  onForget: (key: string) => void;
+}) {
+  const [confirming, setConfirming] = useState<string | null>(null);
   const sent = uploads.filter((u) => u.state === "sent").length;
   const failed = uploads.filter((u) => u.state === "failed");
+  const retryable = failed.some((u) => !u.permanent);
   const busy = uploads.some((u) => u.state === "sending" || u.state === "waiting");
   return (
     <section
@@ -1279,11 +1332,20 @@ function PhotoUploads({ uploads, onRetry }: { uploads: PhotoUpload[]; onRetry: (
                     Échantillon {u.lineNumber}
                   </span>
                   {u.error}
+                  {u.permanent && ` ${PHOTO_NEVER_ACCEPTED_HINT}`}
                 </p>
+                <button
+                  type="button"
+                  // Two taps: the photo exists nowhere else.
+                  onClick={() => (confirming === u.key ? onForget(u.key) : setConfirming(u.key))}
+                  className="min-h-[44px] shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {confirming === u.key ? "Confirmer le retrait" : "Retirer de ce téléphone"}
+                </button>
               </li>
             ))}
           </ul>
-          {!busy && (
+          {!busy && retryable && (
             <button
               type="button"
               onClick={onRetry}

@@ -707,6 +707,12 @@ export type CleanCorrection = {
   reason: string;
   /** What changes, « quantité 2500 → 2 », in French — the journal's and the screen's summary. */
   changes: string[];
+  /**
+   * The corrected amount was unusual (A2: > 100 000 DH HT, or > 20× the
+   * article's previous priced entry) and « Je confirme ce montant » was
+   * ticked — journalled, as a new entry's `largeAmountConfirmed`.
+   */
+  largeAmountConfirmed: boolean;
 };
 
 export const CORRECTION_REASON_MAX = 1000;
@@ -721,7 +727,9 @@ export const CORRECTION_REASON_MAX = 1000;
  */
 export function validateMovementCorrection(
   input: Record<string, unknown>,
-  current: EntryAsRecorded
+  current: EntryAsRecorded,
+  /** The amount of the article's latest OTHER priced entry (the 20× rule), when there is one. */
+  previousAmount: number | null = null
 ): { ok: true; value: CleanCorrection } | MovementRefusal {
   const has = (key: string) => Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined && input[key] !== null;
   const reason = text(input.reason);
@@ -780,8 +788,11 @@ export function validateMovementCorrection(
   if (changes.length === 0) return { ok: false, error: "Aucune modification : changez au moins un champ." };
 
   const amountChanged = quantity !== current.quantity || unitPriceHT !== current.unitPriceHT;
-  const large = amountChanged ? largeEntryRefusal(quantity, unitPriceHT, null, flag(input.confirmLargeAmount)) : null;
+  const confirmed = flag(input.confirmLargeAmount);
+  const large = amountChanged ? largeEntryRefusal(quantity, unitPriceHT, previousAmount, confirmed) : null;
   if (large) return large;
+  const largeAmountConfirmed =
+    amountChanged && confirmed && unitPriceHT !== null && largeEntry(quantity, unitPriceHT, previousAmount) !== null;
 
   return {
     ok: true,
@@ -793,6 +804,7 @@ export function validateMovementCorrection(
       unit,
       reason,
       changes,
+      largeAmountConfirmed,
     },
   };
 }

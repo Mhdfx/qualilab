@@ -292,7 +292,7 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       expect(handlersOf(rel).length, rel).toBeGreaterThan(0);
     }
     expect(handlersOf("api/stock/settings/route.ts").find((handler) => handler.name === "PUT")?.guards).toEqual([["ADMIN"]]);
-    expect(handlersOf("api/stock/movements/[id]/route.ts").map((handler) => [handler.name, handler.guards])).toEqual([["PATCH", [["MAGASINIER", "ADMIN"]]]]);
+    expect(handlersOf("api/stock/movements/[id]/route.ts").map((handler) => [handler.name, handler.guards])).toEqual([["PATCH", [["ADMIN"]]]]);
   });
 
   it("keeps the counter's advance to the réception: the deposit form and the bon, nothing else", () => {

@@ -49,7 +49,7 @@ let opening: Promise<IDBDatabase | null> | null = null;
 
 function openDb(): Promise<IDBDatabase | null> {
   if (opening) return opening;
-  opening = new Promise<IDBDatabase | null>((resolve) => {
+  const current: Promise<IDBDatabase | null> = new Promise<IDBDatabase | null>((resolve) => {
     try {
       if (typeof indexedDB === "undefined") return resolve(null);
       const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -65,6 +65,12 @@ function openDb(): Promise<IDBDatabase | null> {
           db.close();
           opening = null;
         };
+        // The browser closed the connection (Safari on iOS, sent to the
+        // background while the Camera app is open: « Connection to Indexed
+        // Database server lost »): open a fresh one next time.
+        db.onclose = () => {
+          if (current === opening) opening = null;
+        };
         resolve(db);
       };
       request.onerror = () => resolve(null);
@@ -73,20 +79,40 @@ function openDb(): Promise<IDBDatabase | null> {
       resolve(null);
     }
   }).then((db) => {
-    if (!db) opening = null;
+    if (!db && opening === current) opening = null;
     return db;
   });
-  return opening;
+  opening = current;
+  return current;
 }
 
-/** One transaction; resolves with `fallback` when IndexedDB is unavailable or fails. */
+/** Forgets a connection that failed (closed by the browser): the next call opens a fresh one. */
+async function dropConnection(failed: Promise<IDBDatabase | null>): Promise<void> {
+  if (opening !== failed) return;
+  opening = null;
+  try {
+    (await failed)?.close();
+  } catch {
+    // Already closed.
+  }
+}
+
+/**
+ * One transaction; resolves with `fallback` when IndexedDB is unavailable or
+ * fails. A failure drops the connection and tries once more on a fresh one —
+ * a connection the browser closed (iOS after the camera) fails every later
+ * transaction, and every draft or photo would otherwise be lost silently.
+ * Every `work` here is safe to run twice (puts, deletes, reads).
+ */
 async function run<T>(
   stores: string[],
   mode: IDBTransactionMode,
   work: (tx: IDBTransaction) => Promise<T> | T,
-  fallback: T
+  fallback: T,
+  retried = false
 ): Promise<T> {
-  const db = await openDb();
+  const connection = openDb();
+  const db = await connection;
   if (!db) return fallback;
   try {
     const tx = db.transaction(stores, mode);
@@ -101,7 +127,8 @@ async function run<T>(
     await done;
     return result;
   } catch {
-    return fallback;
+    await dropConnection(connection);
+    return retried ? fallback : run(stores, mode, work, fallback, true);
   }
 }
 

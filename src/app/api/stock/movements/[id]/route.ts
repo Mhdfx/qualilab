@@ -7,13 +7,13 @@ import { isLockConflict } from "@/lib/billing";
 import { NOTES_MAX, validateMovementCorrection, type EntryAsRecorded } from "@/lib/achat-validation";
 import { formatDateOnly, isoDayOf, parseIsoDay } from "@/lib/date-only";
 import { labDayOf } from "@/lib/lab-time";
-import { isLowStock, replayLevels, type Relevelled } from "@/lib/stock";
+import { entryAmount, isLowStock, replayLevels, type Relevelled } from "@/lib/stock";
 import { serializeMovement } from "@/lib/stock-movement-view";
 
 /**
  * Lot 8 (A3) — « Corriger l'entrée »: the audited correction of an entry
  * (the case of 06/12: an entry imported in pieces at a carton's price). The
- * magasinier or the administrator corrects its unit price HT, lot, expiry
+ * administrator (only: four eyes on the stock's value) corrects its unit price HT, lot, expiry
  * and quantity — and, in the same request, the article's unit (« carton de
  * 1250 ») — with a reason. An exit or an adjustment is never corrected here
  * (a new movement rectifies it).
@@ -42,7 +42,10 @@ type Outcome =
     };
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  // The administrator only (LOT8-AVANCEMENT.md §3 A3): a correction rewrites the
+  // money value of the stock and every later level — four eyes, not the
+  // storekeeper who typed or imported the entry.
+  const session = await requireApiRole("ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { id } = await params;
@@ -77,7 +80,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     expiryDay: existing.expiryDate ? isoDayOf(existing.expiryDate) : null,
     unit: existing.item.unit,
   };
-  const validated = validateMovementCorrection((body ?? {}) as Record<string, unknown>, current);
+  // The 20× rule of a new entry (A2), against the article's latest OTHER
+  // priced entry — the corrected one never bounds itself.
+  const previous = await prisma.stockMovement.findFirst({
+    where: { itemId: existing.itemId, type: "ENTREE", unitPriceHT: { gt: 0 }, id: { not: id } },
+    orderBy: [{ movementDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+    select: { quantity: true, unitPriceHT: true },
+  });
+  const previousAmount = previous ? entryAmount(toMoney(previous.quantity), toMoney(previous.unitPriceHT)) : null;
+  const validated = validateMovementCorrection((body ?? {}) as Record<string, unknown>, current, previousAmount);
   if (!validated.ok) {
     return NextResponse.json(
       { error: validated.error, ...(validated.needsConfirmation ? { needsConfirmation: true } : {}) },
@@ -198,6 +209,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       },
       level: { from: outcome.levelFrom, to: outcome.levelTo },
       relevelled: outcome.relevelled,
+      // As a new entry's: the unusual-amount warning was shown and overridden.
+      ...(correction.largeAmountConfirmed ? { largeAmountConfirmed: true } : {}),
     },
   });
 

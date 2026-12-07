@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "./prisma";
+import { AUDIT_ACTIONS } from "./audit";
 import { toMoney } from "./money";
 import { isoDayOf } from "./date-only";
 import { labDayOf } from "./lab-time";
@@ -37,14 +38,21 @@ export async function planFromDatabase(parsed: StockWorkbook, today: string): Pr
     wanted.has(headerKey(item.name))
   );
   const ids = items.map((item) => item.id);
-  const [hand, dated, undated] = ids.length
+  const [hand, dated, undated, corrections] = ids.length
     ? await Promise.all([
         prisma.stockMovement.groupBy({ by: ["itemId"], where: { itemId: { in: ids }, importKey: null }, _count: { _all: true } }),
         prisma.stockMovement.groupBy({ by: ["itemId"], where: { itemId: { in: ids }, movementDate: { not: null } }, _max: { movementDate: true } }),
         prisma.stockMovement.groupBy({ by: ["itemId"], where: { itemId: { in: ids }, movementDate: null }, _max: { createdAt: true } }),
+        // Lot 8 (A3): an article with a corrected entry is followed by hand (`ExistingArticle.corrected`).
+        prisma.auditLog.findMany({
+          where: { action: AUDIT_ACTIONS.STOCK_MOVEMENT_CORRECTED, entity: "StockItem", entityId: { in: ids } },
+          select: { entityId: true },
+          distinct: ["entityId"],
+        }),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
   const handBy = new Map(hand.map((row) => [row.itemId, row._count._all]));
+  const corrected = new Set(corrections.map((row) => row.entityId));
   const lastDay = new Map<string, string>();
   for (const row of dated) if (row._max.movementDate) lastDay.set(row.itemId, isoDayOf(row._max.movementDate));
   for (const row of undated) {
@@ -62,6 +70,7 @@ export async function planFromDatabase(parsed: StockWorkbook, today: string): Pr
         archived: item.archived,
         handMovements: handBy.get(item.id) ?? 0,
         lastDay: lastDay.get(item.id) ?? null,
+        corrected: corrected.has(item.id),
       },
     ])
   );

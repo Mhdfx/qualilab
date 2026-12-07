@@ -94,6 +94,21 @@ export function restoreLines(
   });
 }
 
+/** How many photos the lines hold (a restored draft's). */
+export function photosOfLines(lines: readonly Pick<LineDraft, "photos">[]): number {
+  return lines.reduce((sum, line) => sum + (line.photos?.length ?? 0), 0);
+}
+
+/**
+ * The end of « La visite en cours a été retrouvée sur ce téléphone (…) »:
+ * the photos only when some came back — never « photos comprises » when the
+ * phone could not keep them.
+ */
+export function restoredDraftText(photos: number): string {
+  if (photos <= 0) return "";
+  return photos === 1 ? ", avec 1 photo retrouvée" : `, avec ${photos} photos retrouvées`;
+}
+
 /** « Échantillon N » of each line key — the line number the server gives (`serie-create.ts`: index + 1). */
 export function lineNumbersByKey(lines: readonly Pick<LineDraft, "key">[]): Record<string, number> {
   return Object.fromEntries(lines.map((line, index) => [line.key, index + 1]));

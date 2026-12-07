@@ -414,10 +414,10 @@ describe("the decisions behind the screens, for the Direction", () => {
     expect(photo.roles).toEqual([...PROTOCOL_PHOTO_ROLES]);
   });
 
-  it("never corrects a stock entry (lot 8, A3): the magasinier and the administrator only", () => {
+  it("never corrects a stock entry (lot 8, A3): the administrator only, never the magasinier", () => {
     const found = guardOf("api/stock/movements/[id]/route.ts");
     expect(found.map((guard) => guard.at)).toEqual(["api/stock/movements/[id]/route.ts PATCH"]);
-    expect(found[0].roles).toEqual(["MAGASINIER", "ADMIN"]);
+    expect(found[0].roles).toEqual(["ADMIN"]);
   });
 
   it("does not release a sample held at reception (403)", () => {

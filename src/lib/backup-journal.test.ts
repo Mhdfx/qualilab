@@ -83,6 +83,20 @@ describe("the script writes it", () => {
     expect(finish.trimEnd()).toMatch(/exit "\$code"\s*\}$/);
   });
 
+  it("never lets a failed photo snapshot cost the dump its off-site copy (lot 8 review; run with stubs in Git Bash on 07/12)", () => {
+    const script = readFileSync(join(process.cwd(), "scripts/backup-db.sh"), "utf8");
+    const photos = script.slice(script.indexOf("# ---- Photo snapshot"), script.indexOf("# ---- Off-site copy"));
+    // No `fail` (nor a bare rsync under set -e) in the photo block: the failure is kept for the end.
+    expect(photos).not.toMatch(/\bfail "/);
+    expect(photos).toMatch(/if rsync -a --delete/);
+    expect(photos).toMatch(/PHOTO_FAILED="photos : rsync n'est pas installé/);
+    // Both ends of a run whose dump is safe report it: no remote, and after the off-site copy.
+    const offsite = script.slice(script.indexOf("# ---- Off-site copy"));
+    expect(offsite).toMatch(/echo "offsite skipped \(BACKUP_REMOTE not set\)"\s+end_run/);
+    expect(offsite.trimEnd()).toMatch(/end_run$/);
+    expect(script).toMatch(/end_run\(\) \{\s+\[ -z "\$PHOTO_FAILED" \] \|\| fail "\$PHOTO_FAILED"\s+exit 0\s+\}/);
+  });
+
   it("is mounted read-only in the app", () => {
     const compose = readFileSync(join(process.cwd(), "docker-compose.yml"), "utf8");
     expect(compose).toMatch(/\/app\/backup-journal:ro/);

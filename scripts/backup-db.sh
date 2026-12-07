@@ -46,10 +46,12 @@
 # previous snapshot: a photo already saved is a hard link, not a copy, so
 # thirty daily snapshots cost about one copy of the folder. Snapshots older
 # than RETENTION_DAYS go (by their name's date). The run's journal line
-# carries « photos : N photo(s), X Ko (photos/<stamp>) » as its message; a
-# failed snapshot is a failed run (the dump is kept). Off-site (BACKUP_REMOTE
-# set), the snapshot is copied to <remote>/photos — new files only, a photo
-# deleted here stays there. The cron user must be able to READ the folder
+# carries « photos : N photo(s), X Ko (photos/<stamp>) » as its message. A
+# failed snapshot (rsync missing, folder or file unreadable) is a failed run
+# — journalled « echec » with its reason, exit 1 — but it never stops the
+# night's dump from going off-site: only the snapshot and its off-site copy
+# are skipped. Off-site (BACKUP_REMOTE set), the snapshot is copied to
+# <remote>/photos — new files only, a photo deleted here stays there. The cron user must be able to READ the folder
 # (owned by the container's uid 997): put it in group 997 (DEPLOY.md).
 # Restore: scripts/restore-photos.sh <snapshot>.
 
@@ -116,6 +118,15 @@ fail() {
   exit 1
 }
 
+# The photo snapshot's failure, when it failed: kept for the end of the run.
+PHOTO_FAILED=""
+
+# The end of a run whose dump is safe: failed when the photo snapshot did.
+end_run() {
+  [ -z "$PHOTO_FAILED" ] || fail "$PHOTO_FAILED"
+  exit 0
+}
+
 if ! [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] || [ "$RETENTION_DAYS" -lt 1 ]; then
   fail "RETENTION_DAYS must be a whole number of days ≥ 1 (got: $RETENTION_DAYS)"
 fi
@@ -161,50 +172,62 @@ echo "backup ok: $(basename "$FINAL") (${SIZE} bytes)"
 PHOTO_DIR="${SAMPLE_PHOTO_HOST_DIR:-/var/lib/qualilab/photos}"
 PHOTO_BACKUPS="$BACKUP_DIR/photos"
 PHOTO_SNAPSHOT=""
+# Never `fail` in this block: a photo problem must not cost the dump its
+# off-site copy. PHOTO_FAILED is reported (journal « echec », exit 1) at the end.
 if [ ! -d "$PHOTO_DIR" ]; then
   # Before the first deploy of lot 8 the folder does not exist yet: said, not failed.
   MESSAGE="photos : dossier $PHOTO_DIR absent, aucune photo sauvegardée"
   echo "$MESSAGE" >&2
+elif ! command -v rsync >/dev/null 2>&1; then
+  PHOTO_FAILED="photos : rsync n'est pas installé (apt install rsync)"
+elif ! { [ -r "$PHOTO_DIR" ] && [ -x "$PHOTO_DIR" ]; }; then
+  PHOTO_FAILED="photos : le dossier $PHOTO_DIR n'est pas lisible par $(id -un) (groupe 997, DEPLOY.md)"
+elif ! mkdir -p "$PHOTO_BACKUPS" 2>/dev/null; then
+  PHOTO_FAILED="photos : impossible de créer $PHOTO_BACKUPS"
 else
-  command -v rsync >/dev/null 2>&1 || fail "photos : rsync n'est pas installé (apt install rsync)"
-  [ -r "$PHOTO_DIR" ] && [ -x "$PHOTO_DIR" ] || fail "photos : le dossier $PHOTO_DIR n'est pas lisible par $(id -un) (groupe 997, DEPLOY.md)"
-  mkdir -p "$PHOTO_BACKUPS"
   PREVIOUS="$(find "$PHOTO_BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??_????' | sort | tail -n 1)"
   PARTIAL="$PHOTO_BACKUPS/.${STAMP}.partial"
   rm -rf "$PARTIAL"
   CLEANUP_DIRS+=("$PARTIAL")
   LINK=()
   [ -n "$PREVIOUS" ] && LINK=("--link-dest=$PREVIOUS")
-  MESSAGE="photos : la copie du dossier $PHOTO_DIR a échoué"
   # The app's temporary files (« *.tmp », a write in progress) are not photos.
-  rsync -a --delete --exclude '*.tmp' "${LINK[@]}" "$PHOTO_DIR/" "$PARTIAL/"
-  rm -rf "$PHOTO_BACKUPS/$STAMP"
-  mv "$PARTIAL" "$PHOTO_BACKUPS/$STAMP"
-  PHOTO_SNAPSHOT="$PHOTO_BACKUPS/$STAMP"
-  PHOTO_COUNT="$(find "$PHOTO_SNAPSHOT" -type f -name '*.jpg' ! -name '*.thumb.jpg' | wc -l)"
-  PHOTO_KB="$(du -sk "$PHOTO_SNAPSHOT" | cut -f1)"
-  MESSAGE="photos : $PHOTO_COUNT photo(s), $PHOTO_KB Ko (photos/$STAMP)"
-  # Rotation by the snapshot's NAME: rsync -a gives a snapshot the source
-  # folder's date, so -mtime would read the last photo's day, not the run's.
-  CUTOFF="$(date -d "-${RETENTION_DAYS} days" +%Y-%m-%d_%H%M)"
-  find "$PHOTO_BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??_????' -print0     | while IFS= read -r -d '' SNAPSHOT; do
-        [[ "$(basename "$SNAPSHOT")" < "$CUTOFF" ]] && rm -rf "$SNAPSHOT"
-        true
-      done
-  echo "$MESSAGE"
+  if rsync -a --delete --exclude '*.tmp' "${LINK[@]}" "$PHOTO_DIR/" "$PARTIAL/"; then
+    rm -rf "$PHOTO_BACKUPS/$STAMP"
+    mv "$PARTIAL" "$PHOTO_BACKUPS/$STAMP"
+    PHOTO_SNAPSHOT="$PHOTO_BACKUPS/$STAMP"
+    PHOTO_COUNT="$(find "$PHOTO_SNAPSHOT" -type f -name '*.jpg' ! -name '*.thumb.jpg' | wc -l)"
+    PHOTO_KB="$(du -sk "$PHOTO_SNAPSHOT" | cut -f1)"
+    MESSAGE="photos : $PHOTO_COUNT photo(s), $PHOTO_KB Ko (photos/$STAMP)"
+    # Rotation by the snapshot's NAME: rsync -a gives a snapshot the source
+    # folder's date, so -mtime would read the last photo's day, not the run's.
+    CUTOFF="$(date -d "-${RETENTION_DAYS} days" +%Y-%m-%d_%H%M)"
+    find "$PHOTO_BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??_????' -print0     | while IFS= read -r -d '' SNAPSHOT; do
+          [[ "$(basename "$SNAPSHOT")" < "$CUTOFF" ]] && rm -rf "$SNAPSHOT"
+          true
+        done
+    echo "$MESSAGE"
+  else
+    # rsync 23: a file or sub-folder it could not read (permissions).
+    PHOTO_FAILED="photos : la copie du dossier $PHOTO_DIR a échoué (rsync code $?) — la base est sauvegardée"
+  fi
+fi
+if [ -n "$PHOTO_FAILED" ]; then
+  MESSAGE="$PHOTO_FAILED"
+  echo "$PHOTO_FAILED" >&2
 fi
 
 # ---- Off-site copy (opt-in) ------------------------------------------------
 
 offsite_fail() {
   OFFSITE="echec"
-  fail "offsite FAILED: $*"
+  fail "offsite FAILED: $*${PHOTO_FAILED:+ — $PHOTO_FAILED}"
 }
 
 if [ -z "${BACKUP_REMOTE:-}" ]; then
   OFFSITE="ignoree"
   echo "offsite skipped (BACKUP_REMOTE not set)"
-  exit 0
+  end_run
 fi
 
 case "$BACKUP_REMOTE" in
@@ -279,3 +302,4 @@ fi
 
 OFFSITE="ok"
 echo "offsite ok: $NAME ($LOCAL_SIZE bytes → $REMOTE)"
+end_run

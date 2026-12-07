@@ -35,7 +35,8 @@ import { MOVEMENT_TYPE_LABELS } from "@/lib/stock-journal";
  * stock's value; the history pages through every movement. Lot 8: the
  * value « dont périmés » (A4) and « Valeur à vérifier » (A2), the
  * confirmation of an unusual entry amount (A2), and « Corriger » on an
- * entry of the history (A3).
+ * entry of the history (A3) — offered to the administrator only, as its
+ * route (`canCorrect`).
  */
 
 export type StockItemRow = {
@@ -83,6 +84,7 @@ export function StockManager({
   locations,
   today,
   expiryWarningDays,
+  canCorrect,
 }: {
   initialItems: StockItemRow[];
   /** The places already used: the suggestions of « Lieu de stockage ». */
@@ -90,6 +92,8 @@ export function StockManager({
   /** The lab's today « AAAA-MM-JJ »: a movement's default day and its latest. */
   today: string;
   expiryWarningDays: number;
+  /** Lot 8 (A3) — « Corriger l'entrée » is the administrator's (`PATCH /api/stock/movements/[id]`). */
+  canCorrect: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   const [creating, setCreating] = useState(false);
@@ -156,7 +160,7 @@ export function StockManager({
         <ul className="space-y-3">
           {items.map((item) => (
             <li key={item.id}>
-              <ItemRow item={item} today={today} onChanged={reload} onError={setError} />
+              <ItemRow item={item} today={today} canCorrect={canCorrect} onChanged={reload} onError={setError} />
             </li>
           ))}
         </ul>
@@ -248,11 +252,13 @@ function ItemForm({
 function ItemRow({
   item,
   today,
+  canCorrect,
   onChanged,
   onError,
 }: {
   item: StockItemRow;
   today: string;
+  canCorrect: boolean;
   onChanged: () => void;
   onError: (message: string) => void;
 }) {
@@ -345,7 +351,7 @@ function ItemRow({
           />
         </div>
       )}
-      {panel === "history" && <MovementHistory item={item} onChanged={onChanged} />}
+      {panel === "history" && <MovementHistory item={item} canCorrect={canCorrect} onChanged={onChanged} />}
     </Card>
   );
 }
@@ -569,7 +575,7 @@ function LargeAmountConfirm({
   );
 }
 
-function MovementHistory({ item, onChanged }: { item: StockItemRow; onChanged: () => void }) {
+function MovementHistory({ item, canCorrect, onChanged }: { item: StockItemRow; canCorrect: boolean; onChanged: () => void }) {
   const itemId = item.id;
   const unit = item.unit;
   const [movements, setMovements] = useState<Movement[] | null>(null);
@@ -653,7 +659,7 @@ function MovementHistory({ item, onChanged }: { item: StockItemRow; onChanged: (
                   {movement.createdBy && ` · ${movement.createdBy.name}`}
                   {movement.note && ` · ${movement.note}`}
                 </span>
-                {movement.type === "ENTREE" && (
+                {canCorrect && movement.type === "ENTREE" && (
                   <button
                     type="button"
                     onClick={() => {

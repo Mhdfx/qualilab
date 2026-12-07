@@ -427,6 +427,31 @@ describe("planStockWorkbook (M12)", () => {
     expect(plan.totals).toMatchObject({ toCreate: 0, untouched: 2, movements: 0 });
   });
 
+  it("leaves alone an imported article one of whose entries was corrected (« Corriger », lot 8 A3) — no adjustment undoing it", () => {
+    const parsed = workbook();
+    const imported = new Set(workbookKeys(parsed));
+    // First import: Gants at 2 (its adjustment written). Then « Corriger » 3 → 30 on an entry: level 29.
+    const existing = new Map<string, ExistingArticle>([
+      ["gants", { id: "g", name: "Gants", quantity: 29, archived: false, handMovements: 0, lastDay: TODAY, corrected: true }],
+      ["tubes", { id: "t", name: "Tubes", quantity: 1, archived: false, handMovements: 0, lastDay: "2026-04-24" }],
+    ]);
+    // Even with the adjustment's key unknown (a first import that needed none), nothing brings it back.
+    imported.delete(adjustmentKeyOf(parsed.articles[0]));
+    const plan = planStockWorkbook(parsed, existing, imported, TODAY);
+    expect(plan.articles.map((article) => [article.status, article.movements.length, article.adjustment, article.levelAfter])).toEqual([
+      ["suivi-a-la-main", 0, null, 29],
+      ["reprise", 0, null, 1],
+    ]);
+    expect(plan.articles[0].refused).toEqual([
+      { sheet: "Gants", line: 1, message: expect.stringContaining("Une entrée de cet article a été corrigée") },
+    ]);
+    expect(plan.totals).toMatchObject({ adjustments: 0, movements: 0, untouched: 1 });
+    // Without the correction, the same database state would be brought back to the sheet's 2.
+    const uncorrected = new Map(existing);
+    uncorrected.set("gants", { ...(existing.get("gants") as ExistingArticle), corrected: false });
+    expect(planStockWorkbook(parsed, uncorrected, imported, TODAY).articles[0].adjustment).toMatchObject({ from: 29, to: 2 });
+  });
+
   it("refuses an exit beyond the level and goes on", () => {
     const parsed = parse(
       sheet("Gants", [
@@ -482,7 +507,9 @@ describe("parseStockWorkbook — rows whose prices settle nothing (constat 4)", 
     );
     expect(parsed.articles[0].movements.map((movement) => movement.quantity)).toEqual([2]);
     expect(parsed.refused).toEqual([{ sheet: "Écouvillons", line: 4, message: expect.stringContaining("ligne non importée : quantité en pièces ou en conditionnements ?") }]);
-    expect(parsed.articles[0]).toMatchObject({ lastStock: 4, lastStockLine: 4 });
+    expect(parsed.articles[0]).toMatchObject({ lastStock: 4, lastStockLine: 4, levelUnreliable: true });
+    // Pieces or packages: the sheet's level is not trusted either (no adjustment to 4).
+    expect(planStockWorkbook(parsed, new Map(), new Set(), TODAY).articles[0]).toMatchObject({ adjustment: null, levelAfter: 2 });
   });
 
   it("refuses such a row where the article has no package size — never imported as written (lot 8, A1)", () => {
@@ -636,12 +663,46 @@ describe("lot 8 — a row whose prices settle nothing, with no package size (A1)
         message: expect.stringContaining("En-tête « Exp/1250 » : « /1250 » ressemble à un conditionnement"),
       },
     ]);
-    // No priced entry is written: the article only reaches the file's last « Stock » by an
-    // adjustment (as for every refused row, constat 4) — unpriced, so worth nothing until corrected.
+    // Nothing is written for the refused row — not even through the file's last « Stock »
+    // (lot 8 review): an adjustment to 2 500 would bring the refused pieces in, unpriced, and
+    // the entry typed by hand afterwards would count them twice.
+    expect(article.levelUnreliable).toBe(true);
     const plan = planStockWorkbook(parsed, new Map(), new Set(), TODAY);
-    expect(plan.articles[0].movements).toEqual([]);
-    expect(plan.articles[0].adjustment).toMatchObject({ from: 0, to: 2_500 });
-    expect(plan.totals.refused).toBe(1);
+    expect(plan.articles[0]).toMatchObject({ status: "a-creer", movements: [], adjustment: null, levelAfter: 0 });
+    expect(plan.articles[0].refused).toEqual([
+      {
+        sheet: "Boîtes test",
+        line: 5,
+        message:
+          "Niveau de la fiche (« Stock » 2500) non repris : une entrée de l'article a été refusée — le niveau reste celui des lignes importées (0 unité). " +
+          "Après la saisie à la main, vérifiez-le par un inventaire.",
+      },
+    ]);
+    expect(plan.totals).toMatchObject({ adjustments: 0, refused: 2 });
+  });
+
+  it("keeps the level of the rows it imported when a later row is refused (no adjustment to the sheet's « Stock »)", () => {
+    const parsed = parse(
+      sheet("Boîtes test", [
+        header("Entrée"),
+        PRICE_SUB(true, 0),
+        row(0, ["2026-01-05", "41/26", null, null, 3, null, 3, 20, 60]),
+        // The 06/12 layout: pieces at a carton's price — refused; its « Stock » counts the pieces.
+        row(0, ["2026-02-09", "44/26", null, null, 2_800, null, 2_803, 900, 1_800]),
+        row(0, ["2026-03-02", null, null, null, null, 1, 2_802, null, null]),
+      ])
+    );
+    expect(parsed.articles[0]).toMatchObject({ levelUnreliable: true, lastStock: 2_802 });
+    const [plan] = planStockWorkbook(parsed, new Map(), new Set(), TODAY).articles;
+    expect(plan.movements.map((movement) => [movement.type, movement.quantity, movement.levelAfter])).toEqual([
+      ["ENTREE", 3, 3],
+      ["SORTIE", 1, 2],
+    ]);
+    expect(plan).toMatchObject({ adjustment: null, levelAfter: 2 });
+    // A row the arithmetic settles everywhere: the sheet's level is still used.
+    const clean = parse(sheet("Gants", [header("Entrée"), PRICE_SUB(true, 0), row(0, ["2026-01-05", "41/26", null, null, 7, null, 5, 33, 231])]));
+    expect(clean.articles[0].levelUnreliable).toBe(false);
+    expect(planStockWorkbook(clean, new Map(), new Set(), TODAY).articles[0].adjustment).toMatchObject({ from: 7, to: 5 });
   });
 
   it("still reads the column « Exp/1250 » as the expiry", () => {

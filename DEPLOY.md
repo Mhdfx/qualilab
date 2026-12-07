@@ -1023,8 +1023,10 @@ docker compose exec app ls -l /app/backup-journal  # the mount is there (empty u
 ```
 
 - The eight counts again: equal.
-- Run the backup once by hand (`sudo -u qualilab bash scripts/backup-db.sh`):
-  it exits 0 and Administration → « Sauvegardes » lists the run.
+- Run the backup once by hand, with the cron line's environment (`sudo` resets it:
+  without `.env`, `DB_PASSWORD` is unset and the run is journalled « echec »):
+  `sudo -u qualilab bash -c 'cd /opt/qualilab && set -a && . ./.env && set +a && bash scripts/backup-db.sh'`
+  — it exits 0 and Administration → « Sauvegardes » lists the run.
 
 ### 4. The owner's settings (Administration → Réglages, journalled)
 
@@ -1987,8 +1989,12 @@ laboratory's answers (Q1, C2).
 - `npm run scan:labo -- --range 5ea07cb..HEAD` → 0 lab values (the repository is public).
 - **Behaviour change to tell the magasinier:** a row of the stock workbook whose quantity ×
   price ≠ total (no pack size known) is now **refused** (« Corrigez le fichier ou saisissez
-  l'entrée à la main »), even with `STOCK_IMPORT_QUANTITY_FROM_PRICE`; a manual entry over
-  100 000 DH HT or over 20× the article's previous entry asks « Je confirme ce montant ».
+  l'entrée à la main »), even with `STOCK_IMPORT_QUANTITY_FROM_PRICE`, and the sheet's
+  « Stock » of that article is then **not** used to level it (« Niveau de la fiche … non
+  repris »: the level stays the imported rows'); a manual entry — or an ADMIN « Corriger »
+  — over 100 000 DH HT or over 20× the article's previous entry asks « Je confirme ce
+  montant » (journalled `largeAmountConfirmed`). « Corriger l'entrée » is **ADMIN only**.
+  An article with a corrected entry is no longer touched by a stock-workbook import.
 - On the VPS, read only, written down: `docker compose exec app id` (expected `uid=997`:
   the Dockerfile now **pins** 997 — if it printed another uid, the backup-journal mount and
   the photo folder must follow the new number); `getent group 997`; `command -v rsync`.
@@ -2016,11 +2022,12 @@ sudo -u qualilab test -r /var/lib/qualilab/photos -a -x /var/lib/qualilab/photos
 ```
 
 If group 997 already belongs to a system service, prefer running the backup cron as root
-rather than adding `qualilab` to that group. Without read access the backup run is
-journalled **failed** (« photos : le dossier … n'est pas lisible ») — the dump itself is
-still written (it runs first), but the script stops there, so the off-site copy of that
-night's dump is skipped too once `BACKUP_REMOTE` is set; a **missing** folder only adds a
-note to the journal message. Optional
+rather than adding `qualilab` to that group. Without read access (or without rsync, or
+with a photo file rsync cannot read) the backup run is journalled **failed** (« photos :
+le dossier … n'est pas lisible », « … a échoué (rsync code 23) ») and exits 1 — but the
+dump is written (it runs first) **and still copied off-site** when `BACKUP_REMOTE` is set:
+only the photo snapshot and its off-site copy are skipped. A **missing** folder only adds
+a note to the journal message. Optional
 `.env` line: `SAMPLE_PHOTO_HOST_DIR=/var/lib/qualilab/photos` (the default);
 `SAMPLE_PHOTO_DIR` is set by `docker-compose.yml` (`/app/storage/photos`). nginx's
 `client_max_body_size 10M` is enough (server limit 2 MB per photo).
@@ -2046,8 +2053,10 @@ curl -sI "http://localhost:3000/api/sample-photos/x" | grep -i content-security 
 
 - Read only: `SHOW TABLES LIKE 'SampleLinePhoto';` → one row, `SELECT COUNT(*) FROM
   SampleLinePhoto;` → 0; the counts written down unchanged.
-- Run the backup once by hand (`sudo -u qualilab bash scripts/backup-db.sh`) → the journal
-  line is OK with « photos : 0 photo(s) … »; `ls /var/backups/qualilab/photos/` → one
+- Run the backup once by hand, with the cron line's environment (`sudo` resets it: without
+  `.env`, `DB_PASSWORD` and `SAMPLE_PHOTO_HOST_DIR` are unset):
+  `sudo -u qualilab bash -c 'cd /opt/qualilab && set -a && . ./.env && set +a && bash scripts/backup-db.sh'`
+  → the journal line is OK with « photos : 0 photo(s) … »; `ls /var/backups/qualilab/photos/` → one
   `AAAA-MM-JJ_HHMM` folder.
 - Orphan sweep, dry run (expect 0 / 0): `docker compose run --rm -v
   /var/lib/qualilab/photos:/app/storage/photos -e SAMPLE_PHOTO_DIR=/app/storage/photos
@@ -2061,11 +2070,14 @@ curl -sI "http://localhost:3000/api/sample-photos/x" | grep -i content-security 
    `PURCHASE_INVOICE_REOPENED`, `PURCHASE_INVOICE_CANCELLED`, `SUPPLIER_ARCHIVED`.
    Cancelled invoices leave every export, total, alert and the « factures en devise » list.
 2. **BP 55mm (A5) — only after the laboratory answers Q1.** Destroyed: a SORTIE of the
-   whole quantity of that entry, with a note. Kept: « Corriger » on that entry in the
-   article's « Historique » (quantity in cartons, unit « carton de <n> », the carton's
-   price, a reason — the figures of `LOT8-AVANCEMENT.md` §2 A and §3 A5). Then the laboratory
-   discards the four stock-journal exports of 26–27/11 and exports again. A later
-   re-import of the same workbook reports that row « modifiée — non réimportée » (expected).
+   whole quantity of that entry, with a note (MAGASINIER). Kept: **ADMIN** « Corriger » on
+   that entry in the article's « Historique » (the administrator only — the magasinier
+   does not see the button, the route answers 403; quantity in cartons, unit « carton de
+   <n> », the carton's price, a reason — the figures of `LOT8-AVANCEMENT.md` §2 A and §3 A5).
+   Then the laboratory discards the four stock-journal exports of 26–27/11 and exports
+   again. A later re-import of the same workbook leaves that article alone (« suivi à la
+   main — non touché », with the message « Une entrée de cet article a été corrigée … »):
+   no adjustment brings the 4 200 back.
 3. **S22 (ONSSA groups) — only after the laboratory validates the proposal**
    (`backups/lot8/s22-proposition.xlsx`, git-ignored): the click path of `ONSSA-CANEVAS.md`
    §5 (never « Créer la liste proposée (9 groupes) »), or `s22-appliquer.mts --apply

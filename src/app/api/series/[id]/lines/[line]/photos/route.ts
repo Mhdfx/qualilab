@@ -38,6 +38,13 @@ import { deleteSamplePhotoFiles, newPhotoId, sha256Hex, writeSamplePhotoFiles } 
  * metadata (EXIF / GPS), hashed, written to disk, then recorded in the first
  * free slot of six — the unique slot holds the limit when two uploads race.
  * Journalled SAMPLE_PHOTO_ADDED with the SHA-256.
+ *
+ * Idempotent per line (lot 8 review): the same photo sent again — a resend
+ * after a lost answer on a weak network, « Réessayer » on a photo the
+ * background queue had already sent — answers the photo already stored
+ * (200), with no new file, slot or journal line. The stripped bytes of the
+ * same compressed photo always hash the same. Checked before « line full »,
+ * so that a resend to a full line also resolves.
  */
 
 type Params = { params: Promise<{ id: string; line: string }> };
@@ -127,10 +134,6 @@ export async function POST(request: Request, { params }: Params) {
   const where = { serieId: found.serie.id, lineNumber: found.lineNumber };
   const usedSlots = async () =>
     (await prisma.sampleLinePhoto.findMany({ where, select: { slot: true } })).map((row) => row.slot);
-  // A full line is refused before its body is even read.
-  if (nextFreeSlot(await usedSlots()) === null) {
-    return NextResponse.json({ error: SAMPLE_PHOTO_FULL_MESSAGE }, { status: 409 });
-  }
 
   let form: FormData;
   try {
@@ -155,6 +158,18 @@ export async function POST(request: Request, { params }: Params) {
   const thumbBytes = stripJpegMetadata(thumb.bytes);
   const sha256 = sha256Hex(fullBytes);
 
+  // The same photo already on this line: answered as stored, nothing written.
+  const same = await prisma.sampleLinePhoto.findFirst({
+    where: { ...where, sha256 },
+    select: { id: true, slot: true, width: true, height: true, createdAt: true },
+    orderBy: { slot: "asc" },
+  });
+  if (same) return NextResponse.json({ ...same, lineNumber: found.lineNumber }, { status: 200 });
+  // A full line is refused before anything is written.
+  if (nextFreeSlot(await usedSlots()) === null) {
+    return NextResponse.json({ error: SAMPLE_PHOTO_FULL_MESSAGE }, { status: 409 });
+  }
+
   // The files first, then the row: a row never points at a file that is not
   // there. A row that cannot be written takes its files away again.
   const photoId = newPhotoId();
@@ -169,8 +184,10 @@ export async function POST(request: Request, { params }: Params) {
 
   let created: { id: string; slot: number; width: number; height: number; createdAt: Date } | null = null;
   try {
-    // Two attempts: a concurrent upload may take the slot between the read and the write.
-    for (let attempt = 0; attempt < 2 && created === null; attempt += 1) {
+    // A concurrent upload may take the slot between the read and the write:
+    // try the next free one, until the line really holds six (each lost race
+    // means one more slot taken, so six attempts always settle it).
+    for (let attempt = 0; attempt < SAMPLE_PHOTO_MAX_PER_LINE && created === null; attempt += 1) {
       const slot = nextFreeSlot(await usedSlots());
       if (slot === null) break;
       try {

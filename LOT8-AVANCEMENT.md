@@ -78,7 +78,7 @@
 |---|---|---|---|
 | **A1** | Importer guard | A row where quantity × price ≠ total and no pack size is known is **refused** (« à saisir à la main ») instead of imported. The « /1400 » hint on a header is read and flagged | ✅ built locally (`854428c`, merge `40a94c7`) |
 | **A2** | Outlier warning | Dashboard: « valeur à vérifier : <article> » when one article is > 50 % of the total and > 100 kDH. Manual entry: confirmation required for an abnormal amount | ✅ built locally (`854428c`): > 100 000 DH HT or > 20× the previous entry's amount → « Je confirme ce montant » |
-| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ✅ built locally (`854428c`); route open to **MAGASINIER and ADMIN** (the build task's choice, see Journal) |
+| **A3** | Audited correction of an entry | New ADMIN action « Corriger l'entrée » (price, lot, expiry, quantity + unit), mandatory reason, stock levels recomputed, audit `STOCK_MOVEMENT_CORRECTED` | ✅ built locally (`854428c`); **ADMIN only** since the review fix of 07/12 (the build had opened it to the magasinier too; see Journal). If the owner wants the magasinier to correct, record his decision here first |
 | **A4** | « dont périmés : X DH » | Shown under the stock value. Default: still counted, displayed separately | ✅ built locally (`854428c`) |
 | **A5** | BP 55mm data fix on prod | If destroyed: the magasinier records a SORTIE of 4200 with a note. If kept: A3 → 3 cartons of 1400 at 1000 DH | 🟡 lab |
 | **B1** | Photos: server | `SampleLinePhoto` table (additive), files on disk, upload/view/delete routes, JPEG check + EXIF/GPS strip, max 6 per line, audit ADDED/VIEWED/DELETED, role matrix | ✅ built locally (`57dfae5`, `6041240`); migration `20261207020000_lot8_photos_prelevement` |
@@ -89,7 +89,7 @@
 | **C1** | « Lignes non reprises » report | Excel download from the import analysis: line, supplier, number, date, amounts, category (EUR / duplicate / anomaly), reason, action. Supplier + number added to the on-screen messages | ✅ built locally (`e91f0fc`, merge `cd27bf4`); real list in git-ignored `backups/lot8/` |
 | **C2** | Volet C ONSSA | Explanatory section (what is automatic, what is manual, the 9 differences) for the lab + **S22 set up on prod** (ONSSA groups and mappings) | ✅ `ONSSA-CANEVAS.md` + S22 proposal (`fdacb4b`); 🟡 S22 apply waits for the lab's validation |
 | **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | 🟡 prod step (no delete route by design): « Rouvrir » → « Annuler la saisie » → archive — DEPLOY « Lot 8 » step 4 |
-| **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | 🔄 gates ✅ on the merged tree (see Journal); hostile review ⏳ |
+| **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | ✅ gates on the merged tree; hostile review done (14 findings, all real, all fixed — see Journal 07/12 01:32–01:55) |
 | **D** | Deploy + prod recette | Tag + dump before, deploy, migration, recette on « TEST UI » data only (photos in mobile emulation; **real phone test by the owner**), then delete the test data | ⏳ |
 | **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | 🔄 DEPLOY « Lot 8 », HANDOFF entry and this Journal written (integration); notification ⏳ |
 
@@ -122,7 +122,8 @@
 | Local e2e on the merged tree (`next dev`): V26 49/49, V27 28/28, 6 regression scripts green | 07/12 01:17:14 | 10 min |
 | Same on next 16.4.6 (`npm ci --offline` worktree: gates + `next start`) | 07/12 01:21:29 | 4 min |
 | Integration docs committed (this file, DEPLOY « Lot 8 », HANDOFF) | 07/12 ≈01:25 | ≈ 4 min |
-| Build + merge + review + fixes finished | ⏳ (hostile review not run yet) | ⏳ |
+| Review findings fixed (14/14), gates + local e2e green, committed | 07/12 ≈01:55 | fixes started 01:32:01, ≈ 23 min |
+| Build + merge + review + fixes finished | 07/12 ≈01:55 | — |
 | Production deploy done | ⏳ | ⏳ |
 | Production recette done (end) | ⏳ | ⏳ |
 | **Total from request to end / from « start » to end** | ⏳ | ⏳ |
@@ -159,3 +160,15 @@
 - **First run of V27 failed one check (A14)** because the test assumed the 20× rule compares unit prices; the code compares the entry's **amount** with the previous entry's amount (`largeEntry`, `stock.ts`), as builder A reported. Test fixed, not the code.
 - `backups/lot8/` (C's real « Lignes non reprises » file and the S22 proposal) copied from `qualilab-lot8-C` to the main tree (git-ignored).
 - **Open, for the review / owner:** see §4 Q1–Q8 and HANDOFF §8 « 2026-12-07 — lot 8 ». Not done: hostile review, production deploy, real-phone test.
+
+### 07/12 01:32–01:55 — review findings fixed (14 findings, all verified real)
+
+- **A3 « Corriger l'entrée » → ADMIN only** (plan §3): `requireApiRole("ADMIN")`; the « Corriger » button only for the administrator (`canCorrect` from `/magasin/stock`); guards pinned `["ADMIN"]` in `direction-guards.test.ts` and `price-access-guards.test.ts`; route tests: magasinier 403.
+- **Correction journal:** `STOCK_MOVEMENT_CORRECTED` now carries `largeAmountConfirmed: true` when an unusual corrected amount was confirmed; the 20× rule applies to a correction too, against the article's latest **other** priced entry.
+- **Re-import after a correction:** an article with a `STOCK_MOVEMENT_CORRECTED` row is « suivi à la main » for the stock-workbook import (`ExistingArticle.corrected`, read from the journal — no migration), with a message; no adjustment can undo the correction.
+- **A1 refused row's « Stock »:** an article with a row refused for quantity × price (A1, and the pieces/packages refusal) is `levelUnreliable`: no adjustment to the sheet's « Stock », message « Niveau de la fiche … non repris ». Checked on the real workbook (pure planner, nothing written): BP 55mm empty DB → `a-creer`, 0 movement, **no adjustment**, level 0 (was an adjustment to the sheet's level); after a correction → `suivi-a-la-main`, no adjustment.
+- **Photos:** `stripJpegMetadata` walks the whole file (scans included): APPn/COM between progressive scans dropped, everything after the first EOI dropped (an appended MPF image with its EXIF); `sniffJpeg` requires the structure to parse up to the first EOI. Upload **idempotent** per line (same SHA-256 → 200 with the stored photo, no file / slot / journal; checked before « line full »); slot race retried up to 6 times. Sweep: folder read before the rows, nothing younger than one hour deleted (files or rows).
+- **Phone:** « Retirer de ce téléphone » always offered on a pending photo (visit page and step 3), a 4xx refusal says it will never be accepted and is not retried; IndexedDB connection dropped and retried once when it fails (`onclose`, iOS after the camera); a photo the phone cannot keep shows « Photo non conservée sur ce téléphone … »; the restore banner says « avec N photo(s) retrouvée(s) » only when some came back.
+- **Ops:** `backup-db.sh` no longer stops in the photo block — a failed snapshot is journalled « echec » (exit 1) but the night's dump still goes off-site (checked in Git Bash with stubbed docker / rsync / rclone: rsync missing, rsync exit 23, success, no folder). DEPLOY: the two manual backup commands (Lot 3 and Lot 8 step 3) source `.env` like the cron line; Lot 8 wording updated (ADMIN « Corriger », re-import, backup).
+- **Gates:** tsc 0 · eslint src 0 · vitest **247 files / 4 378 tests** passed · `npm run build` OK. Local e2e on `next dev --webpack -p 3245` (`qualilab_local`): `v26-photos-local` **49/49**, `v27-lot8-integration-local` **29/29** (its corrections now as `admin`, new check A12b magasinier 403); live check: the same photo posted twice → 201 then 200, same id, one row.
+

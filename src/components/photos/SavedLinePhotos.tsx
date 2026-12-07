@@ -9,7 +9,7 @@ import {
   samplePhotoHref,
   type LinePhotoSummary,
 } from "@/lib/sample-photos";
-import { uploadLinePhoto } from "@/lib/sample-photo-upload";
+import { PHOTO_NEVER_ACCEPTED_HINT, uploadLinePhoto } from "@/lib/sample-photo-upload";
 import { deleteStoredPhotos, type StoredPhoto } from "@/lib/visit-draft-store";
 import { PhotoCaptureButtons } from "./PhotoCapture";
 import { BlobThumb } from "./BlobThumb";
@@ -24,10 +24,12 @@ import { PhotoThumbLink, photoLabel } from "./LinePhotoThumbs";
  * `pending`: the préleveur's photos of this line still on his phone (taken
  * in the form, not sent — `visit-draft-store.ts`). « Réessayer » sends them;
  * once the série is received the server refuses him, and the screen says to
- * hand them to the reception instead, with « Retirer de ce téléphone ».
+ * hand them to the reception instead. « Retirer de ce téléphone » (two taps)
+ * is always offered — a photo the server will never accept (the line full,
+ * a thumbnail too small) would otherwise stay on the phone for good.
  */
 
-type Local = { photo: StoredPhoto; state: "idle" | "sending" | "failed"; error?: string };
+type Local = { photo: StoredPhoto; state: "idle" | "sending" | "failed"; error?: string; permanent?: boolean };
 
 export function SavedLinePhotos({
   serieId,
@@ -59,10 +61,11 @@ export function SavedLinePhotos({
   const [deleting, setDeleting] = useState<string | null>(null);
   const remaining = SAMPLE_PHOTO_MAX_PER_LINE - photos.length - adding;
 
-  async function send(photo: { full: Blob; thumb: Blob }): Promise<{ ok: boolean; error?: string; status?: number }> {
+  async function send(photo: { full: Blob; thumb: Blob }): Promise<{ ok: boolean; error?: string; permanent?: boolean }> {
     const result = await uploadLinePhoto(serieId, lineNumber, photo);
-    if (!result.ok) return { ok: false, error: result.error, status: result.status };
-    setPhotos((list) => [...list, result.photo].sort((a, b) => a.slot - b.slot));
+    if (!result.ok) return { ok: false, error: result.error, permanent: result.permanent };
+    // The same photo sent again answers the one already stored (idempotent): listed once.
+    setPhotos((list) => [...list.filter((p) => p.id !== result.photo.id), result.photo].sort((a, b) => a.slot - b.slot));
     return { ok: true };
   }
 
@@ -97,7 +100,7 @@ export function SavedLinePhotos({
       });
       return;
     }
-    setLocal((all) => ({ ...all, [photo.key]: { state: "failed", error: result.error } }));
+    setLocal((all) => ({ ...all, [photo.key]: { state: "failed", error: result.error, permanent: result.permanent } }));
   }
 
   async function forget(photo: StoredPhoto) {
@@ -203,7 +206,7 @@ export function SavedLinePhotos({
               return (
                 <li key={photo.key} className="flex w-24 flex-col gap-1">
                   <BlobThumb blob={photo.thumb} alt={`Photo non envoyée ${index + 1} de l'échantillon ${lineNumber}`} />
-                  {canEdit ? (
+                  {canEdit && !(state?.state === "failed" && state.permanent) && (
                     <button
                       type="button"
                       onClick={() => void retry(photo)}
@@ -213,17 +216,22 @@ export function SavedLinePhotos({
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                       {state?.state === "sending" ? "Envoi…" : "Réessayer"}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      // Two taps: the photo exists nowhere else.
-                      onClick={() => (confirming === photo.key ? void forget(photo) : setConfirming(photo.key))}
-                      className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    >
-                      {confirming === photo.key ? "Confirmer le retrait" : "Retirer de ce téléphone"}
-                    </button>
                   )}
-                  {state?.state === "failed" && <p role="alert" className="text-xs text-rose-700">{state.error}</p>}
+                  <button
+                    type="button"
+                    // Two taps: the photo exists nowhere else.
+                    onClick={() => (confirming === photo.key ? void forget(photo) : setConfirming(photo.key))}
+                    disabled={state?.state === "sending"}
+                    className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
+                  >
+                    {confirming === photo.key ? "Confirmer le retrait" : "Retirer de ce téléphone"}
+                  </button>
+                  {state?.state === "failed" && (
+                    <p role="alert" className="text-xs text-rose-700">
+                      {state.error}
+                      {state.permanent && ` ${PHOTO_NEVER_ACCEPTED_HINT}`}
+                    </p>
+                  )}
                 </li>
               );
             })}

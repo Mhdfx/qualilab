@@ -109,6 +109,14 @@ export type WorkbookArticle = {
   lastStock: number | null;
   /** The row of that last « Stock ». */
   lastStockLine: number | null;
+  /**
+   * Lot 8 — a row with an entry was refused because its quantity cannot be
+   * trusted (quantity × price ≠ total: pieces or packages?). The sheet's
+   * « Stock » then counts goods the import did not take in: it is not used
+   * to set the article's level (no adjustment), or the refused quantity
+   * would enter the stock unpriced — and twice once typed by hand.
+   */
+  levelUnreliable: boolean;
 };
 
 export type WorkbookNote = { sheet: string; line: number; message: string };
@@ -552,6 +560,7 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
         movements: [],
         lastStock: null,
         lastStockLine: null,
+        levelUnreliable: false,
       };
       const seen = new Map<string, number>();
       const ranks = new Map<string, number>();
@@ -693,6 +702,7 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
                 `Quantité × prix unitaire ≠ prix total (${quantityWritten} × ${unitPrice} ≠ ${totalPrice}) pour un article en « ${table.pkg.unit} » — ` +
                   "ligne non importée : quantité en pièces ou en conditionnements ? À saisir à la main après vérification."
               );
+              article.levelUnreliable = true;
               noteStock(opening ? null : stock, day, line);
               continue;
             }
@@ -700,6 +710,7 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
           // Lot 8 (A1, the case of 06/12): no package size to settle it — refused, never imported as written.
           if (result.check === "non-departage" && !(size !== null && size > 1)) {
             refuse(line, unpackagedMismatchMessage(quantityWritten, unitPrice as number, totalPrice as number, stray));
+            article.levelUnreliable = true;
             noteStock(opening ? null : stock, day, line);
             continue;
           }
@@ -801,6 +812,13 @@ export type ExistingArticle = {
   handMovements: number;
   /** The day of its latest movement, « AAAA-MM-JJ », or null. */
   lastDay: string | null;
+  /**
+   * Lot 8 (A3) — one of its entries was corrected with « Corriger l'entrée »
+   * (`STOCK_MOVEMENT_CORRECTED`): the article is then followed by hand, as
+   * with a typed movement — the file would otherwise bring its level back
+   * to the sheet's (an adjustment undoing the correction).
+   */
+  corrected?: boolean;
 };
 
 export type ArticleStatus = "a-creer" | "reprise" | "suivi-a-la-main" | "archive";
@@ -906,7 +924,13 @@ export function planStockWorkbook(
   const before = (key: string) => (imported instanceof Map ? (imported.get(key) ?? null) : null);
   const articles: ArticlePlan[] = parsed.articles.map((article) => {
     const known = existing.get(article.key) ?? null;
-    const status: ArticleStatus = !known ? "a-creer" : known.archived ? "archive" : known.handMovements > 0 ? "suivi-a-la-main" : "reprise";
+    const status: ArticleStatus = !known
+      ? "a-creer"
+      : known.archived
+        ? "archive"
+        : known.handMovements > 0 || known.corrected
+          ? "suivi-a-la-main"
+          : "reprise";
     const levelNow = known?.quantity ?? 0;
     const plan: ArticlePlan = {
       article,
@@ -920,6 +944,15 @@ export function planStockWorkbook(
       changed: [],
       refused: [],
     };
+    if (status === "suivi-a-la-main" && known?.handMovements === 0 && known.corrected && article.movements.length > 0) {
+      plan.refused.push({
+        sheet: article.sheet,
+        line: article.line,
+        message:
+          "Une entrée de cet article a été corrigée (« Corriger » dans l'historique, page Stock) : l'article est suivi à la main, " +
+          "la fiche ne le modifie plus — ni ses lignes, ni son niveau. Saisissez ses nouvelles lignes à la main.",
+      });
+    }
     if (status === "suivi-a-la-main" || status === "archive") return plan;
 
     const fresh = article.movements.filter((movement) => {
@@ -959,7 +992,15 @@ export function planStockWorkbook(
     }
     if (STOCK_IMPORT_LEVEL_FROM_FILE && article.lastStock !== null && Math.abs(article.lastStock - level) >= 0.005) {
       const importKey = adjustmentKeyOf(article);
-      if (!isImported(importKey)) {
+      if (article.levelUnreliable) {
+        plan.refused.push({
+          sheet: article.sheet,
+          line: article.lastStockLine ?? article.line,
+          message:
+            `Niveau de la fiche (« Stock » ${article.lastStock}) non repris : une entrée de l'article a été refusée — ` +
+            `le niveau reste celui des lignes importées (${level} ${article.unit}). Après la saisie à la main, vérifiez-le par un inventaire.`,
+        });
+      } else if (!isImported(importKey)) {
         plan.adjustment = { from: level, to: article.lastStock, day: today, importKey };
         level = article.lastStock;
       }

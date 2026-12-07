@@ -476,6 +476,7 @@ describe("lot 8 — « Corriger l'entrée » (A3)", () => {
         unit: "carton de 1250",
         reason: "2 cartons de 1250",
         changes: ["quantité 2500 → 2", "unité « unité » → « carton de 1250 »"],
+        largeAmountConfirmed: false,
       },
     });
     const cleared = validateMovementCorrection({ unitPriceHT: "", lot: " ", expiryDate: "", reason: "valeurs fausses" }, recorded);
@@ -507,6 +508,21 @@ describe("lot 8 — « Corriger l'entrée » (A3)", () => {
     expect(validateMovementCorrection({ quantity: "2600", reason: "recompté" }, recorded)).toMatchObject({ ok: false, needsConfirmation: true });
     expect(validateMovementCorrection({ quantity: "2600", reason: "recompté", confirmLargeAmount: "true" }, recorded).ok).toBe(true);
     expect(validateMovementCorrection({ lot: "L-901", reason: "lot relu sur le carton" }, recorded).ok).toBe(true);
+  });
+
+  it("journals the confirmed unusual amount (largeAmountConfirmed), and applies the 20× rule to the article's other entry", () => {
+    const confirmed = validateMovementCorrection({ quantity: "2600", reason: "recompté", confirmLargeAmount: "true" }, recorded);
+    expect(confirmed.ok && confirmed.value.largeAmountConfirmed).toBe(true);
+    // Ticked, but nothing unusual (or the amount untouched): nothing to journal.
+    const small = validateMovementCorrection({ quantity: "2", reason: "recompté", confirmLargeAmount: "true" }, recorded);
+    expect(small.ok && small.value.largeAmountConfirmed).toBe(false);
+    const lotOnly = validateMovementCorrection({ lot: "L-902", reason: "lot relu", confirmLargeAmount: "true" }, recorded);
+    expect(lotOnly.ok && lotOnly.value.largeAmountConfirmed).toBe(false);
+    // 10 × 800 = 8 000 DH: under 100 000, but > 20× a previous entry of 300 DH.
+    expect(validateMovementCorrection({ quantity: "10", reason: "recompté" }, recorded, 300)).toMatchObject({ ok: false, needsConfirmation: true });
+    expect(validateMovementCorrection({ quantity: "10", reason: "recompté" }, recorded, null).ok).toBe(true);
+    const relative = validateMovementCorrection({ quantity: "10", reason: "recompté", confirmLargeAmount: "true" }, recorded, 300);
+    expect(relative.ok && relative.value.largeAmountConfirmed).toBe(true);
   });
 
   const chain: ChainMovement[] = [

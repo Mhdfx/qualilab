@@ -6,9 +6,11 @@ import {
   SAMPLE_PHOTO_EDIT_ROLES,
   SAMPLE_PHOTO_MAX_PER_LINE,
   STORAGE_KEY,
+  SWEEP_GRACE_MS,
   canEditSamplePhotos,
   canSeeSamplePhotos,
   nextFreeSlot,
+  oldEnoughToSweep,
   parseLineNumber,
   photoStorageKey,
   photoSweepPlan,
@@ -19,6 +21,7 @@ import {
   sniffJpeg,
   stripJpegMetadata,
 } from "./sample-photos";
+import { isPermanentPhotoRefusal } from "./sample-photo-upload";
 
 /**
  * « Photos du prélèvement » (lot 8, B1): who sees them, who adds or deletes
@@ -227,6 +230,44 @@ describe("stripJpegMetadata — no GPS position, no phone model, the image untou
     expect(clean.length).toBe(dirty.length - EXIF_GPS.length - XMP.length - ICC.length - COMMENT.length);
   });
 
+  it("drops a second image appended after the first EOI (a phone's MPF / gain map), with its own EXIF", () => {
+    const appended = new Uint8Array([...jpeg({ extra: [EXIF_GPS] }), ...jpeg({ width: 400, height: 300, extra: [EXIF_GPS] })]);
+    expect(sniffJpeg(appended)).toEqual({ ok: true, width: 1600, height: 1200 });
+    const clean = stripJpegMetadata(appended);
+    expect(contains(clean, "GPS 33.5731N")).toBe(false);
+    expect(contains(clean, "Exif")).toBe(false);
+    // The primary image alone, ending at its EOI.
+    expect(Buffer.from(clean).equals(Buffer.from(jpeg()))).toBe(true);
+  });
+
+  it("removes an APP1 or a comment placed between the scans of a progressive JPEG, keeps the scans' data", () => {
+    const base = jpeg({ sof: 0xc2 });
+    const eoi = base.length - 2;
+    // A second scan: its own Huffman table and SOS, then data with a stuffed byte and a restart marker.
+    const secondScan = [
+      ...EXIF_GPS,
+      ...COMMENT,
+      ...segment(0xc4, [0x10, ...new Array(16).fill(0), 0]),
+      ...segment(0xda, [1, 1, 0x11, 1, 0x3f, 0]),
+      1, 2, 0xff, 0x00, 3, 0xff, 0xd0, 4, 5,
+    ];
+    const progressive = new Uint8Array([...base.subarray(0, eoi), ...secondScan, 0xff, 0xd9]);
+    expect(sniffJpeg(progressive).ok).toBe(true);
+    const clean = stripJpegMetadata(progressive);
+    for (const text of ["Exif", "GPS 33.5731N", "commentaire test"]) expect(contains(clean, text), text).toBe(false);
+    const expected = new Uint8Array([...base.subarray(0, eoi), ...secondScan.slice(EXIF_GPS.length + COMMENT.length), 0xff, 0xd9]);
+    expect(Buffer.from(clean).equals(Buffer.from(expected))).toBe(true);
+    expect(sniffJpeg(clean).ok).toBe(true);
+  });
+
+  it("refuses a file whose structure breaks after the first scan, even when it ends with FF D9", () => {
+    const base = jpeg();
+    // After the scan, an APP1 whose length runs past the file, then FF D9.
+    const broken = new Uint8Array([...base.subarray(0, base.length - 2), 0xff, 0xe1, 0x7f, 0xff, 1, 2, 3, 0xff, 0xd9]);
+    expect(sniffJpeg(broken).ok).toBe(false);
+    expect(stripJpegMetadata(broken)).toBe(broken);
+  });
+
   it("is idempotent", () => {
     const once = stripJpegMetadata(dirty);
     expect(Buffer.from(stripJpegMetadata(once)).equals(Buffer.from(once))).toBe(true);
@@ -256,6 +297,15 @@ describe("the orphan sweep (scripts/sweep-sample-photos.ts)", () => {
     expect(plan.temporaryFiles).toHaveLength(1);
   });
 
+  it("never deletes what is younger than one hour: an upload writes its files before its row", () => {
+    const now = Date.parse("2026-12-07T10:00:00Z");
+    expect(SWEEP_GRACE_MS).toBe(60 * 60 * 1000);
+    expect(oldEnoughToSweep(now - 5_000, now)).toBe(false);
+    expect(oldEnoughToSweep(now - SWEEP_GRACE_MS, now)).toBe(false);
+    expect(oldEnoughToSweep(now - SWEEP_GRACE_MS - 1, now)).toBe(true);
+    expect(oldEnoughToSweep(Number.NaN, now)).toBe(false);
+  });
+
   it("reports nothing when the folder and the rows agree", () => {
     const plan = photoSweepPlan(["2026/12/pa00000000000000000000.jpg", "2026/12/pa00000000000000000000.thumb.jpg"], [
       { id: "a", storageKey: "2026/12/pa00000000000000000000" },
@@ -271,5 +321,12 @@ describe("photosByLine", () => {
       1: [photo("a", 1, 1), photo("c", 1, 2)],
       2: [photo("b", 2, 1)],
     });
+  });
+});
+
+describe("isPermanentPhotoRefusal — what « Réessayer » can never fix", () => {
+  it("a 4xx (line full, received, unreadable, too large, gone, refused) — not the network, the server or a session", () => {
+    for (const status of [400, 403, 404, 409, 413]) expect(isPermanentPhotoRefusal(status), String(status)).toBe(true);
+    for (const status of [0, 401, 408, 429, 500, 502, 503]) expect(isPermanentPhotoRefusal(status), String(status)).toBe(false);
   });
 });

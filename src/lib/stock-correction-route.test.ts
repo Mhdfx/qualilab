@@ -94,12 +94,15 @@ function seed(chain: Row[] = CHAIN, itemQuantity = LEVEL) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  stubs.session.current = MAGASINIER;
+  // « Corriger l'entrée » is the administrator's (LOT8-AVANCEMENT.md §3 A3).
+  stubs.session.current = ADMIN;
+  // No other priced entry unless a test says so (the 20× rule).
+  stubs.prisma.stockMovement.findFirst.mockResolvedValue(null);
   seed();
 });
 
 describe("PATCH /api/stock/movements/[id] — who may correct", () => {
-  it.each(["TECHNICIEN", "COMPTABLE", "DIRECTION", "VALIDATEUR", "RECEPTIONNISTE", "PRELEVEUR", "PROGRAMMATEUR", "GESTIONNAIRE", "CLIENT"])("refuses %s (403), writing nothing", async (role) => {
+  it.each(["MAGASINIER", "TECHNICIEN", "COMPTABLE", "DIRECTION", "VALIDATEUR", "RECEPTIONNISTE", "PRELEVEUR", "PROGRAMMATEUR", "GESTIONNAIRE", "CLIENT"])("refuses %s (403), writing nothing", async (role) => {
     stubs.session.current = { id: "u-x", name: "X", role };
     const response = await patch({ unitPriceHT: "800", quantity: "2", reason: "2 cartons de 1250" });
     expect(response.status).toBe(403);
@@ -110,6 +113,12 @@ describe("PATCH /api/stock/movements/[id] — who may correct", () => {
   it("answers 401 signed out", async () => {
     stubs.session.current = null;
     expect((await patch({ quantity: "3", reason: "motif valable" })).status).toBe(401);
+  });
+
+  it("never the magasinier, even on an entry he typed (four eyes on the stock's value)", async () => {
+    stubs.session.current = MAGASINIER;
+    expect((await patch({ quantity: "2", unit: "carton de 1250", reason: "2 cartons de 1250" })).status).toBe(403);
+    expect(stubs.prisma.stockMovement.findUnique).not.toHaveBeenCalled();
   });
 
   it("admits the administrator", async () => {
@@ -144,6 +153,29 @@ describe("PATCH /api/stock/movements/[id] — what may be corrected", () => {
     expect(body.needsConfirmation).toBe(true);
     expect(body.error).toContain("plus de 100 000 DH HT");
     expect((await patch({ unitPriceHT: "800", quantity: "2600", reason: "quantité recomptée", confirmLargeAmount: true })).status).toBe(200);
+    // The journal says the warning was shown and overridden — as a new entry's does.
+    expect(stubs.audit.mock.calls[0][0].metadata).toMatchObject({ largeAmountConfirmed: true });
+  });
+
+  it("journals no confirmation for an ordinary correction", async () => {
+    expect((await patch({ unitPriceHT: "0,5", reason: "prix d'une boîte", confirmLargeAmount: true })).status).toBe(200);
+    expect(stubs.audit.mock.calls[0][0].metadata).not.toHaveProperty("largeAmountConfirmed");
+  });
+
+  it("applies the 20× rule against the article's latest OTHER priced entry, never the corrected one", async () => {
+    // 100 DH before; 2 500 × 1 = 2 500 DH now = 25 times.
+    stubs.prisma.stockMovement.findFirst.mockResolvedValue({ quantity: 100, unitPriceHT: 1 });
+    const refused = await patch({ unitPriceHT: "1", reason: "prix relu sur la facture" });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).needsConfirmation).toBe(true);
+    expect(stubs.prisma.stockMovement.findFirst.mock.calls[0][0].where).toEqual({
+      itemId: ITEM.id,
+      type: "ENTREE",
+      unitPriceHT: { gt: 0 },
+      id: { not: "m-1" },
+    });
+    expect((await patch({ unitPriceHT: "1", reason: "prix relu sur la facture", confirmLargeAmount: true })).status).toBe(200);
+    expect(stubs.audit.mock.calls[0][0].metadata).toMatchObject({ largeAmountConfirmed: true });
   });
 });
 
@@ -163,7 +195,7 @@ describe("PATCH /api/stock/movements/[id] — the levels after it", () => {
       ["m-3", 1_700, 1_800],
     ]);
     expect(updates()[0].data).toMatchObject({ quantity: 2_600, unitPriceHT: 0.5, lot: "L-900" });
-    expect(updates()[0].data.note).toMatch(/— Corrigée le \d{2}\/\d{2}\/\d{4} par Magasinier Test : quantité recomptée sur le bon \(quantité 2500 → 2600, prix unitaire HT 800 → 0.5\)$/);
+    expect(updates()[0].data.note).toMatch(/— Corrigée le \d{2}\/\d{2}\/\d{4} par Administrateur : quantité recomptée sur le bon \(quantité 2500 → 2600, prix unitaire HT 800 → 0.5\)$/);
     expect(stubs.tx.stockItem.update).toHaveBeenCalledWith({ where: { id: ITEM.id }, data: { quantity: 1_800 } });
 
     const body = await response.json();
@@ -172,7 +204,7 @@ describe("PATCH /api/stock/movements/[id] — the levels after it", () => {
 
     expect(stubs.audit).toHaveBeenCalledTimes(1);
     expect(stubs.audit.mock.calls[0][0]).toMatchObject({
-      actorId: MAGASINIER.id,
+      actorId: ADMIN.id,
       action: "STOCK_MOVEMENT_CORRECTED",
       entity: "StockItem",
       entityId: ITEM.id,
@@ -254,6 +286,7 @@ describe("POST /api/stock/movements — an unusual entry amount is confirmed (A2
   const entry = { itemId: ITEM.id, type: "ENTREE", movementDate: "2026-11-20" };
 
   beforeEach(() => {
+    stubs.session.current = MAGASINIER;
     stubs.prisma.stockItem.findUnique.mockResolvedValue({ ...ITEM, quantity: 10, minQuantity: 0 });
     stubs.tx.stockItem.updateMany.mockResolvedValue({ count: 1 });
     stubs.tx.stockMovement.create.mockImplementation(async ({ data }: { data: Row }) => ({ id: "m-new", ...data, createdAt: at(5) }));

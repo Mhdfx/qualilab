@@ -179,15 +179,23 @@ const SOF_MARKERS = new Set([0xc0, 0xc1, 0xc2]);
 const OTHER_SOF_MARKERS = new Set([0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 
 type Segment = { marker: number; start: number; end: number };
+/** A piece of the file: a marker segment, or (`marker` null) the entropy-coded data of a scan. */
+type Piece = { marker: number | null; start: number; end: number };
 
 /**
- * The header segments of a JPEG, from SOI to SOS included (`start` at the
- * 0xFF of the marker, `end` past the segment), or null when the structure
- * is broken. The entropy-coded data after SOS is not walked.
+ * The whole structure of a JPEG, from SOI to its FIRST EOI included: every
+ * marker segment (`start` at the 0xFF of the marker, `end` past the segment)
+ * and, after each SOS, the scan's entropy-coded data as its own piece — in
+ * there, 0xFF 0x00 (a stuffed byte) and RST0–7 are data; any other marker
+ * ends the scan (the next scan's tables of a progressive file, EOI). `end`
+ * is past that first EOI: whatever follows it (a second image a phone
+ * appends — MPF, a gain map, a preview — with its own EXIF) is not part of
+ * the image. Null when the structure is broken or there is no EOI.
  */
-function headerSegments(bytes: Uint8Array): { segments: Segment[]; scanStart: number } | null {
+function jpegPieces(bytes: Uint8Array): { pieces: Piece[]; end: number } | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  const segments: Segment[] = [];
+  const pieces: Piece[] = [];
+  let scans = 0;
   let i = 2;
   while (i < bytes.length) {
     if (bytes[i] !== 0xff) return null;
@@ -196,31 +204,67 @@ function headerSegments(bytes: Uint8Array): { segments: Segment[]; scanStart: nu
     while (j < bytes.length && bytes[j] === 0xff) j += 1;
     if (j >= bytes.length) return null;
     const marker = bytes[j];
-    // Markers without a length: TEM, RST0–7. SOI / EOI here: broken.
+    if (marker === 0xd9) {
+      if (scans === 0) return null;
+      pieces.push({ marker, start: i, end: j + 1 });
+      return { pieces, end: j + 1 };
+    }
+    // Markers without a length: TEM, RST0–7. SOI here: broken.
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      segments.push({ marker, start: i, end: j + 1 });
+      pieces.push({ marker, start: i, end: j + 1 });
       i = j + 1;
       continue;
     }
-    if (marker === 0xd8 || marker === 0xd9 || marker === 0x00) return null;
+    if (marker === 0xd8 || marker === 0x00) return null;
     if (j + 2 >= bytes.length) return null;
     const length = (bytes[j + 1] << 8) | bytes[j + 2];
     if (length < 2) return null;
     const end = j + 1 + length;
     if (end > bytes.length) return null;
-    segments.push({ marker, start: i, end });
-    if (marker === 0xda) return { segments, scanStart: end };
+    pieces.push({ marker, start: i, end });
     i = end;
+    if (marker !== 0xda) continue;
+    // The scan's data, up to the next marker that is not data.
+    scans += 1;
+    let k = end;
+    for (;;) {
+      if (k + 1 >= bytes.length) return null;
+      if (bytes[k] !== 0xff) {
+        k += 1;
+        continue;
+      }
+      const next = bytes[k + 1];
+      if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+        k += 2;
+        continue;
+      }
+      break;
+    }
+    if (k > end) pieces.push({ marker: null, start: end, end: k });
+    i = k;
   }
   return null;
+}
+
+/** The header segments of a JPEG, up to its first SOS included, or null when it does not parse to its first EOI. */
+function headerSegments(bytes: Uint8Array): { segments: Segment[] } | null {
+  const walked = jpegPieces(bytes);
+  if (!walked) return null;
+  const segments: Segment[] = [];
+  for (const piece of walked.pieces) {
+    if (piece.marker === null) break;
+    segments.push({ marker: piece.marker, start: piece.start, end: piece.end });
+    if (piece.marker === 0xda) break;
+  }
+  return { segments };
 }
 
 /**
  * Whether the bytes are a JPEG the laboratory keeps, and its size in pixels.
  * Refused: anything that does not start with FF D8 FF and end with FF D9 (a
- * PNG, a WebP, an HTML or SVG page renamed, a truncated upload), a header
- * that does not parse, a JPEG kind no phone writes, and a size outside the
- * bounds. Checked on the bytes, never on the declared type or name.
+ * PNG, a WebP, an HTML or SVG page renamed, a truncated upload), a file
+ * whose structure does not parse from SOI to its first EOI, a JPEG kind no
+ * phone writes, and a size outside the bounds. Checked on the bytes, never on the declared type or name.
  */
 export function sniffJpeg(bytes: Uint8Array, bounds: { min: number; max: number } = SAMPLE_PHOTO_DIMENSIONS): JpegInfo {
   if (bytes.length < 128 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
@@ -258,25 +302,27 @@ function keptSegment(marker: number): boolean {
 }
 
 /**
- * The JPEG without its metadata (see `keptSegment`): the image data is
- * copied unchanged. The phone's re-encoding already drops them; this makes
- * a direct upload through the API just as clean. Idempotent. Call it on
- * bytes `sniffJpeg` accepted; anything else is returned unchanged.
+ * The JPEG without its metadata (see `keptSegment`), in EVERY part of the
+ * file: the header, and between the scans of a progressive file (an APPn or
+ * a comment may sit there too). The image data is copied unchanged, and the
+ * file ends at its first EOI — a second image appended after it (a phone's
+ * MPF picture, gain map or preview, with its own EXIF and GPS) is dropped.
+ * The phone's re-encoding already drops all of it; this makes a direct
+ * upload of an original file through the API just as clean. Idempotent.
+ * Call it on bytes `sniffJpeg` accepted; anything else is returned unchanged.
  */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
-  const header = headerSegments(bytes);
-  if (!header) return bytes;
-  const kept = header.segments.filter((segment) => keptSegment(segment.marker));
-  const size = 2 + kept.reduce((sum, segment) => sum + (segment.end - segment.start), 0) + (bytes.length - header.scanStart);
-  const out = new Uint8Array(size);
+  const walked = jpegPieces(bytes);
+  if (!walked) return bytes;
+  const kept = walked.pieces.filter((piece) => piece.marker === null || keptSegment(piece.marker));
+  const out = new Uint8Array(2 + kept.reduce((sum, piece) => sum + (piece.end - piece.start), 0));
   out[0] = 0xff;
   out[1] = 0xd8;
   let at = 2;
-  for (const segment of kept) {
-    out.set(bytes.subarray(segment.start, segment.end), at);
-    at += segment.end - segment.start;
+  for (const piece of kept) {
+    out.set(bytes.subarray(piece.start, piece.end), at);
+    at += piece.end - piece.start;
   }
-  out.set(bytes.subarray(header.scanStart), at);
   return out;
 }
 
@@ -290,6 +336,19 @@ export type PhotoSweepPlan = {
   /** Leftover « *.tmp » of an interrupted write. */
   temporaryFiles: string[];
 };
+
+/**
+ * How old a file (its mtime) or a row (its createdAt) must be before the
+ * sweep deletes it: an upload writes its files, then its row — while the app
+ * is live, a file without its row yet (or, read the other way round, a row
+ * whose file the walk did not see) is an upload in progress, not an orphan.
+ */
+export const SWEEP_GRACE_MS = 60 * 60 * 1000;
+
+/** Whether something last written at `writtenAtMs` is old enough for the sweep to delete. */
+export function oldEnoughToSweep(writtenAtMs: number, nowMs: number): boolean {
+  return Number.isFinite(writtenAtMs) && nowMs - writtenAtMs > SWEEP_GRACE_MS;
+}
 
 /**
  * What `scripts/sweep-sample-photos.ts` reports: `files` are the paths

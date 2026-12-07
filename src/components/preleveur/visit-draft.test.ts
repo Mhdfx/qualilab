@@ -5,7 +5,9 @@ import {
   draftHasContent,
   lineNumbersByKey,
   linesWithoutPhotos,
+  photosOfLines,
   readableDraft,
+  restoredDraftText,
   restoreLines,
   type VisitDraftForm,
 } from "./visit-draft";
@@ -93,5 +95,17 @@ describe("the lines rebuilt with their photos", () => {
 
   it("numbers the lines as the server does (index + 1): the photos go to « Échantillon N »", () => {
     expect(lineNumbersByKey([{ key: "a" }, { key: "b" }, { key: "c" }])).toEqual({ a: 1, b: 2, c: 3 });
+  });
+});
+
+describe("« Brouillon restauré » — the photos only when some came back", () => {
+  it("counts the restored photos and says so, never « photos comprises » without any", () => {
+    const blob = new Blob(["x"]);
+    const photo = (key: string) => ({ key, full: blob, thumb: blob, width: 1, height: 1, takenAt: 0 });
+    expect(photosOfLines([line({ photos: [photo("p1"), photo("p2")] }), line(), line({ photos: [photo("p3")] })])).toBe(3);
+    expect(photosOfLines([line(), line()])).toBe(0);
+    expect(restoredDraftText(0)).toBe("");
+    expect(restoredDraftText(1)).toBe(", avec 1 photo retrouvée");
+    expect(restoredDraftText(4)).toBe(", avec 4 photos retrouvées");
   });
 });

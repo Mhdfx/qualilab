@@ -11,7 +11,7 @@ const stubs = vi.hoisted(() => {
   const prisma = {
     serie: { findUnique: vi.fn() },
     sample: { count: vi.fn() },
-    sampleLinePhoto: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
+    sampleLinePhoto: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
   };
   const store = {
     writeSamplePhotoFiles: vi.fn(),
@@ -91,6 +91,7 @@ beforeEach(() => {
   stubs.prisma.serie.findUnique.mockResolvedValue({ ...SERIE });
   stubs.prisma.sample.count.mockResolvedValue(2);
   stubs.prisma.sampleLinePhoto.findMany.mockResolvedValue([]);
+  stubs.prisma.sampleLinePhoto.findFirst.mockResolvedValue(null);
   stubs.prisma.sampleLinePhoto.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
     id: data.id,
     slot: data.slot,
@@ -150,6 +151,43 @@ describe("POST /api/series/[id]/lines/[line]/photos", () => {
     const response = await upload(multipart({ file: jpeg(1600, 1200), thumb: jpeg(320, 240) }), params());
     expect(response.status).toBe(409);
     expect(stubs.store.deleteSamplePhotoFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers the photo already stored when the same photo is sent again (200): no file, no slot, no journal line", async () => {
+    const stored = { id: "pstored00000000000000000", slot: 2, width: 1600, height: 1200, createdAt: new Date("2026-12-07T09:00:00Z") };
+    stubs.prisma.sampleLinePhoto.findFirst.mockResolvedValue(stored);
+    const response = await upload(multipart({ file: jpeg(1600, 1200, [GPS]), thumb: jpeg(320, 240) }), params());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: stored.id, slot: 2, lineNumber: 1 });
+    // Looked up on this line, by the SHA-256 of the stripped bytes (the same whatever the metadata).
+    const sha = createHash("sha256").update(jpeg(1600, 1200)).digest("hex");
+    expect(stubs.prisma.sampleLinePhoto.findFirst.mock.calls[0][0].where).toEqual({ serieId: "se1", lineNumber: 1, sha256: sha });
+    expect(stubs.store.writeSamplePhotoFiles).not.toHaveBeenCalled();
+    expect(stubs.prisma.sampleLinePhoto.create).not.toHaveBeenCalled();
+    expect(stubs.audit).not.toHaveBeenCalled();
+  });
+
+  it("resolves a resend to a full line (200) instead of « 6 photos maximum »", async () => {
+    stubs.prisma.sampleLinePhoto.findMany.mockResolvedValue([1, 2, 3, 4, 5, 6].map((slot) => ({ slot })));
+    stubs.prisma.sampleLinePhoto.findFirst.mockResolvedValue({ id: "pstored00000000000000000", slot: 6, width: 1600, height: 1200, createdAt: new Date() });
+    const response = await upload(multipart({ file: jpeg(1600, 1200), thumb: jpeg(320, 240) }), params());
+    expect(response.status).toBe(200);
+    expect(stubs.store.writeSamplePhotoFiles).not.toHaveBeenCalled();
+  });
+
+  it("a third upload racing two others for the same slots still gets a free one (not « full » with 4 free)", async () => {
+    stubs.prisma.sampleLinePhoto.findMany
+      .mockResolvedValueOnce([]) // the « full » check
+      .mockResolvedValueOnce([]) // attempt 1: slot 1, taken by A
+      .mockResolvedValueOnce([{ slot: 1 }]) // attempt 2: slot 2, taken by B
+      .mockResolvedValue([{ slot: 1 }, { slot: 2 }]); // attempt 3: slot 3
+    stubs.prisma.sampleLinePhoto.create
+      .mockRejectedValueOnce(Object.assign(new Error("unique"), { code: "P2002" }))
+      .mockRejectedValueOnce(Object.assign(new Error("unique"), { code: "P2002" }));
+    const response = await upload(multipart({ file: jpeg(1600, 1200), thumb: jpeg(320, 240) }), params());
+    expect(response.status).toBe(201);
+    expect((await response.json()).slot).toBe(3);
+    expect(stubs.store.deleteSamplePhotoFiles).not.toHaveBeenCalled();
   });
 
   it("refuses more than 2 MB announced (413) before reading the body", async () => {

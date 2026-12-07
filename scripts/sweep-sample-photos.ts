@@ -10,7 +10,11 @@
 // DRY RUN BY DEFAULT: it reads and prints, changes nothing.
 //   --apply                    delete the orphan files and the « *.tmp » older than one hour
 //   --delete-rows-without-file also delete the rows whose file is missing (journalled
-//                              SAMPLE_PHOTO_DELETED, actor null, reason « sweep »)
+//                              SAMPLE_PHOTO_DELETED, actor null, reason « sweep »), older than one hour
+// Safe while the app is live: the folder is read BEFORE the rows (a row
+// committed during the walk is always seen), and nothing younger than one
+// hour is deleted (`oldEnoughToSweep`) — an upload writes its files first,
+// then its row.
 //
 // Run locally:   npx tsx scripts/sweep-sample-photos.ts [--apply]
 // Production (from the repository folder on the VPS — the `migrate` service
@@ -23,12 +27,11 @@ import { join, relative, resolve, sep } from "node:path";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { getMariaDbConfig } from "../src/lib/database-url";
-import { photoSweepPlan } from "../src/lib/sample-photos";
+import { oldEnoughToSweep, photoSweepPlan } from "../src/lib/sample-photos";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
 const deleteRows = args.includes("--delete-rows-without-file");
-const TMP_GRACE_MS = 60 * 60 * 1000;
 
 const dir = resolve(process.env.SAMPLE_PHOTO_DIR?.trim() || join(process.cwd(), "storage", "photos"));
 
@@ -52,12 +55,22 @@ async function walk(folder: string): Promise<string[]> {
 async function main() {
   const prisma = new PrismaClient({ adapter: new PrismaMariaDb(getMariaDbConfig()) });
   try {
-    const [files, rows] = await Promise.all([
-      walk(dir),
-      prisma.sampleLinePhoto.findMany({
-        select: { id: true, storageKey: true, serieId: true, lineNumber: true, slot: true, sha256: true, takenById: true, serie: { select: { serialNumber: true } } },
-      }),
-    ]);
+    // The folder first, then the rows: an upload's row is written after its
+    // files, so a row committed during the walk is in this read.
+    const files = await walk(dir);
+    const rows = await prisma.sampleLinePhoto.findMany({
+      select: {
+        id: true,
+        storageKey: true,
+        serieId: true,
+        lineNumber: true,
+        slot: true,
+        sha256: true,
+        takenById: true,
+        createdAt: true,
+        serie: { select: { serialNumber: true } },
+      },
+    });
     const plan = photoSweepPlan(files, rows);
     console.log(`Dossier des photos : ${dir}`);
     console.log(`${rows.length} photo(s) en base, ${files.length} fichier(s) sur le disque.`);
@@ -73,22 +86,26 @@ async function main() {
     }
 
     let removed = 0;
-    for (const file of plan.orphanFiles) {
+    let recent = 0;
+    for (const file of [...plan.orphanFiles, ...plan.temporaryFiles]) {
+      const info = await stat(join(dir, file)).catch(() => null);
+      if (!info) continue;
+      // An upload may be in progress (its files are written before its row): only the old ones.
+      if (!oldEnoughToSweep(info.mtimeMs, Date.now())) {
+        recent += 1;
+        continue;
+      }
       await rm(join(dir, file), { force: true });
       removed += 1;
     }
-    for (const file of plan.temporaryFiles) {
-      const info = await stat(join(dir, file)).catch(() => null);
-      // A write may be in progress: only the old ones.
-      if (info && Date.now() - info.mtimeMs > TMP_GRACE_MS) {
-        await rm(join(dir, file), { force: true });
-        removed += 1;
-      }
-    }
     console.log(`\n${removed} fichier(s) supprimé(s).`);
+    if (recent > 0) console.log(`${recent} fichier(s) de moins d'une heure laissé(s) en place (envoi peut-être en cours).`);
 
     if (deleteRows && plan.rowsWithoutFile.length > 0) {
-      const ids = new Set(plan.rowsWithoutFile.map((row) => row.id));
+      const createdAt = new Map(rows.map((row) => [row.id, row.createdAt.getTime()]));
+      const ids = new Set(
+        plan.rowsWithoutFile.filter((row) => oldEnoughToSweep(createdAt.get(row.id) ?? Number.NaN, Date.now())).map((row) => row.id)
+      );
       for (const row of rows.filter((r) => ids.has(r.id))) {
         await prisma.sampleLinePhoto.deleteMany({ where: { id: row.id } });
         await prisma.auditLog.create({

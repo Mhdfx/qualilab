@@ -12,7 +12,7 @@ export const metadata = { title: "Stock" };
 
 export default async function StockPage() {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("MAGASINIER", "ADMIN");
   const settings = await loadAchatSettings();
   const now = new Date();
   const rows = await loadStockOverview({ expiryWarningDays: settings.expiryWarningDays, now });
@@ -38,6 +38,7 @@ export default async function StockPage() {
         locations={knownLocations(rows)}
         today={labDayOf(now)}
         expiryWarningDays={settings.expiryWarningDays}
+        canCorrect={session.role === "ADMIN"}
       />
     </div>
   );
