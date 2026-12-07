@@ -350,6 +350,8 @@ model User {
   eilCampaigns         EilCampaign[]        @relation("EilCreatedBy")
   /// Lot 4H, H5 — the client prices this user last set by hand.
   clientPrices         ClientPrice[]        @relation("ClientPriceUpdatedBy")
+  /// Lot 8, B1 — the « Photos du prélèvement » this user added.
+  samplePhotos         SampleLinePhoto[]    @relation("SampleLinePhotoTakenBy")
 
   @@index([role])
   @@index([clientId])
@@ -998,6 +1000,8 @@ model Serie {
   receivedBy         User?        @relation("SerieReceivedBy", fields: [receivedById], references: [id])
   receivedAt         DateTime?
   samples            Sample[]
+  /// Lot 8, B1 — « Photos du prélèvement », per line (`SampleLinePhoto`).
+  linePhotos         SampleLinePhoto[]
 
   // ---- Lot 3E, N1 — contrôle officiel / autocontrôle (RETOUR-LABO-28-10.md
   // §3.2, O-6). Separate from the commercial `cadre` (V1 of 07/10 stands):
@@ -1022,6 +1026,42 @@ model Serie {
   @@index([year])
   // Réception history, by the day the série was received.
   @@index([receivedAt])
+}
+
+/// Lot 8, B1 (LOT8-AVANCEMENT.md §3) — « Photos du prélèvement »: up to six
+/// photos of one sample line of a visit (the bottle, the product, the place),
+/// taken by the préleveur on his phone. Attached to the LINE (série + line
+/// number), never to a Sample: the M / P twins of one line share the item
+/// photographed. The image itself lives on disk (`SAMPLE_PHOTO_DIR`, at
+/// `storageKey` + « .jpg » / « .thumb.jpg » — sample-photo-store.ts), never
+/// in the database: the daily dump stays small, the photo folder has its own
+/// snapshot (scripts/backup-db.sh). Never shown to the bench, the portal or
+/// a PDF (sample-photos.ts, sample-photo-guards.test.ts).
+model SampleLinePhoto {
+  id          String   @id
+  serieId     String
+  serie       Serie    @relation(fields: [serieId], references: [id], onDelete: Cascade)
+  lineNumber  Int
+  /// 1..6: the unique (serieId, lineNumber, slot) caps a line at six photos
+  /// even when two uploads race.
+  slot        Int
+  /// Always « image/jpeg »: the phone re-encodes, the server checks the bytes.
+  contentType String   @db.VarChar(32)
+  bytes       Int
+  thumbBytes  Int
+  width       Int
+  height      Int
+  /// SHA-256 of the stored file (after the metadata strip), hex.
+  sha256      String   @db.Char(64)
+  /// « AAAA/MM/<id> », built from the id and the date only — never user input.
+  storageKey  String   @db.VarChar(191)
+  takenById   String
+  takenBy     User     @relation("SampleLinePhotoTakenBy", fields: [takenById], references: [id])
+  createdAt   DateTime @default(now())
+
+  /// Also the lookup of a série's / a line's photos (its leading columns).
+  @@unique([serieId, lineNumber, slot])
+  @@index([takenById])
 }
 
 /// A client's sampling site (a restaurant of a chain, a plant…).

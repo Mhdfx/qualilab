@@ -3,12 +3,15 @@ import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseLabNumber, type CounterKind } from "@/lib/counters";
+import { deleteSamplePhotoFiles } from "@/lib/sample-photo-store";
 
 /**
  * Go-live tool (DEPLOY.md): removes the demonstration clients and everything
  * that hangs off them — séries, samples, results, reports, invoices, e-mail
  * logs, memory, the old software's history imported and its links (lot 5B,
- * counted in the dry run) — then brings the yearly counters back to the highest number
+ * counted in the dry run), the « Photos du prélèvement » (lot 8: the rows
+ * cascade with the séries, the files go after the commit) — then brings the
+ * yearly counters back to the highest number
  * still in use. ADMIN only, explicit client ids, a dry run first, the word
  * « SUPPRIMER » to commit, one journal entry. The journal itself is never
  * touched: what happened stays written. No screen on purpose — a single
@@ -47,11 +50,12 @@ export async function POST(request: Request) {
   if (clients.length !== clientIds.length) {
     return NextResponse.json({ error: "Un des clients est introuvable." }, { status: 404 });
   }
-  const [series, reports, emailLogs, invoices] = await Promise.all([
+  const [series, reports, emailLogs, invoices, photos] = await Promise.all([
     prisma.serie.findMany({ where: { clientId: { in: clientIds } }, select: { serialNumber: true }, orderBy: { createdAt: "asc" } }),
     prisma.report.count({ where: { sample: { clientId: { in: clientIds } } } }),
     prisma.emailLog.count({ where: { report: { sample: { clientId: { in: clientIds } } } } }),
     prisma.invoice.findMany({ where: { clientId: { in: clientIds } }, select: { number: true } }),
+    prisma.sampleLinePhoto.findMany({ where: { serie: { clientId: { in: clientIds } } }, select: { storageKey: true } }),
   ]);
   const summary = {
     clients: clients.map((c) => ({ id: c.id, name: c.name, ...c._count })),
@@ -59,6 +63,7 @@ export async function POST(request: Request) {
     reports,
     emailLogs,
     invoices: invoices.map((i) => i.number),
+    samplePhotos: photos.length,
   };
   if (mode === "analyse") return NextResponse.json({ mode, ...summary });
   if (body.confirm !== CONFIRM) {
@@ -101,12 +106,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "La suppression a échoué — rien n'a été supprimé." }, { status: 500 });
   }
 
+  // The photos' rows went with their séries (cascade): their files go now.
+  // A file that resists is left for scripts/sweep-sample-photos.ts.
+  let photoFilesLeft = 0;
+  for (const photo of photos) {
+    if (!(await deleteSamplePhotoFiles(photo.storageKey))) photoFilesLeft += 1;
+  }
+
   await logAudit({
     actorId: session.id,
     action: "DEMO_DATA_PURGED",
     entity: "Client",
     entityId: null,
-    metadata: { ...summary, counters },
+    metadata: { ...summary, counters, photoFilesLeft },
   });
-  return NextResponse.json({ mode, ...summary, counters });
+  return NextResponse.json({ mode, ...summary, counters, photoFilesLeft });
 }

@@ -30,6 +30,10 @@ const SLICE_ACTION_LABELS = {
   PORTAL_LOGIN: "Connexion au portail client",
   // Lot 8 (A3) — « Corriger l'entrée » (prix, quantité, lot, péremption, unité) avec motif.
   STOCK_MOVEMENT_CORRECTED: "Entrée de stock corrigée",
+  // Lot 8, B1 — « Photos du prélèvement ».
+  SAMPLE_PHOTO_ADDED: "Photo du prélèvement ajoutée",
+  SAMPLE_PHOTO_VIEWED: "Photo du prélèvement consultée",
+  SAMPLE_PHOTO_DELETED: "Photo du prélèvement supprimée",
 } satisfies Record<AuditAction, string>;
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {

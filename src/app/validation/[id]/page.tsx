@@ -54,6 +54,8 @@ import { withEarlyAlerts } from "@/lib/alert-log-samples";
 import { ACCREDITATION_LOGO_BY_HAND, SERIES_VALIDATION } from "@/lib/lab-proposals";
 import { serieBatchCounts } from "@/lib/serie-validation";
 import { SerieBatchActions } from "@/components/validation/SerieBatchActions";
+import { seriePhotosFor } from "@/lib/sample-photos-server";
+import { LinePhotoThumbs } from "@/components/photos/LinePhotoThumbs";
 
 /** The sends listed under « Envois » (newest first). */
 const SENDS_SHOWN = 20;
@@ -224,7 +226,7 @@ export default async function ValidationDetailPage({
 
   // « Réglementation en vigueur » (slice I): proposed from what is known,
   // confirmed or changed by the validator.
-  const [regulations, settings, signedProtocols, timeline, reportSends, earlyAlerts, held, serieSamples, logoUploaded, takenAt] = await Promise.all([
+  const [regulations, settings, signedProtocols, timeline, reportSends, earlyAlerts, held, serieSamples, logoUploaded, takenAt, linePhotos] = await Promise.all([
     prisma.regulation.findMany({ where: { active: true }, select: { id: true, title: true }, orderBy: [{ sortOrder: "asc" }, { title: "asc" }] }),
     getLabSettings(),
     // Whether the visit's signed protocol was photographed — counted, never
@@ -265,6 +267,9 @@ export default async function ValidationDetailPage({
     // an administrator handed the sample over with its readings (J7),
     // `assignedAt` stays the start of the analyses, never B's take.
     holderTakenAtOf(sample),
+    // « Photos du prélèvement » of this sample's line (lot 8, B3): metadata
+    // only, the thumbnails and images come from /api/sample-photos/[photoId].
+    seriePhotosFor(session.role, sample.serieId, sample.lineNumber),
   ]);
   const accreditationLogo = logoUploaded
     ? accreditationLogoRule(sample.results.map((result) => result.parameter.accreditation))
@@ -540,6 +545,12 @@ export default async function ValidationDetailPage({
                 {sample.lieu}
               </Field>
             </dl>
+
+            {linePhotos.length > 0 && (
+              <div className="mt-4">
+                <LinePhotoThumbs lineNumber={sample.lineNumber} photos={linePhotos} />
+              </div>
+            )}
 
             {protocolPhotoHref && (
               <p className="mt-4 text-sm">

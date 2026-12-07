@@ -57,6 +57,12 @@ RUN npm run build
 
 FROM node:22-slim AS run
 WORKDIR /app
+# The non-root user the container runs as, with its uid / gid PINNED to 997
+# (lot 8, B4): the host folders mounted into the container (the photos, the
+# backup journal) are chowned to 997 on the VPS, so the number must never
+# change with the base image. Created before any apt-get install, while the
+# slim image has no other system account that could take 997.
+RUN groupadd --system --gid 997 qualilab   && useradd --system --uid 997 --gid qualilab --create-home qualilab
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 # Laboratory wall clock (compose can override with TZ).
@@ -87,11 +93,13 @@ COPY --from=build /app/node_modules/dotenv ./node_modules/dotenv
 # complete package.
 COPY --from=build /app/node_modules/playwright-core ./node_modules/playwright-core
 
-# Run as a non-root user: the container serves health data.
-RUN useradd --system --create-home qualilab
+# Run as a non-root user (created above, uid 997): the container serves health data.
 # Next 16.4 creates .next/cache at start (« EACCES mkdir /app/.next/cache » as
 # an unhandled rejection otherwise); only this folder is writable, the code stays root's.
-RUN mkdir -p /app/.next/cache && chown qualilab:qualilab /app/.next/cache
+# /app/storage/photos: the « Photos du prélèvement » (SAMPLE_PHOTO_DIR), a
+# host folder mounted over it by docker-compose.yml — created here so the
+# app can write even when nothing is mounted.
+RUN mkdir -p /app/.next/cache /app/storage/photos   && chown qualilab:qualilab /app/.next/cache /app/storage /app/storage/photos
 USER qualilab
 
 EXPOSE 3000

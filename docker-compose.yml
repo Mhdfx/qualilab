@@ -82,10 +82,16 @@ services:
       # The backups' journal (RETOUR-LABO-28-10.md L2), written by
       # scripts/backup-db.sh and read by Administration → « Sauvegardes ».
       BACKUP_JOURNAL_PATH: /app/backup-journal/backup-journal.csv
-    # Read-only: the app reads the journal, never a dump (only the journal
-    # directory is mounted, not the dumps beside it).
+      # « Photos du prélèvement » (lot 8, B4): the files, on the host folder
+      # mounted below — never in the database. The backup snapshots it daily.
+      SAMPLE_PHOTO_DIR: /app/storage/photos
     volumes:
+      # Read-only: the app reads the journal, never a dump (only the journal
+      # directory is mounted, not the dumps beside it).
       - ${BACKUP_DIR:-/var/backups/qualilab}/journal:/app/backup-journal:ro
+      # Read-write, owned by the container's uid 997 on the host (Dockerfile):
+      #   mkdir -p /var/lib/qualilab/photos && chown 997:997 /var/lib/qualilab/photos && chmod 750 /var/lib/qualilab/photos
+      - ${SAMPLE_PHOTO_HOST_DIR:-/var/lib/qualilab/photos}:/app/storage/photos
     ports:
       - "127.0.0.1:3000:3000"
     # Migrations already ran (migrate service above), so: just serve.

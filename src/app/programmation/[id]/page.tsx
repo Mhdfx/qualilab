@@ -51,6 +51,8 @@ import { serieNeighbours } from "@/lib/serie-neighbours";
 import { benchHolder } from "@/components/programmation/programme-sheet-logic";
 import type { ProgrammeResponse } from "@/components/programmation/programme-sheet-types";
 import type { ProgrammeReferentialWire } from "@/components/programmation/programme-referential-wire";
+import { seriePhotosFor } from "@/lib/sample-photos-server";
+import { LinePhotoThumbs } from "@/components/photos/LinePhotoThumbs";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   // Metadata renders alongside the layout's redirect: the sample's blind
@@ -110,7 +112,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   const row = await programmeSampleOf(id);
   if (!row) notFound();
 
-  const [referential, settings, identity, held, delays, siblings, takenAt] = await Promise.all([
+  const [referential, settings, identity, held, delays, siblings, takenAt, linePhotos] = await Promise.all([
     // The catalogue prices (section 7) for the administrator only: the
     // responsable des paramètres sees no price (the owner's rule of 25/10).
     loadProgrammeReferential(row, { withPrices: seesBilling(session.role) }),
@@ -131,6 +133,9 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
     row.technicianId && row.assignedAt
       ? holderTakenAtOf({ id: row.id, technicianId: row.technicianId, assignedAt: row.assignedAt })
       : Promise.resolve(null),
+    // « Photos du prélèvement » of the line (lot 8): none for the responsable
+    // des paramètres while `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` is off (no query).
+    seriePhotosFor(session.role, row.serie.id, row.lineNumber),
   ]);
   if (!identity) notFound();
   const heldInvoice = held.get(id) ?? null;
@@ -315,6 +320,12 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
             />
 
             <ReceptionObservation note={identity.receptionNote} />
+
+            {linePhotos.length > 0 && (
+              <div className="mt-4">
+                <LinePhotoThumbs lineNumber={row.lineNumber} photos={linePhotos} />
+              </div>
+            )}
           </Card>
         </div>
 

@@ -104,6 +104,9 @@ type LineEditorProps = {
   /** The T° au prélèvement carries the required star: a food, a water or a
    *  surface on the visit (28/10, I2 — `visitRequiresSamplingTemperature`). */
   productTemperatureRequired?: boolean;
+  /** Under « Remarques / composition »: the préleveur's « Photos du
+   *  prélèvement » (lot 8, B2). Absent at the counter (DepositForm). */
+  photoSlot?: React.ReactNode;
 };
 
 const UNIT_CHOICES = [1, 3, 5, 9];
@@ -289,6 +292,7 @@ export function LineEditor({
   chimieQuantity,
   ambientRequired = false,
   productTemperatureRequired = false,
+  photoSlot,
 }: LineEditorProps) {
   const kind: LineKind = line.lineKind;
   const number = index + 1;
@@ -988,6 +992,8 @@ export function LineEditor({
               className="input-field px-4"
             />
           </Field>
+
+          {photoSlot}
         </div>
       </div>
     </Card>

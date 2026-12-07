@@ -660,3 +660,28 @@ export const PURCHASE_JOURNAL_LAB_LAYOUT = true;
  * (`paysInCurrency`, purchase-invoice.ts).
  */
 export const WITHHOLDING_ANSWER_PER_INVOICE = true;
+
+/**
+ * Lot 8, B5 (LOT8-AVANCEMENT.md §3, Q5) — « Caméra en direct » in the
+ * « Photos du prélèvement » block: a live preview of the phone's camera
+ * (`getUserMedia`) with a shutter button, beside « Appareil photo » (the
+ * phone's own camera app) and « Joindre photo » (the gallery). OFF: the
+ * production server answers over plain HTTP, where a browser refuses the
+ * live camera (no secure context), and every response forbids it
+ * (`Permissions-Policy: camera=()`, next.config.ts). The button then shows
+ * disabled, « Disponible après passage du site en HTTPS ». To turn it on:
+ * HTTPS with a domain, `camera=(self)` in next.config.ts's Permissions-Policy,
+ * then this switch — the screen also checks `window.isSecureContext` itself.
+ */
+export const LIVE_CAMERA = false;
+
+/**
+ * Lot 8, Q3 (LOT8-AVANCEMENT.md §4) — does the responsable des paramètres
+ * (PROGRAMMATEUR) see the « Photos du prélèvement »? He already reads the
+ * client's name and the line's remarks on the programme sheet. OFF until the
+ * laboratory answers: the photo routes refuse him (403) and no screen of his
+ * shows them. ON: he views them (never adds nor deletes) — the routes' guards
+ * already name him, `canSeeSamplePhotos` decides. The bench (TECHNICIEN),
+ * the accounting, the stock and the portal never see them, whatever this says.
+ */
+export const PROGRAMMATEUR_SEES_SAMPLE_PHOTOS = false;

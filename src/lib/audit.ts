@@ -38,6 +38,12 @@ export const AUDIT_ACTIONS = {
    * metadata `{ name, movementId, day, reason, changes, before, after, level, relevelled }`.
    */
   STOCK_MOVEMENT_CORRECTED: "STOCK_MOVEMENT_CORRECTED",
+  /** Lot 8, B1 — a « Photo du prélèvement » added — metadata `{ serialNumber, lineNumber, slot, bytes, sha256 }`. */
+  SAMPLE_PHOTO_ADDED: "SAMPLE_PHOTO_ADDED",
+  /** Its full-size image opened (a thumbnail is not journalled) — metadata `{ serialNumber, lineNumber, slot }`. */
+  SAMPLE_PHOTO_VIEWED: "SAMPLE_PHOTO_VIEWED",
+  /** Deleted — metadata `{ serialNumber, lineNumber, slot, sha256, takenById }`. */
+  SAMPLE_PHOTO_DELETED: "SAMPLE_PHOTO_DELETED",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

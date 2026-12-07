@@ -25,6 +25,16 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * « Photos du prélèvement » (lot 8, B1): an image opened on its own must not
+ * be able to run anything, whatever bytes it holds — no source at all, a
+ * sandbox, never framed. Declared here because a header set by the route is
+ * replaced by the one of `/:path*` above (the last matching rule wins).
+ */
+const SAMPLE_PHOTO_CSP = [
+  { key: "Content-Security-Policy", value: "default-src 'none'; sandbox; frame-ancestors 'none'" },
+];
+
 const productionHeaders = [
   {
     key: "Strict-Transport-Security",
@@ -68,6 +78,7 @@ const nextConfig: NextConfig = {
             ? [...securityHeaders, ...productionHeaders]
             : securityHeaders,
       },
+      { source: "/api/sample-photos/:path*", headers: SAMPLE_PHOTO_CSP },
       { source: "/qualilab-logo.png", headers: LOGO_CACHE },
       { source: "/qualilab-logo-nobg.png", headers: LOGO_CACHE },
     ];
