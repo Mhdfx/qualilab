@@ -91,7 +91,7 @@
 | **C3** | Clean up the 06/12 recette | Remove or exclude the 3 TEST invoices + 2 TEST suppliers | ✅ already done on 06/12 08:08 by `v25-lot7-prod`'s own clean-up (3 invoices ANNULEE, 0 payment, 2 suppliers archived; reason « TEST UI — recette V25 du lot 7 »); checked 07/12: out of every export and total |
 | **Q** | Tests + review | Unit tests (roles, limits, importer, valuation), `tsc`, lint, build, hostile review of the fix commit | ✅ gates on the merged tree; hostile review done (14 findings, all real, all fixed — see Journal 07/12 01:32–01:55) |
 | **D** | Deploy + prod recette | Tag + dump before, deploy, migration, recette on « TEST UI » data only (photos in mobile emulation; **real phone test by the owner**), then delete the test data | ✅ deployed 07/12 (prod `3597b4f`, tag `v1.13-avant-lot8`, dump `qualilab_avant-lot8.sql.gz`), deploy checks 16/16, recette A 37/37 · B 51/51 · C 27/27, smoke 11/11 + 38/38 + walk 11/12 (the miss is the check's own error), hostile re-check PRÊT (photo routes 20/20); 🟡 real phones (owner) |
-| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | ✅ DEPLOY « Lot 8 », HANDOFF and this Journal updated after the deploy (07/12); notification ⏳ |
+| **E** | Docs + notification | HANDOFF, DEPLOY, this file; phone notification to the owner | ✅ DEPLOY « Lot 8 », HANDOFF and this Journal updated after the deploy (07/12); notification ✅ (07/12 03:36) |
 
 ## 4. Open questions (owner or lab)
 
@@ -202,3 +202,16 @@
 - HTTP (`.ui-tests/lot8-verif/v29-lot8-verif-prod.mjs`, 20/20): health ok, /login 200; anonymous 401 and **tech1 / compta1 403** on `GET /api/sample-photos/x` (full and thumb), `DELETE`, `GET`/`POST /api/series/<107/26>/lines/1/photos`; recep1 404 / 200 (route live); CSP `default-src 'none'; sandbox; frame-ancestors 'none'`.
 - Logs since the deploy: app 0 error / exception / EACCES / unhandled, db 0 `[ERROR]`, nginx 0 × 5xx. Backup: cron line `0 2 * * * root … backup-db.sh` in place, cron active, root reads the photo folder, rsync present, journal's last line `ok` « photos : 0 photo(s), 4 Ko (photos/2026-12-07_0322) » → tonight's 02:00 run snapshots the photos.
 - **Still open:** real Android + iPhone test (owner, DEPLOY « Lot 8 » 5 B); BP 55mm (Q1) and S22 (C2) wait for the laboratory; send `lignes-non-reprises-2026-12-07.xlsx` + F-12…F-16 (4.4); `BACKUP_REMOTE` (Q6); demo panel removal (owner).
+
+### 07/12 02:49–03:46 — lab deliverables written and sent
+- 02:49–03:28: 4 PDFs + 2 xlsx written in `backups/lot8-livrables/` (git-ignored): « Réponse au 06-12 (lot 8) », « Guide photos du prélèvement », « Point d'avancement au 07-12-2026 », « Historique du projet (juin–décembre 2026) », « Lignes non reprises - Journal Achat 2026.xlsx », « Groupes ONSSA à valider.xlsx ». They include F-12…F-16.
+- ≈03:08: the owner tested the photos from his phone. He used a **real client** by mistake: série 108/26 (sample 108/26-1, status PRELEVE, not received, not invoiced), with 2 photos. The cleanup (delete the 2 photos as reception, cancel the sample) **waits for the owner's OK**. Until then the line sits in the lab's reception queue.
+- 03:36–03:38: all 6 files sent to the lab on WhatsApp. 03:43–03:46: one quoted reply per file listing what we expect from it. Owner notified.
+- **Still open after sending:**
+  - Q8: the lab's « PROPOSITION_ROLES_PRIVILEGES_CLIENT_2026-12-06.pdf » and its voice notes are still not read or answered, yet the Réponse PDF promises « une réponse séparée ».
+  - Real Android + iPhone test on « TEST UI »: the Avancement PDF says « fait par nos soins ».
+  - The 108/26 cleanup.
+  - Lab answers: Q1–Q7, S22, the rest of §7.
+  - `BACKUP_REMOTE`.
+  - Demo panel removal.
+- **Older defect (lot 6, logged by the re-check, not fixed):** some refused stock-import entry rows still let the sheet's « Stock » set the level: no date, unreadable date, future date, or dated before the article's last movement. Goods refused this way and then typed by hand would be counted twice. Fix in a later lot.
