@@ -7,9 +7,19 @@ import type { ValueOutlier } from "@/lib/stock";
  * Lot 8 (A2) — « Valeur à vérifier »: the articles that weigh more than half
  * of the stock's value and more than 100 000 DH (`stockTotals().outliers`),
  * on the magasin's dashboard and on the stock page. Server- and client-safe
- * (no hooks). Nothing when there is none.
+ * (no hooks). Nothing when there is none. « Corriger » is the administrator's
+ * (`PATCH /api/stock/movements/[id]`): the magasinier is told to ask for it.
  */
-export function StockValueNotice({ outliers, stockHref }: { outliers: ValueOutlier[]; stockHref?: string }) {
+export function StockValueNotice({
+  outliers,
+  stockHref,
+  canCorrect,
+}: {
+  outliers: ValueOutlier[];
+  stockHref?: string;
+  /** The viewer is the administrator (the only one who sees « Corriger »). */
+  canCorrect: boolean;
+}) {
   if (outliers.length === 0) return null;
   return (
     <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -24,8 +34,10 @@ export function StockValueNotice({ outliers, stockHref }: { outliers: ValueOutli
         </span>
       </p>
       <p className="mt-1 pl-6 text-amber-800">
-        Une entrée a peut-être été saisie dans la mauvaise unité (le prix d&apos;un carton pour des pièces). Ouvrez l&apos;historique de l&apos;article
-        et corrigez l&apos;entrée avec « Corriger ».
+        Une entrée a peut-être été saisie dans la mauvaise unité (le prix d&apos;un carton pour des pièces).{" "}
+        {canCorrect
+          ? "Ouvrez l'historique de l'article et corrigez l'entrée avec « Corriger »."
+          : "Vérifiez-la dans l'historique de l'article et demandez à l'administrateur de la corriger (« Corriger »)."}
         {stockHref && (
           <>
             {" "}

@@ -4,7 +4,7 @@ import { AUDIT_ACTIONS, logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { toMoney } from "@/lib/money";
 import { isLockConflict } from "@/lib/billing";
-import { NOTES_MAX, validateMovementCorrection, type EntryAsRecorded } from "@/lib/achat-validation";
+import { CORRECTION_TRACE_PREFIX, NOTES_MAX, validateMovementCorrection, type EntryAsRecorded } from "@/lib/achat-validation";
 import { formatDateOnly, isoDayOf, parseIsoDay } from "@/lib/date-only";
 import { labDayOf } from "@/lib/lab-time";
 import { entryAmount, isLowStock, replayLevels, type Relevelled } from "@/lib/stock";
@@ -97,7 +97,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
   const correction = validated.value;
   const today = labDayOf(new Date());
-  const trace = `Corrigée le ${formatDateOnly(parseIsoDay(today) as Date)} par ${session.name} : ${correction.reason} (${correction.changes.join(", ")})`;
+  const trace = `${CORRECTION_TRACE_PREFIX}${formatDateOnly(parseIsoDay(today) as Date)} par ${session.name} : ${correction.reason} (${correction.changes.join(", ")})`;
 
   let outcome: Outcome;
   try {

@@ -45,7 +45,7 @@ export const metadata = { title: "Achat & Stock" };
 
 export default async function MagasinPage() {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("MAGASINIER", "ADMIN");
   const settings = await loadAchatSettings();
   const now = new Date();
   const today = labDayOf(now);
@@ -102,7 +102,7 @@ export default async function MagasinPage() {
         subtitle="Suivez le stock du laboratoire, les fournisseurs et leurs échéances de paiement."
       />
 
-      <StockValueNotice outliers={totals.outliers} stockHref="/magasin/stock" />
+      <StockValueNotice outliers={totals.outliers} stockHref="/magasin/stock" canCorrect={session.role === "ADMIN"} />
 
       <section aria-label="Indicateurs" className="mb-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

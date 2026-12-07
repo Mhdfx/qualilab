@@ -134,7 +134,7 @@ export function StockManager({
         </button>
       </div>
 
-      <StockValueNotice outliers={totals.outliers} />
+      <StockValueNotice outliers={totals.outliers} canCorrect={canCorrect} />
 
       {creating && (
         <ItemForm

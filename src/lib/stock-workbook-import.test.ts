@@ -606,7 +606,7 @@ describe("importKey — an edited row keeps its fingerprint (constat 5)", () => 
         line: 3,
         message:
           "Ligne modifiée depuis l'import précédent (lot vide → L-7, prix unitaire HT vide → 130) — non réimportée, à vérifier : " +
-          "si besoin, corrigez l'entrée avec « Corriger » dans l'historique de l'article (page Stock).",
+          "si besoin, faites corriger l'entrée par l'administrateur (« Corriger » dans l'historique de l'article, page Stock).",
       },
     ]);
     expect(plan.totals).toMatchObject({ movements: 0, skipped: 2, changed: 1 });

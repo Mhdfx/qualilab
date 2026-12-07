@@ -967,7 +967,7 @@ export function planStockWorkbook(
           message:
             `Ligne modifiée depuis l'import précédent (${changes.join(", ")}) — non réimportée, à vérifier : ` +
             (movement.type === "ENTREE"
-              ? "si besoin, corrigez l'entrée avec « Corriger » dans l'historique de l'article (page Stock)."
+              ? "si besoin, faites corriger l'entrée par l'administrateur (« Corriger » dans l'historique de l'article, page Stock)."
               : "si besoin, corrigez le niveau par un ajustement d'inventaire (page Stock)."),
         });
       }

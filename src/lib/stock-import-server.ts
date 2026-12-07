@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./prisma";
 import { AUDIT_ACTIONS } from "./audit";
+import { CORRECTION_TRACE_PREFIX } from "./achat-validation";
 import { toMoney } from "./money";
 import { isoDayOf } from "./date-only";
 import { labDayOf } from "./lab-time";
@@ -38,7 +39,7 @@ export async function planFromDatabase(parsed: StockWorkbook, today: string): Pr
     wanted.has(headerKey(item.name))
   );
   const ids = items.map((item) => item.id);
-  const [hand, dated, undated, corrections] = ids.length
+  const [hand, dated, undated, corrections, tracedEntries] = ids.length
     ? await Promise.all([
         prisma.stockMovement.groupBy({ by: ["itemId"], where: { itemId: { in: ids }, importKey: null }, _count: { _all: true } }),
         prisma.stockMovement.groupBy({ by: ["itemId"], where: { itemId: { in: ids }, movementDate: { not: null } }, _max: { movementDate: true } }),
@@ -49,10 +50,17 @@ export async function planFromDatabase(parsed: StockWorkbook, today: string): Pr
           select: { entityId: true },
           distinct: ["entityId"],
         }),
+        // …and by the trace the correction writes in the entry's note, in its own
+        // transaction: the journal line above is written after it and may fail.
+        prisma.stockMovement.findMany({
+          where: { itemId: { in: ids }, type: "ENTREE", note: { contains: CORRECTION_TRACE_PREFIX } },
+          select: { itemId: true },
+          distinct: ["itemId"],
+        }),
       ])
-    : [[], [], [], []];
+    : [[], [], [], [], []];
   const handBy = new Map(hand.map((row) => [row.itemId, row._count._all]));
-  const corrected = new Set(corrections.map((row) => row.entityId));
+  const corrected = new Set<string | null>([...corrections.map((row) => row.entityId), ...tracedEntries.map((row) => row.itemId)]);
   const lastDay = new Map<string, string>();
   for (const row of dated) if (row._max.movementDate) lastDay.set(row.itemId, isoDayOf(row._max.movementDate));
   for (const row of undated) {

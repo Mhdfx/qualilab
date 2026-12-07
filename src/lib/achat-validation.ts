@@ -718,6 +718,15 @@ export type CleanCorrection = {
 export const CORRECTION_REASON_MAX = 1000;
 
 /**
+ * How a corrected entry's note records its correction (« … — Corrigée le
+ * JJ/MM/AAAA par <nom> : <motif> (<changements>) »), written in the same
+ * transaction as the correction. The stock-workbook import reads it (with
+ * the journal's STOCK_MOVEMENT_CORRECTED, which is written after the
+ * transaction and may fail) to leave a corrected article alone.
+ */
+export const CORRECTION_TRACE_PREFIX = "Corrigée le ";
+
+/**
  * « Corriger l'entrée » as typed (`PATCH /api/stock/movements/[id]`): a
  * field left out keeps its value; an empty price, lot or expiry clears it;
  * the quantity stays a positive number; the unit, when given, renames the
