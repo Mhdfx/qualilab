@@ -586,6 +586,21 @@ pas d'interrupteur.
 | F-10 | Quelles devises pour les fournisseurs internationaux (EUR, USD, autres) ? | liste ouverte de codes ISO, EUR proposé |
 | F-11 | Le taux de retenue doit-il pouvoir être modifié à la main sur une facture ? | non : il découle de la réponse Oui / Non |
 
+Ajouts du 07/12 (lot 8, `LOT8-AVANCEMENT.md` §3 C4) — points ouverts par la
+fiche d'arbitrage du laboratoire du 06/12 qui ne figuraient pas encore
+ci-dessus (ESPÈCE / CAISSE, statut partiel, formules, échéances, devises :
+déjà F-2, F-4, F-5, F-6, F-10). Aucun montant ni nom réel ici : les lignes
+concernées sont dans le fichier « Lignes non reprises » (bouton de l'analyse
+de l'import, lot 8 C1), remis au laboratoire.
+
+| # | Question | Défaut construit |
+|---|---|---|
+| F-12 | **Même fournisseur ?** Les deux noms de fournisseur que votre fiche d'arbitrage du 06/12 rapproche (son point « même fournisseur ? » ; noms dans la fiche, pas ici — dépôt public) : une seule société écrite de deux façons, ou deux fournisseurs ? | deux fournisseurs distincts, comme le fichier ; si c'est le même, regroupement à la main (factures réaffectées par correction, puis le doublon archivé) |
+| F-13 | Les lignes **en euros sans montant en DH** : un seul taux EUR → DH pour tout le fichier, ou le taux du mois (ou du jour) de chaque facture ? | un taux par import (écran « Taux EUR → DH ») ; sans taux, les lignes restent hors de l'application, listées « Devise sans montant DH » |
+| F-14 | Les **doublons à trancher** (même fournisseur, même numéro, lignes différentes) : quelle ligne garder — ou s'agit-il de factures distinctes portant le même numéro ? | aucune des lignes du groupe n'est reprise ; listées « Doublon à trancher » |
+| F-15 | Les **anomalies** (HT + TVA ≠ TTC, montant manquant, date manquante) : pouvez-vous corriger ces lignes dans le fichier ? | un fichier corrigé, réimporté, ne crée que ce qui manque (les factures déjà reprises sont sautées) |
+| F-16 | En attendant vos réponses, les lignes non reprises sont-elles **saisies à la main** par le magasinier, ou attend-on la réimportation ? | attendre la réimportation : une facture saisie à la main puis réimportée existerait **deux fois** (jamais les deux) |
+
 ## 11. Dépôt public
 
 Ce document, `LOT7-AVANCEMENT.md`, le code, les tests et les fixtures ne
