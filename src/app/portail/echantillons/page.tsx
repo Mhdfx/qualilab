@@ -122,13 +122,13 @@ export default async function PortailEchantillonsPage({
             {result.total > 0 ? (
               // A page past the last one (audit 06/12): the samples exist, on page 1.
               <>
-                Cette page est vide.{" "}
-                <Link
-                  href={`/portail/echantillons?${portalQueryString({ ...filters, page: 1 })}`}
-                  className="font-medium text-brand underline-offset-2 hover:underline"
-                >
-                  Revenir à la page 1
-                </Link>
+                  Cette page est vide.{" "}
+                  <Link
+                    href={`/portail/echantillons?${portalQueryString({ ...filters, page: 1 })}`}
+                    className="font-medium text-brand underline-offset-2 hover:underline"
+                  >
+                    Revenir à la page 1
+                  </Link>
               </>
             ) : filtered ? (
               "Aucun échantillon ne correspond à ces critères."
@@ -137,7 +137,41 @@ export default async function PortailEchantillonsPage({
             )}
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <>
+          {/* Phones (audit lot 9): one card per sample, its state and its
+              report in view — the 960 px table hid both off-screen, in a
+              horizontal scroll with no cue. The table from `md`. */}
+          <ul className="mt-3 divide-y divide-slate-100 md:hidden">
+            {result.rows.map((row) => (
+              <li key={row.id} className="py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-sm font-semibold text-slate-900">{row.controlCode ?? "—"}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      <span className="font-mono">{row.serialNumber}</span> · {row.siteName ?? "Siège"}
+                    </p>
+                  </div>
+                  <StageBadge stage={row.stage} />
+                </div>
+                <p className="mt-1.5 break-words text-sm text-slate-800">{row.designation ?? "—"}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {row.numeroLot && <>Lot {row.numeroLot} · </>}
+                  {row.sampledAt ? `Prélevé le ${formatDate(row.sampledAt)}` : "Date de prélèvement non déclarée"}
+                  {row.receivedAt && <> · reçu le {formatDate(row.receivedAt)}</>}
+                </p>
+                {row.report && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <ReportLink sampleId={row.id} number={row.report.number} button />
+                    {row.report.sentAt && (
+                      <span className="text-xs text-slate-500">envoyé le {formatDate(row.report.sentAt)}</span>
+                    )}
+                    {row.report.amended && <AmendedBadge />}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full min-w-[960px] text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -183,13 +217,14 @@ export default async function PortailEchantillonsPage({
               </tbody>
             </table>
           </div>
+          </>
         )}
         {pages > 1 && (
           <nav aria-label="Pagination" className="mt-4 flex items-center justify-end gap-2 text-sm">
             {page > 1 && (
               <Link
                 href={`/portail/echantillons?${portalQueryString({ ...filters, page: page - 1 })}`}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
               >
                 Précédente
               </Link>
@@ -197,7 +232,7 @@ export default async function PortailEchantillonsPage({
             {page < pages && (
               <Link
                 href={`/portail/echantillons?${portalQueryString({ ...filters, page: page + 1 })}`}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
               >
                 Suivante
               </Link>
