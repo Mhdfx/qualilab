@@ -26,8 +26,15 @@ const DEMO_USERNAMES = [
 const prisma = new PrismaClient({ adapter: new PrismaMariaDb(getMariaDbConfig()) });
 
 async function main() {
+  // Lot 9 (ROLES-MULTI-CASQUETTES.md §4 d): an administrator is an account
+  // holding the ADMIN casquette — a `UserRole` row, or, for an account with
+  // no row at all, its role (the same rule as `holdsRoleWhere("ADMIN")`).
   const realAdmins = await prisma.user.count({
-    where: { role: "ADMIN", username: { notIn: DEMO_USERNAMES }, banned: { not: true } },
+    where: {
+      username: { notIn: DEMO_USERNAMES },
+      banned: { not: true },
+      OR: [{ roleGrants: { some: { role: "ADMIN" } } }, { role: "ADMIN", roleGrants: { none: {} } }],
+    },
   });
   if (realAdmins === 0) {
     console.error(

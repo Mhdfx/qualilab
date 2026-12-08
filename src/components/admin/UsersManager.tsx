@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import {
@@ -10,17 +10,37 @@ import {
   Check,
   ChevronRight,
   FilePenLine,
+  House,
   KeyRound,
   Plus,
   RotateCcw,
-  Search,
+  ShieldCheck,
   UserCog,
   X,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { ASSIGNABLE_ROLES, PORTAL_ROLE, ROLE_LABELS, roleFunction, roleHint, type Role } from "@/lib/roles";
+import { roleFunction } from "@/lib/roles";
+import { PRIVILEGES, isPrivilege } from "@/lib/privileges";
 import { viewHref } from "@/lib/dashboard-view";
 import { DOCUMENT_NAME_MAX, defaultDocumentName, userDocumentName } from "@/lib/document-name";
+import {
+  ClientPicker,
+  HabilitationsEditor,
+  POLE_TONES,
+  PRIVILEGE_ICONS,
+  type PickedClient,
+} from "./HabilitationsEditor";
+import {
+  EMPTY_EDITOR_STATE,
+  PRIVILEGE_SHORT,
+  casquetteChips,
+  editorChanged,
+  initialEditorState,
+  isPortalAccount,
+  payloadOf,
+  saveBlocker,
+  type EditorState,
+} from "./habilitations-editor-logic";
 
 /** The client of a « Client (portail) » account (PORTAIL.md §1). */
 export type UserClient = {
@@ -46,9 +66,15 @@ export type UserRow = {
   /** Optional: read from GET /api/admin/users when the page does not pass it. */
   clientId?: string | null;
   client?: UserClient | null;
+  /**
+   * Lot 9 (ROLES-MULTI-CASQUETTES.md §5): the casquettes in pôle order, the
+   * effective privileges and the chosen accueil (null = the principal's).
+   * An older caller without them shows the role alone.
+   */
+  roles?: string[];
+  privileges?: string[];
+  homeRole?: string | null;
 };
-
-type PickedClient = { id: string; name: string };
 
 /**
  * The portal clients of the accounts, by user id. /admin/utilisateurs selects
@@ -86,9 +112,16 @@ function useAccountClients(users: UserRow[]): Record<string, UserClient | null> 
  *
  * The admin provisions everyone — there is no self-service sign-up. Disabling
  * an account also revokes its sessions, so a departure is effective at once.
- * A technician leaving the bench (disabled, or another role) with samples
- * still taken is not refused: the answer's `warning` says how many, and is
- * shown until the next action (prise en charge libre, PROGRAMME.md §10).
+ * A technician leaving the bench (disabled, or the Technicien casquette
+ * removed) with samples still taken is not refused: the answer's `warning`
+ * says how many, and is shown until the next action (prise en charge libre,
+ * PROGRAMME.md §10).
+ *
+ * Lot 9 (ROLES-MULTI-CASQUETTES.md §5): one person = one account. Each row
+ * shows the account's casquettes (the pôle's colour, the one it lands on
+ * first with the home icon) and its privileges; « Modifier les
+ * habilitations » opens the editor under the row. One's own row is never
+ * edited there (the server refuses it too).
  *
  * « Dénomination sur les documents » (lot 1b, RETOUR-LABO-16-10.md D5, D6):
  * how the report and the protocol name a préleveur — « Technicien de
@@ -111,21 +144,30 @@ export function UsersManager({
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  // The account just taken off the bench with samples still taken there.
-  const [benchWarning, setBenchWarning] = useState<{ name: string; message: string } | null>(null);
+  // The account just saved, with a warning that rides along (samples still
+  // taken at the bench, a homonym at creation).
+  const [notice, setNotice] = useState<{ name: string; message: string; bench: boolean } | null>(null);
   const [resetFor, setResetFor] = useState<string | null>(null);
-  // The account whose client is being chosen: on the way to « Client
-  // (portail) », or to move a portal account to another client.
+  // The portal account whose client is being changed.
   const [clientFor, setClientFor] = useState<string | null>(null);
   // The account whose denomination on the documents is being typed.
   const [documentNameFor, setDocumentNameFor] = useState<string | null>(null);
+  // The account whose habilitations are being edited.
+  const [editFor, setEditFor] = useState<string | null>(null);
   const accountClients = useAccountClients(users);
+  const activeNames = users.filter((user) => !user.banned).map((user) => user.name.trim().toLowerCase());
+
+  function showWarning(id: string | null, data: { warning?: unknown; name?: unknown }, bench: boolean) {
+    if (typeof data.warning !== "string" || !data.warning) return;
+    const name = typeof data.name === "string" ? data.name : (users.find((user) => user.id === id)?.name ?? "");
+    setNotice({ name, message: data.warning, bench });
+  }
 
   async function patch(id: string, body: Record<string, unknown>, tag: string) {
     if (busy) return;
     setBusy(tag);
     setError("");
-    setBenchWarning(null);
+    setNotice(null);
     try {
       const response = await fetch(`/api/admin/users/${id}`, {
         method: "PATCH",
@@ -138,10 +180,7 @@ export function UsersManager({
         return false;
       }
       // Saved — but the account still holds samples at the bench.
-      if (typeof data.warning === "string" && data.warning) {
-        const name = typeof data.name === "string" ? data.name : (users.find((user) => user.id === id)?.name ?? "");
-        setBenchWarning({ name, message: data.warning });
-      }
+      showWarning(id, data, true);
       router.refresh();
       return true;
     } catch {
@@ -154,15 +193,16 @@ export function UsersManager({
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-slate-500">
-          {users.length} compte{users.length > 1 ? "s" : ""} · les comptes sont
-          créés ici, jamais en libre-service.
+          {users.length} compte{users.length > 1 ? "s" : ""} · un compte par personne, créé ici, jamais en
+          libre-service.
         </p>
         <button
           type="button"
+          aria-expanded={creating}
           onClick={() => setCreating((v) => !v)}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[40px]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Nouveau compte
@@ -177,27 +217,29 @@ export function UsersManager({
 
       {/* Always in the page, so the warning is announced when it appears. */}
       <div role="status">
-        {benchWarning && (
+        {notice && (
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p>
-                {benchWarning.name && <b>{benchWarning.name} — </b>}
-                {benchWarning.message}
+                {notice.name && <b>{notice.name} — </b>}
+                {notice.message}
               </p>
-              <Link
-                href={viewHref("/technicien", null, "analyses")}
-                className="mt-1 inline-flex items-center gap-1 font-semibold text-amber-900 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                Ouvrir la paillasse
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+              {notice.bench && (
+                <Link
+                  href={viewHref("/technicien", null, "analyses")}
+                  className="mt-1 inline-flex items-center gap-1 font-semibold text-amber-900 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  Ouvrir la paillasse
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => setBenchWarning(null)}
+              onClick={() => setNotice(null)}
               aria-label="Masquer l'avertissement"
-              className="-m-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="-m-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -207,31 +249,39 @@ export function UsersManager({
 
       {creating && (
         <CreateUserForm
-          onDone={() => {
+          activeNames={activeNames}
+          onDone={(data) => {
             setCreating(false);
+            showWarning(null, data, false);
             router.refresh();
           }}
+          onCancel={() => setCreating(false)}
           onError={setError}
         />
       )}
 
-      <Card className="overflow-hidden">
+      {/* No overflow clipping: the editor's band sticks to the bottom of the screen. */}
+      <Card>
         <ul className="divide-y divide-slate-100">
           {users.map((user) => {
             const isSelf = user.id === selfId;
-            const isPortal = user.role === PORTAL_ROLE;
+            const isPortal = isPortalAccount(user);
             const client = user.client ?? accountClients[user.id] ?? null;
             const clientClosed = !!client && (client.archived || client.mergedIntoId !== null);
-            // The lab's function of the role (08/10), under the name and read with the role picker.
-            const duty = roleFunction(user.role);
+            const chips = casquetteChips(user);
+            const privileges = (user.privileges ?? []).filter(isPrivilege);
+            // The lab's function of a single casquette (08/10), under the name.
+            const duty = chips.length === 1 ? roleFunction(chips[0].role) : null;
             // A portal account never samples: it has no denomination. A
             // préleveur's — and any one typed — is read under the name.
             const customDocumentName = user.documentName?.trim() || null;
-            const showDocumentName = !isPortal && (user.role === "PRELEVEUR" || customDocumentName !== null);
+            const samples = chips.some((chip) => chip.role === "PRELEVEUR");
+            const showDocumentName = !isPortal && (samples || customDocumentName !== null);
+            const editing = editFor === user.id;
             return (
               <li key={user.id} className="px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 font-medium text-slate-800">
                       {user.name}
                       <span className="font-mono text-xs text-slate-500">
@@ -257,11 +307,46 @@ export function UsersManager({
                         </span>
                       )}
                     </p>
-                    {duty && (
-                      <p id={`role-duty-${user.id}`} className="mt-0.5 text-xs text-slate-500">
-                        {duty}
-                      </p>
-                    )}
+
+                    {/* Casquettes (the landing one first) and privileges */}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5" data-testid={`casquettes-${user.username}`}>
+                      <span className="sr-only">Casquettes :</span>
+                      {chips.map((chip) => (
+                        <span
+                          key={chip.role}
+                          data-role={chip.role}
+                          title={chip.principal ? "Accueil principal après connexion" : undefined}
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${POLE_TONES[chip.pole ?? 0].chip}`}
+                        >
+                          {chip.principal && (
+                            <>
+                              <House className="h-3 w-3" aria-hidden="true" />
+                              <span className="sr-only">Accueil : </span>
+                            </>
+                          )}
+                          {chip.label}
+                        </span>
+                      ))}
+                      {!isPortal && privileges.length > 0 && (
+                        <span className="ml-1 inline-flex items-center gap-1 text-slate-500">
+                          <span className="sr-only">Privilèges :</span>
+                          {PRIVILEGES.filter((p) => privileges.includes(p)).map((privilege) => {
+                            const Icon = PRIVILEGE_ICONS[privilege];
+                            return (
+                              <span
+                                key={privilege}
+                                title={PRIVILEGE_SHORT[privilege]}
+                                className="inline-flex h-5 w-5 items-center justify-center rounded bg-slate-100"
+                              >
+                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span className="sr-only">{PRIVILEGE_SHORT[privilege]}</span>
+                              </span>
+                            );
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    {duty && <p className="mt-0.5 text-xs text-slate-500">{duty}</p>}
                     {showDocumentName && (
                       <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                         <FilePenLine className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -291,40 +376,30 @@ export function UsersManager({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="sr-only" htmlFor={`role-${user.id}`}>
-                      Rôle de {user.name}
-                    </label>
-                    <select
-                      id={`role-${user.id}`}
-                      value={user.role ?? ""}
-                      aria-describedby={duty ? `role-duty-${user.id}` : undefined}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
                       disabled={isSelf || !!busy}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        // A portal account needs its client first (PORTAIL.md §1).
-                        if (next === PORTAL_ROLE) {
-                          setClientFor(user.id);
-                          return;
-                        }
+                      aria-expanded={editing}
+                      aria-describedby={isSelf ? `self-lock-${user.id}` : undefined}
+                      title={isSelf ? "Vous ne pouvez pas modifier votre propre compte ici." : undefined}
+                      onClick={() => {
+                        setEditFor(editing ? null : user.id);
                         setClientFor(null);
-                        patch(user.id, { role: next }, `role-${user.id}`);
+                        setResetFor(null);
                       }}
-                      className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-400"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:text-slate-400 disabled:hover:bg-transparent sm:min-h-[36px]"
                     >
-                      {ASSIGNABLE_ROLES.map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role as Role]}
-                        </option>
-                      ))}
-                    </select>
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Modifier les habilitations
+                    </button>
 
                     {isPortal && (
                       <button
                         type="button"
                         disabled={isSelf || !!busy}
                         onClick={() => setClientFor(clientFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
                       >
                         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Client
@@ -338,7 +413,7 @@ export function UsersManager({
                         disabled={!!busy}
                         aria-expanded={documentNameFor === user.id}
                         onClick={() => setDocumentNameFor(documentNameFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
                       >
                         <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                         Dénomination
@@ -349,7 +424,7 @@ export function UsersManager({
                       type="button"
                       disabled={isSelf || !!busy}
                       onClick={() => setResetFor(resetFor === user.id ? null : user.id)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
                     >
                       <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                       Mot de passe
@@ -361,7 +436,7 @@ export function UsersManager({
                       onClick={() =>
                         patch(user.id, { banned: !user.banned }, `ban-${user.id}`)
                       }
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 ${
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px] ${
                         user.banned
                           ? "text-emerald-700 hover:bg-emerald-50"
                           : "text-rose-600 hover:bg-rose-50"
@@ -381,31 +456,45 @@ export function UsersManager({
                     </button>
                   </div>
                 </div>
+                {isSelf && (
+                  <p id={`self-lock-${user.id}`} className="mt-1 text-[11px] text-slate-500">
+                    Vous ne pouvez pas modifier votre propre compte ici.
+                  </p>
+                )}
 
-                {clientFor === user.id && (
+                {editing && !isSelf && (
+                  <HabilitationsPanel
+                    user={user}
+                    client={client}
+                    onCancel={() => setEditFor(null)}
+                    onSaved={(data) => {
+                      setEditFor(null);
+                      setError("");
+                      showWarning(user.id, data, true);
+                      router.refresh();
+                    }}
+                  />
+                )}
+
+                {clientFor === user.id && isPortal && (
                   <div className="mt-3 rounded-xl bg-slate-50 p-3">
                     <p className="mb-2 text-xs text-slate-600">
-                      {isPortal
-                        ? "Choisissez le client dont ce compte consultera les échantillons et les rapports. Ses sessions seront déconnectées."
-                        : "Un compte « Client (portail) » consulte les échantillons et les rapports d'un seul client : choisissez lequel. Ses sessions seront déconnectées."}
+                      Choisissez le client dont ce compte consultera les échantillons et les rapports. Ses sessions
+                      seront déconnectées.
                     </p>
                     <ClientPicker
                       id={`client-${user.id}`}
                       value={null}
                       onChange={async (picked) => {
                         if (!picked) return;
-                        const ok = await patch(
-                          user.id,
-                          isPortal ? { clientId: picked.id } : { role: PORTAL_ROLE, clientId: picked.id },
-                          `client-${user.id}`
-                        );
+                        const ok = await patch(user.id, { clientId: picked.id }, `client-${user.id}`);
                         if (ok) setClientFor(null);
                       }}
                     />
                     <button
                       type="button"
                       onClick={() => setClientFor(null)}
-                      className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 sm:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       Annuler
@@ -445,33 +534,160 @@ export function UsersManager({
   );
 }
 
+/**
+ * « Administration › Utilisateurs › Modifier les habilitations » for one
+ * account, under its row: the editor, then PUT …/habilitations. The
+ * server's refusal (D2, the portal, the last administrator) is shown as
+ * is; nothing is saved then.
+ */
+function HabilitationsPanel({
+  user,
+  client: currentClient,
+  onCancel,
+  onSaved,
+}: {
+  user: UserRow;
+  client: UserClient | null;
+  onCancel: () => void;
+  onSaved: (data: { warning?: unknown; name?: unknown }) => void;
+}) {
+  const [initial] = useState<EditorState>(() =>
+    initialEditorState({
+      roles: user.roles ?? (user.role ? [user.role] : []),
+      privileges: user.privileges ?? [],
+      homeRole: user.homeRole ?? null,
+    })
+  );
+  const [state, setState] = useState<EditorState>(initial);
+  const [client, setClient] = useState<PickedClient | null>(
+    currentClient ? { id: currentClient.id, name: currentClient.name } : null
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  const clientChanged = (client?.id ?? null) !== (currentClient?.id ?? null);
+  const changed = editorChanged(initial, state) || clientChanged;
+  const blocker = saveBlocker(state, { clientChosen: !!client });
+
+  async function save() {
+    if (saving || blocker) return;
+    setSaving(true);
+    setError("");
+    try {
+      const portal = state.roles.length === 1 && state.roles[0] === "CLIENT";
+      const response = await fetch(`/api/admin/users/${user.id}/habilitations`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payloadOf(state), ...(portal && client ? { clientId: client.id } : {}) }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.error ?? "Enregistrement impossible.");
+        return;
+      }
+      onSaved(data);
+    } catch {
+      setError("Une erreur réseau est survenue. Réessayez.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const id = `hab-${user.id}`;
+  return (
+    <section aria-labelledby={`${id}-title`} className="mt-3 rounded-xl border border-brand/20 bg-white px-4 pt-4 shadow-sm">
+      <p className="text-[11px] text-slate-500">
+        Administration › Utilisateurs › <span className="font-medium text-slate-700">Modifier les habilitations</span>
+      </p>
+      <h2
+        id={`${id}-title`}
+        ref={heading}
+        tabIndex={-1}
+        className="mt-1 flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-slate-900 focus:outline-none"
+      >
+        <UserCog className="h-4 w-4 self-center text-brand" aria-hidden="true" />
+        {user.name}
+        <span className="font-mono text-xs font-normal text-slate-500">{user.username}</span>
+      </h2>
+      <div className="mt-3">
+        <HabilitationsEditor
+          idPrefix={id}
+          state={state}
+          onState={setState}
+          client={client}
+          onClient={setClient}
+          disabled={saving}
+          footer={
+            <>
+              {error && (
+                <p role="alert" className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  {error}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving || !changed || !!blocker}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+                {saving ? "Enregistrement…" : "Enregistrer"}
+              </button>
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={saving}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                Annuler
+              </button>
+              {!changed && !saving && <span className="self-center text-xs text-slate-500">Aucune modification.</span>}
+            </>
+          }
+        />
+      </div>
+    </section>
+  );
+}
+
 function CreateUserForm({
+  activeNames,
   onDone,
+  onCancel,
   onError,
 }: {
-  onDone: () => void;
+  /** The active accounts' names, lower-cased (« un compte par personne »). */
+  activeNames: string[];
+  onDone: (data: { warning?: unknown; name?: unknown }) => void;
+  onCancel: () => void;
   onError: (message: string) => void;
 }) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<string>("PRELEVEUR");
+  const [state, setState] = useState<EditorState>(EMPTY_EDITOR_STATE);
   const [client, setClient] = useState<PickedClient | null>(null);
   const [saving, setSaving] = useState(false);
-  const duty = roleFunction(role);
-  // What the function does not say (the Direction also signs step 1, 12/10).
-  const hint = roleHint(role);
-  const describedBy = [duty ? "u-role-duty" : null, hint ? "u-role-hint" : null].filter(Boolean).join(" ");
+  const duplicateName = name.trim() !== "" && activeNames.includes(name.trim().toLowerCase());
+  const blocker = saveBlocker(state, { clientChosen: !!client });
 
   async function save() {
     if (saving) return;
-    if (role === PORTAL_ROLE && !client) {
-      onError("Choisissez le client de ce compte portail.");
+    if (blocker) {
+      onError(blocker);
       return;
     }
     setSaving(true);
     onError("");
     try {
+      const portal = state.roles.length === 1 && state.roles[0] === "CLIENT";
       const response = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -479,8 +695,8 @@ function CreateUserForm({
           name,
           username,
           password,
-          role,
-          ...(role === PORTAL_ROLE && client ? { clientId: client.id } : {}),
+          ...payloadOf(state),
+          ...(portal && client ? { clientId: client.id } : {}),
         }),
       });
       const data = await response.json();
@@ -488,7 +704,7 @@ function CreateUserForm({
         onError(data.error ?? "Création impossible.");
         return;
       }
-      onDone();
+      onDone({ ...data, name });
     } catch {
       onError("Une erreur réseau est survenue. Réessayez.");
     } finally {
@@ -497,12 +713,12 @@ function CreateUserForm({
   }
 
   return (
-    <Card className="mb-4 border-l-4 border-l-brand p-4">
+    <Card className="mb-4 border-l-4 border-l-brand px-4 pt-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
         <UserCog className="h-4 w-4 text-brand" aria-hidden="true" />
         Nouveau compte
       </h2>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field id="u-name" label="Nom complet" value={name} onChange={setName} />
         <Field
           id="u-username"
@@ -519,56 +735,46 @@ function CreateUserForm({
           onChange={setPassword}
           hint="Au moins 8 caractères — à changer à la première connexion"
         />
-        <div>
-          <label htmlFor="u-role" className="block text-xs font-medium text-slate-600">
-            Rôle
-          </label>
-          <select
-            id="u-role"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-            aria-describedby={describedBy || undefined}
-            className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          >
-            {ASSIGNABLE_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r as Role]}
-              </option>
-            ))}
-          </select>
-          {duty && (
-            <p id="u-role-duty" className="mt-0.5 text-[11px] text-slate-500">
-              {duty}
-            </p>
-          )}
-          {hint && (
-            <p id="u-role-hint" className="mt-0.5 text-[11px] text-slate-500">
-              {hint}
-            </p>
-          )}
-        </div>
       </div>
-      {role === PORTAL_ROLE && (
-        <div className="mt-3">
-          <p className="mb-1 text-xs font-medium text-slate-600">
-            Client <span className="text-rose-600">*</span>
-          </p>
-          <ClientPicker id="u-client" value={client} onChange={setClient} />
-          <p className="mt-1 text-[11px] text-slate-500">
-            Le compte ne verra que les échantillons et les rapports de ce client.
-          </p>
-        </div>
+      {duplicateName && (
+        <p role="status" className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 ring-1 ring-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Un autre compte actif porte déjà ce nom : si c&apos;est la même personne, donnez-lui ses casquettes sur son
+          compte existant (un compte par personne).
+        </p>
       )}
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={save}
+      <div className="mt-4">
+        <HabilitationsEditor
+          idPrefix="u-hab"
+          state={state}
+          onState={setState}
+          client={client}
+          onClient={setClient}
+          duplicateName={duplicateName}
           disabled={saving}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
-        >
-          <Check className="h-4 w-4" aria-hidden="true" />
-          {saving ? "Création…" : "Créer le compte"}
-        </button>
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving || !!blocker}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+                {saving ? "Création…" : "Créer le compte"}
+              </button>
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={saving}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                Annuler
+              </button>
+            </>
+          }
+        />
       </div>
     </Card>
   );
@@ -617,7 +823,7 @@ function DocumentNameForm({
           onChange={(event) => setValue(event.target.value)}
           aria-describedby={`${id}-hint`}
           autoComplete="off"
-          className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
         />
         <p id={`${id}-hint`} className="mt-0.5 text-[11px] text-slate-500">
           Imprimée sur le rapport (« Préleveur ») et le protocole de prélèvement. Laissez vide pour la
@@ -627,7 +833,7 @@ function DocumentNameForm({
       <button
         type="submit"
         disabled={saving}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         {saving ? "Enregistrement…" : "Enregistrer"}
@@ -635,7 +841,7 @@ function DocumentNameForm({
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         Annuler
@@ -668,7 +874,7 @@ function ResetPasswordForm({
       <button
         type="button"
         onClick={() => onSubmit(password)}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         Réinitialiser
@@ -676,7 +882,7 @@ function ResetPasswordForm({
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         Annuler
@@ -711,118 +917,9 @@ function Field({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         autoComplete="new-password"
-        className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+        className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
       {hint && <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p>}
-    </div>
-  );
-}
-
-/**
- * Picks the client of a portal account: a search on the active clients
- * (an archived or merged one never opens the portal), 20 results at most.
- */
-function ClientPicker({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: PickedClient | null;
-  onChange: (client: PickedClient | null) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<{ id: string; name: string; ice: string | null }[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (value) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setFailed(false);
-      try {
-        const response = await fetch(`/api/admin/users/clients?q=${encodeURIComponent(query.trim())}`, {
-          cache: "no-store",
-        });
-        const data = response.ok ? await response.json() : null;
-        if (!cancelled) {
-          setResults(Array.isArray(data) ? data : []);
-          setFailed(!response.ok);
-        }
-      } catch {
-        if (!cancelled) setFailed(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [query, value]);
-
-  if (value) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-        <Building2 className="h-4 w-4 text-brand" aria-hidden="true" />
-        <span className="font-medium text-slate-800">{value.name}</span>
-        <button
-          type="button"
-          onClick={() => onChange(null)}
-          className="ml-auto text-xs font-medium text-brand hover:underline"
-        >
-          Changer
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <label htmlFor={id} className="sr-only">
-        Rechercher un client
-      </label>
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-          aria-hidden="true"
-        />
-        <input
-          id={id}
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher un client (nom ou ICE)…"
-          autoComplete="off"
-          className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-        />
-      </div>
-      <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white" aria-live="polite">
-        {failed ? (
-          <p className="px-3 py-2 text-xs text-rose-600">La liste des clients n&apos;a pas pu être chargée.</p>
-        ) : loading && results.length === 0 ? (
-          <p className="px-3 py-2 text-xs text-slate-500">Recherche…</p>
-        ) : results.length === 0 ? (
-          <p className="px-3 py-2 text-xs text-slate-500">Aucun client actif ne correspond.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {results.map((result) => (
-              <li key={result.id}>
-                <button
-                  type="button"
-                  onClick={() => onChange({ id: result.id, name: result.name })}
-                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
-                >
-                  <span className="truncate">{result.name}</span>
-                  {result.ice && <span className="shrink-0 font-mono text-[11px] text-slate-400">ICE {result.ice}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

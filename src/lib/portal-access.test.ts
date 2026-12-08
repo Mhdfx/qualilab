@@ -76,6 +76,15 @@ describe("userClientRefusal (administration)", () => {
     expect(userClientRefusal("CLIENT", "c-alpha", { archived: true, mergedIntoId: null })).toMatch(/archivé/);
     expect(userClientRefusal("CLIENT", "c-alpha", { archived: true, mergedIntoId: "c-kept" })).toMatch(/fusionné/);
   });
+
+  it("lot 9: the account's casquettes — a portal account is exactly [CLIENT]", () => {
+    expect(userClientRefusal(["CLIENT"], null, null)).toBe("Choisissez le client de ce compte portail.");
+    expect(userClientRefusal(["CLIENT"], "c-alpha", OPEN)).toBeNull();
+    expect(userClientRefusal(["RECEPTIONNISTE", "PROGRAMMATEUR"], null, null)).toBeNull();
+    expect(userClientRefusal(["RECEPTIONNISTE", "PROGRAMMATEUR"], "c-alpha", OPEN)).toMatch(/Seul un compte « Client \(portail\) »/);
+    // CLIENT with anything else is refused before (combinationRefusal); here it is no portal account.
+    expect(userClientRefusal(["CLIENT", "ADMIN"], "c-alpha", OPEN)).toMatch(/Seul un compte « Client \(portail\) »/);
+  });
 });
 
 describe("readClientId", () => {

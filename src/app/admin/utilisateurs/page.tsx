@@ -2,29 +2,18 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { UsersManager } from "@/components/admin/UsersManager";
+import { USER_ROW_SELECT, userRowOf } from "@/lib/habilitations-admin";
 
 export const metadata = { title: "Utilisateurs" };
 
 export default async function UtilisateursPage() {
   const session = await requireRole("ADMIN");
 
+  // What the list prints of each account (habilitations-admin.ts): the
+  // denomination, « mot de passe à changer », the portal's client, and —
+  // lot 9 — the casquettes, the privileges and the accueil.
   const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      role: true,
-      banned: true,
-      // « Dénomination sur les documents » (lot 1b): null = the default.
-      documentName: true,
-      // « Mot de passe à changer » (Q81): created or reset here, not yet
-      // replaced by the person's own.
-      mustChangePassword: true,
-      // The client of a « Client (portail) » account (PORTAIL.md §1), with
-      // what closes its portal (archived or merged).
-      clientId: true,
-      client: { select: { id: true, name: true, archived: true, mergedIntoId: true } },
-    },
+    select: USER_ROW_SELECT,
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
 
@@ -33,9 +22,9 @@ export default async function UtilisateursPage() {
       <PageHeader
         badge="Gestion"
         title="Utilisateurs"
-        subtitle="Créez les comptes, attribuez les rôles, désactivez un départ, réinitialisez un mot de passe."
+        subtitle="Un compte par personne : créez-le, cochez ses casquettes et ses privilèges, désactivez un départ, réinitialisez un mot de passe."
       />
-      <UsersManager users={users} selfId={session.id} />
+      <UsersManager users={users.map(userRowOf)} selfId={session.id} />
     </div>
   );
 }

@@ -3,7 +3,9 @@ import { ChevronRight, Filter, RotateCcw } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/labels";
-import { ROLE_LABELS, isPortalRole, isRole } from "@/lib/roles";
+import { isPortalRole } from "@/lib/roles";
+import { actorRolesOf } from "@/lib/audit";
+import { actorRolesCaption, habilitationJournalLines } from "@/lib/habilitations-admin";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { ACTION_LABELS, actionChoices, actionLabel } from "@/lib/audit-labels";
@@ -119,7 +121,9 @@ async function loadJournal(params: Params) {
           action: true,
           metadata: true,
           createdAt: true,
-          actor: { select: { name: true, role: true } },
+          // Lot 9 (§4 e): the actor's casquettes when the entry was written.
+          actorRoles: true,
+          actor: { select: { name: true } },
         },
       });
   return { filters, matches, unresolved, rows };
@@ -252,6 +256,8 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
             {entries.map((entry) => {
               const metadata = entryMetadata(entry.metadata);
               const reference = entryReference(metadata);
+              const details = habilitationJournalLines(entry.action, metadata);
+              const actorRoles = actorRolesOf(entry.actorRoles);
               return (
                 <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5">
                   <div className="min-w-0">
@@ -262,9 +268,26 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
                         <span className="ml-2 break-all font-mono text-xs text-slate-500">{reference}</span>
                       )}
                     </p>
+                    {details.length > 0 && (
+                      <ul className="mt-0.5 space-y-0.5 text-xs text-slate-600">
+                        {details.map((line) => (
+                          <li key={line} className="break-words">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <p className="mt-0.5 text-xs text-slate-500">
                       {entry.actor?.name ?? "Système"}
-                      {entry.actor?.role && isRole(entry.actor.role) && <> · {ROLE_LABELS[entry.actor.role]}</>}
+                      {/* « Casquettes au moment de l'action » — never today's role of the actor (critic §15). */}
+                      {entry.actor && (
+                        <>
+                          {" · "}
+                          <span className={actorRoles ? undefined : "italic text-slate-400"}>
+                            {actorRolesCaption(actorRoles)}
+                          </span>
+                        </>
+                      )}
                     </p>
                   </div>
                   <time
