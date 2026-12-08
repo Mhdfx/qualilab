@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { actorRolesValue } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import {
   alreadyThereMessage,
@@ -87,6 +88,8 @@ export async function POST(request: Request) {
           const after = parameterJournalFields(row);
           return {
             actorId: session.id,
+            // Lot 9 (§4 e): the casquettes of the actor at that moment.
+            actorRoles: actorRolesValue(session.roles),
             action: "PARAMETER_UPDATED",
             entity: "AnalysisParameter",
             entityId: change.id,

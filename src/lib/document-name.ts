@@ -111,8 +111,12 @@ export function readDocumentName(value: unknown): DocumentNameReading {
   return { ok: true, value: clean || null };
 }
 
-/** The fields of PATCH /api/admin/users/[id] the administrator never changes on their own account. */
-const SELF_LOCKED_FIELDS = ["role", "clientId", "banned", "password"] as const;
+/**
+ * The fields of PATCH /api/admin/users/[id] the administrator never changes
+ * on their own account — lot 9 adds the casquettes, the privileges and the
+ * accueil (PUT …/habilitations refuses one's own account outright).
+ */
+export const SELF_LOCKED_FIELDS = ["role", "clientId", "banned", "password", "roles", "privileges", "homeRole"] as const;
 
 /**
  * True when a PATCH of one's own account changes the denomination alone —

@@ -7,7 +7,16 @@ import { logAudit } from "@/lib/audit";
 import type { PasswordChangeCause } from "@/lib/password-change";
 import { prisma } from "@/lib/prisma";
 import { PASSWORD_MAX_LENGTH, readClientId, userClientRefusal } from "@/lib/portal-access";
-import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
+import { PORTAL_ROLE, isRole } from "@/lib/roles";
+import { combinationRefusal, principalRoleFor } from "@/lib/casquettes";
+import {
+  HOMONYM_WARNING,
+  USER_ROW_SELECT,
+  legacyRoleRequest,
+  readHabilitationsRequest,
+  userRowOf,
+} from "@/lib/habilitations-admin";
+import { HOME_NOT_HELD_MESSAGE, UNKNOWN_CASQUETTE_MESSAGE, writeHabilitations } from "@/lib/habilitations-server";
 
 /**
  * The laboratory's user accounts.
@@ -16,6 +25,17 @@ import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
  * Creation goes through Better Auth so the credentials are hashed exactly as
  * the runtime expects. A « Client (portail) » account carries its client
  * (PORTAIL.md §1): required for that role, refused for every other one.
+ *
+ * Lot 9 (ROLES-MULTI-CASQUETTES.md §5): an account is created with its
+ * casquettes, privileges and accueil (`{ roles, privileges, homeRole }`) —
+ * or with the legacy `{ role }`, which means that role's casquettes and
+ * standard privileges (the `.ui-tests` scripts keep working). Better Auth
+ * creates it with its principal casquette, then `writeHabilitations` writes
+ * the rest; should that second step fail, the new account is disabled and
+ * the answer is a 500 — never a half-made account that could sign in. A
+ * homonym (another active account with the same name) is not refused — one
+ * person may share a name with another — but the answer warns: « un
+ * compte par personne » keeps the two-signature rule meaningful.
  *
  * « Mot de passe à changer » (Q81, RETOUR-LABO-19-10.md H1): every account
  * created here — laboratory or portal — chooses its own password at its
@@ -28,24 +48,11 @@ export async function GET() {
   if (session instanceof NextResponse) return session;
 
   const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      role: true,
-      banned: true,
-      createdAt: true,
-      // « Dénomination sur les documents » (lot 1b): null = the default.
-      documentName: true,
-      // Q81: still to choose its own password.
-      mustChangePassword: true,
-      clientId: true,
-      client: { select: { id: true, name: true, archived: true, mergedIntoId: true } },
-    },
+    select: USER_ROW_SELECT,
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
 
-  return NextResponse.json(users);
+  return NextResponse.json(users.map(userRowOf));
 }
 
 export async function POST(request: Request) {
@@ -59,13 +66,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
 
-  const { name, username, password, role, clientId } = (body ?? {}) as {
-    name?: unknown;
-    username?: unknown;
-    password?: unknown;
-    role?: unknown;
-    clientId?: unknown;
-  };
+  const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const { name, username, password, clientId } = fields;
 
   const cleanName = typeof name === "string" ? name.trim() : "";
   const cleanUsername =
@@ -95,9 +97,24 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (typeof role !== "string" || !ASSIGNABLE_ROLES.includes(role as Role)) {
-    return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });
+  // The casquettes: the new body, else the legacy `{ role }`.
+  const asked = Object.prototype.hasOwnProperty.call(fields, "roles")
+    ? readHabilitationsRequest(fields)
+    : legacyRoleRequest(fields.role);
+  if (!asked.ok) return NextResponse.json({ error: asked.error }, { status: 400 });
+  const wanted = asked.value;
+  if (wanted.roles.some((role) => !isRole(role))) {
+    return NextResponse.json({ error: UNKNOWN_CASQUETTE_MESSAGE }, { status: 400 });
   }
+  const roles = wanted.roles.filter(isRole);
+  const combination = combinationRefusal(roles);
+  if (combination) return NextResponse.json({ error: combination }, { status: 400 });
+  if (wanted.homeRole !== null && !roles.includes(wanted.homeRole as never)) {
+    return NextResponse.json({ error: HOME_NOT_HELD_MESSAGE }, { status: 400 });
+  }
+  const homeRole = isRole(wanted.homeRole) ? wanted.homeRole : null;
+  const role = principalRoleFor(roles, homeRole);
+  const portal = roles.length === 1 && roles[0] === PORTAL_ROLE;
 
   const cleanClientId = readClientId(clientId);
   const client = cleanClientId
@@ -106,7 +123,7 @@ export async function POST(request: Request) {
         select: { id: true, name: true, archived: true, mergedIntoId: true },
       })
     : null;
-  const clientRefusal = userClientRefusal(role, cleanClientId, client);
+  const clientRefusal = userClientRefusal(roles, cleanClientId, client);
   if (clientRefusal) {
     return NextResponse.json({ error: clientRefusal }, { status: 400 });
   }
@@ -122,6 +139,12 @@ export async function POST(request: Request) {
     );
   }
 
+  // « Un compte par personne » (lab PDF of 06/12): a homonym is warned, not refused.
+  const homonym = await prisma.user.findFirst({
+    where: { name: cleanName, OR: [{ banned: false }, { banned: null }] },
+    select: { id: true },
+  });
+
   // Through Better Auth, so the password hash matches what sign-in expects.
   let created: Awaited<ReturnType<typeof auth.api.createUser>>;
   try {
@@ -130,6 +153,8 @@ export async function POST(request: Request) {
         name: cleanName,
         email: internalEmailFor(cleanUsername),
         password,
+        // The principal casquette (`User.role`); the others are written
+        // just after by writeHabilitations — never an array here.
         role: role as never,
         // The client is written with the account, in the same insert
         // (`clientId` is a Better Auth additional field, auth-server.ts).
@@ -139,7 +164,7 @@ export async function POST(request: Request) {
           username: cleanUsername,
           displayUsername: cleanUsername,
           mustChangePassword: true,
-          ...(role === PORTAL_ROLE && client ? { clientId: client.id } : {}),
+          ...(portal && client ? { clientId: client.id } : {}),
         },
       },
     });
@@ -161,14 +186,53 @@ export async function POST(request: Request) {
     );
   }
 
-  // Belt and braces: should the auth layer ever drop the additional field,
-  // the portal account still gets its client (a no-op when it is set).
-  if (role === PORTAL_ROLE && client) {
-    await prisma.user.updateMany({
-      where: { id: created.user.id, clientId: null },
-      data: { clientId: client.id },
+  // The casquettes, privileges and accueil (and the portal's client, should
+  // the auth layer ever drop the additional field). A failure here leaves an
+  // account Better Auth created with its principal casquette only: it is
+  // disabled at once, never left able to sign in with the wrong accesses.
+  let written: Awaited<ReturnType<typeof writeHabilitations>> | null = null;
+  try {
+    written = await prisma.$transaction((tx) =>
+      writeHabilitations(tx, {
+        userId: created.user.id,
+        roles,
+        privileges: wanted.privileges,
+        homeRole,
+        clientId: portal && client ? client.id : null,
+        actorId: session.id,
+      })
+    );
+  } catch (error) {
+    console.error("[admin/users] casquettes non enregistrées", {
+      username: cleanUsername,
+      message: error instanceof Error ? error.message : "",
     });
   }
+  if (!written || "refusal" in written) {
+    await prisma.user
+      .update({
+        where: { id: created.user.id },
+        data: { banned: true, banReason: "Création incomplète : casquettes non enregistrées." },
+      })
+      .catch(() => undefined);
+    await logAudit({
+      actorId: session.id,
+      actorRoles: session.roles,
+      action: "USER_DISABLED",
+      entity: "User",
+      entityId: created.user.id,
+      metadata: { username: cleanUsername, reason: "CREATION_INCOMPLETE" },
+    });
+    return NextResponse.json(
+      {
+        error: written && "refusal" in written
+          ? `Le compte n'a pas pu être créé complètement (${written.refusal}) : il a été désactivé.`
+          : "Le compte n'a pas pu être créé complètement : il a été désactivé. Réessayez.",
+      },
+      { status: 500 }
+    );
+  }
+  const after = written.after;
   // The same for the password to change: the created row says whether it
   // was written; otherwise it is written now (the guards read it on every
   // request).
@@ -181,14 +245,20 @@ export async function POST(request: Request) {
     action: "USER_CREATED",
     entity: "User",
     entityId: created.user.id,
+    actorRoles: session.roles,
     metadata: {
       username: cleanUsername,
-      role,
+      role: after.role,
+      roles: after.roles,
+      privileges: after.privileges,
+      homeRole: after.homeRole,
+      source: wanted.source,
       ...(client ? { clientId: client.id, clientName: client.name } : {}),
     },
   });
   await logAudit({
     actorId: session.id,
+    actorRoles: session.roles,
     action: "USER_PASSWORD_CHANGE_REQUIRED",
     entity: "User",
     entityId: created.user.id,
@@ -196,7 +266,17 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json(
-    { id: created.user.id, username: cleanUsername, role, clientId: client?.id ?? null, mustChangePassword: true },
+    {
+      id: created.user.id,
+      username: cleanUsername,
+      role: after.role,
+      roles: after.roles,
+      privileges: after.privileges,
+      homeRole: after.homeRole,
+      clientId: client?.id ?? null,
+      mustChangePassword: true,
+      ...(homonym ? { warning: HOMONYM_WARNING } : {}),
+    },
     { status: 201 }
   );
 }

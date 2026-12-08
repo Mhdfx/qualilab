@@ -139,7 +139,11 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   LAB_SETTINGS_UPDATED: "Réglages du laboratoire modifiés",
   SERVICE_UPDATED: "Prestation du catalogue modifiée",
   USER_CREATED: "Utilisateur créé",
+  // Before lot 9 (one role per account): kept for the old entries.
   USER_ROLE_CHANGED: "Rôle d'un utilisateur modifié",
+  // Lot 9 (ROLES-MULTI-CASQUETTES.md §4 e): before → after of each change.
+  USER_ROLES_CHANGED: "Casquettes d'un utilisateur modifiées",
+  USER_PRIVILEGES_CHANGED: "Privilèges d'un utilisateur modifiés",
   USER_PASSWORD_RESET: "Mot de passe réinitialisé",
   USER_PASSWORD_CHANGED: "Mot de passe modifié par l'utilisateur",
   // Q81 (RETOUR-LABO-19-10.md H1): creation or reset by the administrator.

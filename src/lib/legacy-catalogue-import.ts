@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Family, Prisma } from "@/generated/prisma/client";
-import { logAudit } from "./audit";
+import { logAudit, readActorRoles } from "./audit";
 import { catalogueKey } from "./billing";
 import { detectDelimiter, parseCsv } from "./csv";
 import {
@@ -301,6 +301,8 @@ export async function importLegacyCatalogue({
     natures: 0, families: 0, retired: 0, copies: 0, deactivated: 0, tolerancesCleared: 0,
   };
   let outcome: { plan: CataloguePlan; regs: Awaited<ReturnType<typeof planRegulations>> } | Refusal;
+  // Lot 9 (§4 e): the casquettes of the actor, for the bulk journal below.
+  const actorRoles = await readActorRoles(actorId);
   try {
     outcome = await prisma.$transaction(
       async (tx): Promise<typeof outcome> => {
@@ -523,6 +525,8 @@ export async function importLegacyCatalogue({
           await tx.auditLog.createMany({
             data: journal.slice(i, i + 200).map((entry) => ({
               actorId,
+              // Lot 9 (§4 e): the casquettes of the actor at that moment.
+              actorRoles,
               action: "LEGACY_CATALOGUE_REPRISE",
               entity: "ProductType",
               entityId: entry.typeId,

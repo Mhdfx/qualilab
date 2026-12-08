@@ -10,7 +10,17 @@ import {
   readClientId,
   userClientRefusal,
 } from "@/lib/portal-access";
-import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
+import type { Prisma } from "@/generated/prisma/client";
+import { LEGACY_CASQUETTES, PORTAL_ROLE, isRole, type Role } from "@/lib/roles";
+import { casquettesFromRows, principalRoleFor } from "@/lib/casquettes";
+import { USER_ROW_SELECT, habilitationsAudit, userRowOf } from "@/lib/habilitations-admin";
+import {
+  LAST_ADMIN_MESSAGE,
+  adminRemainsAfter,
+  writeHabilitations,
+  type Habilitations,
+} from "@/lib/habilitations-server";
+import { PRIVILEGES, effectivePrivileges, type Privilege } from "@/lib/privileges";
 import { benchQueueWhereFor } from "@/lib/bench-access";
 import { benchHoldWarning, leavesBench } from "@/lib/technician-load";
 import { onlyDocumentNameChange, readDocumentName } from "@/lib/document-name";
@@ -18,7 +28,11 @@ import { REVOCATION_MARKER_PREFIX, revocationCauseOf, revocationMarkerValue } fr
 import { revocationMarkers } from "@/lib/session-revocation-server";
 
 /**
- * Managing one account: change its role (and, for a « Client (portail) »
+ * Managing one account: change its role — lot 9: the legacy `{ role }`
+ * means that role's casquettes and standard privileges, written by
+ * `writeHabilitations` and journalled before → after like the « Modifier
+ * les habilitations » screen (PUT …/habilitations), which is where several
+ * casquettes are given — (and, for a « Client (portail) »
  * account, its client — PORTAIL.md §1), disable or re-enable it, reset its
  * password, set its « Dénomination sur les documents » (`documentName`, lot
  * 1b — RETOUR-LABO-16-10.md D5: trimmed, 191 characters at most, empty =
@@ -32,7 +46,8 @@ import { revocationMarkers } from "@/lib/session-revocation-server";
  * a re-enabling removes its account's « désactivé » markers.
  *
  * Everything is checked before anything is written, so a refused field never
- * leaves the account half-changed.
+ * leaves the account half-changed. The laboratory always keeps an active
+ * administrator (ISO d): disabling the last one is refused.
  *
  * Prise en charge libre (PROGRAMME.md §10): an account leaving the bench —
  * disabled, or no longer a technician — while it still holds samples there
@@ -57,7 +72,21 @@ export async function PATCH(
 
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, username: true, role: true, banned: true, clientId: true, documentName: true },
+    select: {
+      id: true,
+      username: true,
+      role: true,
+      banned: true,
+      clientId: true,
+      documentName: true,
+      // Lot 9: what the account holds, for the legacy `{ role }` and the journal.
+      homeRole: true,
+      privPrices: true,
+      privClientRecords: true,
+      privReportSend: true,
+      privExports: true,
+      roleGrants: { select: { role: true } },
+    },
   });
   if (!user) {
     return NextResponse.json({ error: "Utilisateur introuvable." }, { status: 404 });
@@ -77,6 +106,7 @@ export async function PATCH(
     password?: unknown;
     documentName?: unknown;
   };
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(fields, key);
 
   // The admin cannot disable or demote themselves — the laboratory would be
   // left without an administrator. Their own denomination on the documents
@@ -93,7 +123,15 @@ export async function PATCH(
   const documentNameGiven = Object.prototype.hasOwnProperty.call(fields, "documentName");
 
   // ---- Checks -------------------------------------------------------------
-  if (role !== undefined && (typeof role !== "string" || !ASSIGNABLE_ROLES.includes(role as Role))) {
+  // Several casquettes, the privileges and the accueil are given by « Modifier
+  // les habilitations » (PUT …/habilitations), not here.
+  if (has("roles") || has("privileges") || has("homeRole")) {
+    return NextResponse.json(
+      { error: "Les casquettes et les privilèges se modifient par « Modifier les habilitations »." },
+      { status: 400 }
+    );
+  }
+  if (role !== undefined && !isRole(role)) {
     return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });
   }
   if (typeof password === "string" && password.length < 8) {
@@ -113,8 +151,13 @@ export async function PATCH(
     return NextResponse.json({ error: documentName.error }, { status: 400 });
   }
 
-  const touchesRole = typeof role === "string" || clientGiven;
-  const nextRole = typeof role === "string" ? role : user.role;
+  // Lot 9: the account's casquettes today (rows, else its role's bundle,
+  // §1.6) and after: the legacy `{ role }` replaces them with that role's.
+  const currentRoles = casquettesFromRows(user.role, user.roleGrants ?? []);
+  const roleGiven = isRole(role);
+  const nextRoles: readonly Role[] = roleGiven ? LEGACY_CASQUETTES[role] : currentRoles;
+  const touchesRole = roleGiven || clientGiven;
+  const nextRole: string = roleGiven ? principalRoleFor(nextRoles, null) : user.role;
   const requestedClientId = clientGiven ? readClientId(fields.clientId) : undefined;
   // Leaving the portal role clears the client; staying on it keeps the
   // current one unless another is given.
@@ -133,8 +176,20 @@ export async function PATCH(
           select: { id: true, name: true, archived: true, mergedIntoId: true },
         })
       : null;
-    const refusal = userClientRefusal(nextRole, nextClientId, client);
+    const refusal = userClientRefusal(roleGiven ? nextRoles : nextRole, nextClientId, client);
     if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+  }
+
+  const banChanged = typeof banned === "boolean";
+  // ISO (d): disabling an administrator must leave another active one.
+  if (
+    banChanged &&
+    banned === true &&
+    !user.banned &&
+    currentRoles.includes("ADMIN") &&
+    !(await adminRemainsAfter(prisma, { userId: id, holdsAdmin: true, active: false }))
+  ) {
+    return NextResponse.json({ error: LAST_ADMIN_MESSAGE }, { status: 400 });
   }
 
   // ---- Writes -------------------------------------------------------------
@@ -143,10 +198,16 @@ export async function PATCH(
   // at all, and the sessions are closed in the same breath. The hash is
   // computed first (it is slow, and outside the transaction it holds no
   // lock).
-  const roleChanged = touchesRole && nextRole !== user.role;
+  // `{ role: X }` changes something when the account does not hold exactly
+  // X's casquettes with X as its principal and its own accueil.
+  const roleChanged =
+    roleGiven &&
+    (role !== user.role ||
+      user.homeRole !== null ||
+      nextRoles.length !== currentRoles.length ||
+      nextRoles.some((casquette) => !currentRoles.includes(casquette)));
   const clientChanged = touchesRole && nextClientId !== user.clientId;
   const scopeChanged = roleChanged || clientChanged;
-  const banChanged = typeof banned === "boolean";
   const nextDocumentName = documentName?.ok ? documentName.value : user.documentName;
   const documentNameChanged = nextDocumentName !== user.documentName;
   const passwordHash =
@@ -183,44 +244,75 @@ export async function PATCH(
   // signing in works again.
   const reEnabled = banChanged && banned === false;
 
-  if (scopeChanged || banChanged || documentNameChanged || passwordHash !== null) {
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id },
-        data: {
-          ...(scopeChanged ? { role: nextRole, clientId: nextClientId } : {}),
-          ...(banChanged ? { banned } : {}),
-          ...(documentNameChanged ? { documentName: nextDocumentName } : {}),
-          // Q81: the password the administrator typed is never the person's own.
-          ...(passwordHash !== null ? { mustChangePassword: true } : {}),
-        },
-      }),
-      // What Better Auth's `internalAdapter.updatePassword` writes: the
-      // credential account's hash.
-      ...(passwordHash !== null
-        ? [prisma.account.updateMany({ where: { userId: id, providerId: "credential" }, data: { password: passwordHash } })]
-        : []),
-      ...(reEnabled
-        ? [
-            prisma.verification.deleteMany({
-              where: { identifier: { startsWith: REVOCATION_MARKER_PREFIX }, value: revocationMarkerValue("DISABLED", id) },
-            }),
-          ]
-        : []),
-      ...(revocationRows.length > 0 ? [prisma.verification.createMany({ data: revocationRows })] : []),
-      ...(kick ? [prisma.session.deleteMany({ where: { userId: id } })] : []),
-    ]);
+  // Every write but the casquettes, for one database client: the array
+  // transaction when the casquettes stay, the interactive one (after
+  // writeHabilitations) when they move.
+  const otherChanges = banChanged || documentNameChanged || passwordHash !== null;
+  const writes = (db: Prisma.TransactionClient): Prisma.PrismaPromise<unknown>[] => [
+    ...(otherChanges
+      ? [
+          db.user.update({
+            where: { id },
+            data: {
+              ...(banChanged ? { banned } : {}),
+              ...(documentNameChanged ? { documentName: nextDocumentName } : {}),
+              // Q81: the password the administrator typed is never the person's own.
+              ...(passwordHash !== null ? { mustChangePassword: true } : {}),
+            },
+          }),
+        ]
+      : []),
+    // What Better Auth's `internalAdapter.updatePassword` writes: the
+    // credential account's hash.
+    ...(passwordHash !== null
+      ? [db.account.updateMany({ where: { userId: id, providerId: "credential" }, data: { password: passwordHash } })]
+      : []),
+    ...(reEnabled
+      ? [
+          db.verification.deleteMany({
+            where: { identifier: { startsWith: REVOCATION_MARKER_PREFIX }, value: revocationMarkerValue("DISABLED", id) },
+          }),
+        ]
+      : []),
+    ...(revocationRows.length > 0 ? [db.verification.createMany({ data: revocationRows })] : []),
+    ...(kick ? [db.session.deleteMany({ where: { userId: id } })] : []),
+  ];
+
+  let habilitations: { before: Habilitations; after: Habilitations } | null = null;
+  if (scopeChanged) {
+    // The casquettes (or the portal's client) through the one writer of
+    // casquettes — its checks included (the last administrator) — then the
+    // rest, in the same transaction: all or nothing.
+    const held = effectivePrivileges(currentRoles, user);
+    const keep = Object.fromEntries(PRIVILEGES.map((p) => [p, held.has(p)])) as Record<Privilege, boolean>;
+    const outcome = await prisma.$transaction(async (tx) => {
+      const result = await writeHabilitations(tx, {
+        userId: id,
+        roles: nextRoles,
+        privileges: roleChanged ? "standard" : keep,
+        homeRole: roleChanged ? null : user.homeRole,
+        clientId: nextClientId,
+        actorId: session.id,
+      });
+      if ("refusal" in result) return result;
+      for (const write of writes(tx)) await write;
+      return result;
+    });
+    if ("refusal" in outcome) return NextResponse.json({ error: outcome.refusal }, { status: 400 });
+    habilitations = outcome;
+  } else if (otherChanges) {
+    await prisma.$transaction(writes(prisma));
   }
 
   // What the account still holds at the bench when it leaves it — the
   // samples it took and the legacy parameter lines it was handed, the same
   // rule as the bench's « Mes analyses » (`benchQueueWhereFor`).
   const leaving = leavesBench(
-    { role: user.role, banned: user.banned },
-    { role: nextRole, banned: banChanged ? banned : user.banned }
+    { roles: currentRoles, banned: user.banned },
+    { roles: habilitations?.after.roles ?? currentRoles, banned: banChanged ? banned : user.banned }
   );
   const heldAtBench = leaving
-    ? await prisma.sample.count({ where: benchQueueWhereFor({ id, role: "TECHNICIEN" }) })
+    ? await prisma.sample.count({ where: benchQueueWhereFor({ id, via: ["TECHNICIEN"] }) })
     : 0;
   const warning = benchHoldWarning(heldAtBench);
   const benchMeta = heldAtBench > 0 ? { heldAtBench } : {};
@@ -230,15 +322,39 @@ export async function PATCH(
       ...(user.clientId !== nextClientId ? { fromClientId: user.clientId, toClientId: nextClientId } : {}),
       ...(client && nextClientId ? { clientName: client.name } : {}),
     };
-    await logAudit({
-      actorId: session.id,
-      action: roleChanged ? "USER_ROLE_CHANGED" : "USER_CLIENT_CHANGED",
-      entity: "User",
-      entityId: id,
-      metadata: roleChanged
-        ? { username: user.username, from: user.role, to: nextRole, ...portalMeta, ...benchMeta }
-        : { username: user.username, ...portalMeta },
-    });
+    // ISO (e): the casquettes and the privileges before → after.
+    const audit = habilitations
+      ? habilitationsAudit(user.username, habilitations.before, habilitations.after, "standard")
+      : { roles: null, privileges: null };
+    if (audit.roles) {
+      await logAudit({
+        actorId: session.id,
+        actorRoles: session.roles,
+        action: "USER_ROLES_CHANGED",
+        entity: "User",
+        entityId: id,
+        metadata: { ...audit.roles, ...portalMeta, ...benchMeta },
+      });
+    } else if (clientChanged) {
+      await logAudit({
+        actorId: session.id,
+        actorRoles: session.roles,
+        action: "USER_CLIENT_CHANGED",
+        entity: "User",
+        entityId: id,
+        metadata: { username: user.username, ...portalMeta },
+      });
+    }
+    if (audit.privileges) {
+      await logAudit({
+        actorId: session.id,
+        actorRoles: session.roles,
+        action: "USER_PRIVILEGES_CHANGED",
+        entity: "User",
+        entityId: id,
+        metadata: audit.privileges,
+      });
+    }
   }
 
   if (banChanged) {
@@ -280,21 +396,10 @@ export async function PATCH(
     });
   }
 
-  const updated = await prisma.user.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      role: true,
-      banned: true,
-      documentName: true,
-      mustChangePassword: true,
-      clientId: true,
-      client: { select: { id: true, name: true, archived: true, mergedIntoId: true } },
-    },
-  });
+  // The account as the list reads it (`documentName` included).
+  const updated = await prisma.user.findUnique({ where: { id }, select: USER_ROW_SELECT });
+  const row = updated ? userRowOf(updated) : null;
 
   // The warning rides along with the account; the change itself is done.
-  return NextResponse.json(warning ? { ...updated, warning } : updated);
+  return NextResponse.json(warning ? { ...row, warning } : row);
 }
