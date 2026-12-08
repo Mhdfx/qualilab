@@ -133,6 +133,12 @@ export type ReferenceMatches = {
   clients: { id: string }[];
   /** Invoices and credit notes by number (« FAC-2026-0001 », « AV-… »). */
   invoices: { id: string }[];
+  /**
+   * Accounts by identifiant (lot 9): what the administrator did to them —
+   * created, disabled, role changed, password reset — is journalled on the
+   * account (`entity` « User »).
+   */
+  users?: { id: string }[];
 };
 
 /**
@@ -159,6 +165,7 @@ export function referenceTargets(matches: ReferenceMatches): AuditTarget[] {
   for (const serie of matches.series) add("Serie", serie.id);
   for (const client of matches.clients) add("Client", client.id);
   for (const invoice of matches.invoices) add("Invoice", invoice.id);
+  for (const user of matches.users ?? []) add("User", user.id);
   return targets;
 }
 
@@ -251,9 +258,40 @@ export function entryMetadata(metadata: string | null): Record<string, unknown> 
 }
 
 export function entryReference(metadata: Record<string, unknown>): string | null {
-  for (const key of ["controlCode", "code", "number", "name"]) {
+  // `username`: the account an administrator's action was on (lot 9).
+  for (const key of ["controlCode", "code", "number", "name", "username"]) {
     const value = metadata[key];
     if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+/**
+ * The « from → to » an account entry prints beside its reference (lot 9):
+ * the roles of « Rôle d'un utilisateur modifié », the denominations of
+ * « Dénomination sur les documents modifiée » — read from the metadata the
+ * user routes write. `label` turns a stored role into its French label.
+ * Null for any other entry, or a metadata without both ends.
+ */
+export function entryChange(
+  action: string,
+  metadata: Record<string, unknown>,
+  label: (role: string) => string
+): string | null {
+  const side = (value: unknown, empty: string) =>
+    typeof value === "string" && value.trim() ? value.trim() : value === null ? empty : null;
+  if (action === "USER_ROLE_CHANGED") {
+    const from = side(metadata.from, "aucun rôle");
+    const to = side(metadata.to, "aucun rôle");
+    if (from === null || to === null) return null;
+    return `${from === "aucun rôle" ? from : label(from)} → ${to === "aucun rôle" ? to : label(to)}`;
+  }
+  if (action === "USER_DOCUMENT_NAME_CHANGED") {
+    if (!("from" in metadata) || !("to" in metadata)) return null;
+    const from = side(metadata.from, "par défaut");
+    const to = side(metadata.to, "par défaut");
+    if (from === null || to === null) return null;
+    return `${from} → ${to}`;
   }
   return null;
 }

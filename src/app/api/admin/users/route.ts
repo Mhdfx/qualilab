@@ -6,7 +6,7 @@ import { internalEmailFor } from "@/lib/auth-server";
 import { logAudit } from "@/lib/audit";
 import type { PasswordChangeCause } from "@/lib/password-change";
 import { prisma } from "@/lib/prisma";
-import { PASSWORD_MAX_LENGTH, readClientId, userClientRefusal } from "@/lib/portal-access";
+import { USER_NAME_MAX_LENGTH, passwordRuleError, readClientId, userClientRefusal } from "@/lib/portal-access";
 import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
 
 /**
@@ -74,6 +74,14 @@ export async function POST(request: Request) {
   if (!cleanName) {
     return NextResponse.json({ error: "Le nom est obligatoire." }, { status: 400 });
   }
+  // The column is VARCHAR(191): refused here with a message, not by the
+  // database as « Création refusée par le service d'authentification » (lot 9).
+  if (cleanName.length > USER_NAME_MAX_LENGTH) {
+    return NextResponse.json(
+      { error: `Le nom est trop long (${USER_NAME_MAX_LENGTH} caractères max).` },
+      { status: 400 }
+    );
+  }
   if (!/^[a-z0-9._-]{3,30}$/.test(cleanUsername)) {
     return NextResponse.json(
       {
@@ -83,17 +91,10 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (typeof password !== "string" || password.length < 8) {
-    return NextResponse.json(
-      { error: "Le mot de passe doit faire au moins 8 caractères." },
-      { status: 400 }
-    );
-  }
-  if (password.length > PASSWORD_MAX_LENGTH) {
-    return NextResponse.json(
-      { error: `Le mot de passe ne peut pas dépasser ${PASSWORD_MAX_LENGTH} caractères.` },
-      { status: 400 }
-    );
+  // Lot 9: 8 characters without the spaces around them — « ········ » was accepted.
+  const passwordRefusal = passwordRuleError(password);
+  if (passwordRefusal || typeof password !== "string") {
+    return NextResponse.json({ error: passwordRefusal ?? "Mot de passe invalide." }, { status: 400 });
   }
   if (typeof role !== "string" || !ASSIGNABLE_ROLES.includes(role as Role)) {
     return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });

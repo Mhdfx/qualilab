@@ -113,6 +113,32 @@ export function portalScopeChanged(
 /** Better Auth's default bounds on a password (`minPasswordLength` / `maxPasswordLength`). */
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
+/** An account's « Nom complet » (`User.name`, VARCHAR(191)). */
+export const USER_NAME_MAX_LENGTH = 191;
+
+/**
+ * The one rule of a password typed by a person — created or reset by the
+ * administrator, or chosen in « Mon compte » — as the French message of the
+ * refusal, or null. The 8 characters are counted without the spaces around
+ * it: « ········ » (8 spaces) or « a······· » is no password on the
+ * laboratory's shared computers (lot 9). The password itself is kept as
+ * typed — sign-in compares it exactly.
+ */
+export function passwordRuleError(password: unknown, subject = "Le mot de passe"): string | null {
+  if (typeof password !== "string" || password.length === 0) {
+    return `${subject} doit faire au moins ${PASSWORD_MIN_LENGTH} caractères.`;
+  }
+  if (password.trim().length === 0) {
+    return `${subject} ne peut pas être composé uniquement d'espaces.`;
+  }
+  if (password.trim().length < PASSWORD_MIN_LENGTH) {
+    return `${subject} doit faire au moins ${PASSWORD_MIN_LENGTH} caractères (sans compter les espaces au début et à la fin).`;
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return `${subject} ne peut pas dépasser ${PASSWORD_MAX_LENGTH} caractères.`;
+  }
+  return null;
+}
 
 /**
  * « Mon compte »: the body of a password change, checked before it reaches
@@ -127,11 +153,9 @@ export function checkPasswordChange(
   if (typeof currentPassword !== "string" || currentPassword.length === 0) {
     return { ok: false, error: "Saisissez votre mot de passe actuel." };
   }
-  if (typeof newPassword !== "string" || newPassword.length < PASSWORD_MIN_LENGTH) {
-    return { ok: false, error: `Le nouveau mot de passe doit faire au moins ${PASSWORD_MIN_LENGTH} caractères.` };
-  }
-  if (newPassword.length > PASSWORD_MAX_LENGTH) {
-    return { ok: false, error: `Le nouveau mot de passe ne peut pas dépasser ${PASSWORD_MAX_LENGTH} caractères.` };
+  const rule = passwordRuleError(newPassword, "Le nouveau mot de passe");
+  if (rule || typeof newPassword !== "string") {
+    return { ok: false, error: rule ?? `Le nouveau mot de passe doit faire au moins ${PASSWORD_MIN_LENGTH} caractères.` };
   }
   if (confirmPassword !== undefined && confirmPassword !== newPassword) {
     return { ok: false, error: "Les deux saisies du nouveau mot de passe ne correspondent pas." };
