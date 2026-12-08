@@ -317,7 +317,7 @@ export function ProductTypesManager({
                       onClick={() => toggleActive(row)}
                       disabled={busyId === row.id}
                       aria-label={`${row.active ? "Désactiver" : "Réactiver"} la famille ${row.name}`}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 sm:min-h-[36px] hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
                     >
                       {row.active ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                       {row.active ? "Désactiver" : "Réactiver"}
@@ -476,11 +476,11 @@ function CreateForm({
         </div>
       </div>
       <div className="mt-3 flex gap-2">
-        <button type="submit" disabled={saving || (near.length > 0 && !confirmSimilar)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-60">
+        <button type="submit" disabled={saving || (near.length > 0 && !confirmSimilar)} className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-60">
           <Check className="h-4 w-4" aria-hidden="true" />
           {saving ? "Création…" : "Créer et saisir les critères"}
         </button>
-        <button type="button" onClick={onCancel} className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        <button type="button" onClick={onCancel} className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-lg border border-slate-300 px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
           Annuler
         </button>
       </div>

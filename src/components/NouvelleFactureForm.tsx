@@ -332,7 +332,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
     <div className="mx-auto max-w-4xl">
       <Link
         href={base}
-        className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-brand"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
       >
         <ArrowLeft className="h-4 w-4" />
         Retour aux factures

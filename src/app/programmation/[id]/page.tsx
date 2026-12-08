@@ -185,7 +185,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
     <div>
       <Link
         href="/programmation"
-        className="mb-4 inline-flex items-center gap-1.5 rounded text-sm font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm font-medium text-slate-600 transition hover:text-brand sm:min-h-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         File de programmation
