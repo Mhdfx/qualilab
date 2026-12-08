@@ -2132,6 +2132,106 @@ unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_S
 (off, Q3), `LIVE_CAMERA` (off: needs HTTPS + a domain, then `camera=(self)` in
 `next.config.ts`).
 
+## Lot 9 (07–08/12) — everything that needs no answer from the laboratory (sweep, fixes, hostile review)
+
+> **NOT DEPLOYED.** Built and verified locally on `lot2-retour-16-10` (tracker `LOT9-AVANCEMENT.md`,
+> `HANDOFF.md` §8 « 2026-12-08 — lot 9 »). Production runs `3597b4f` (lot 8) plus docs commits.
+> **Code only:** no migration, no new environment variable, no host step.
+
+| Migration | What | Touches existing rows? |
+|---|---|---|
+| — aucune — | | |
+
+### Lot 9 — 0. Before the window
+
+- Gates on the final head (`LOT9-AVANCEMENT.md` §8): tsc 0, eslint 0 in tracked code, vitest all
+  green, `npm run build` OK on next 16.4.6, `npm run scan:labo -- --range 2419a65..HEAD` → 0.
+- **Read only on production, written down** (the answers decide what to tell the laboratory, nothing
+  is changed by these queries):
+  - Negative readings saved before lot 9 on a parameter **not** in °C now block the submission of
+    their sample (« ne peut pas être négative »). A reading in °C (`°C`, `degC`, « degré Celsius »)
+    may stay negative.
+    ```sql
+    SELECT s.code, p.name, p.unit, r.value FROM Result r
+      JOIN Sample s ON s.id = r.sampleId JOIN AnalysisParameter p ON p.id = r.parameterId
+     WHERE TRIM(r.value) REGEXP '^[-−–]' AND s.status NOT IN ('VALIDE','RAPPORT_ENVOYE','ANNULE');
+    ```
+    and the same on the per-unit readings (`ResultUnit.rawValue`). Each row: the technician
+    corrects it (a typo) or, if it is a real temperature in a unit spelled otherwise, tell us the
+    spelling.
+  - EIL campaigns that carry a verdict while « Prévue » / « En cours »: the screen now shows
+    « verdict à revoir » and refuses to save until the user chooses « Résultats reçus » /
+    « Clôturée » or ticks « Retirer le verdict »; a status-only API PATCH still answers 400.
+    ```sql
+    SELECT id, name, status, satisfactory FROM EilCampaign
+     WHERE satisfactory IS NOT NULL AND status IN ('PREVUE','EN_COURS');
+    ```
+- **Behaviour changes to tell the users:** a sheet saved from another tab or by a colleague is
+  refused (409) instead of erasing; programme saved from a stale version → 409; client sheet saved
+  by two people → « modifiée entre-temps »; role change and deactivation ask for confirmation;
+  passwords made only of spaces are refused; after the reception the préleveur can still **add** a
+  missing protocol photo (journalled « ajoutée après la réception ») but cannot replace or remove
+  it, nor change interlocutor / reference / notes, and cannot add one once the paper protocol is
+  noted received; the GESTIONNAIRE (commercial) and the COMPTABLE get the « bureau » payload of
+  samples and séries (no technician, bench or validation fields); touch targets are 44 px up to
+  1023 px wide (phones **and tablets**), compact from 1024 px; secondary grey text is darker.
+
+### Lot 9 — 1. Restore point
+
+- **Code:** `git tag v1.14-avant-lot9 <commit production runs> && git push origin v1.14-avant-lot9`
+  (`sudo -u qualilab git rev-parse --short HEAD` on the VPS — expected `3597b4f` or a docs commit
+  after it); then `git checkout master && git merge --ff-only lot2-retour-16-10 && git push origin master`.
+- **Database:** `/var/backups/qualilab/qualilab_avant-lot9.sql.gz`, **the app stopped**, right
+  before `deploy.sh` (the commands of « Lot 2 du 16/10 » step 2 with this name: `gzip -t`,
+  « -- Dump completed », ownership). The backup cron runs as root on this VPS (« Lot 8 » step 2):
+  run the manual dump as root with the `.env` environment.
+
+### Lot 9 — 2. Host
+
+Nothing: no folder, no variable, no nginx change.
+
+### Lot 9 — 3. Deploy and check (on the VPS, as root)
+
+- Read only, written down: `SELECT COUNT(*)` of `Serie`, `Sample`, `Result`, `ResultUnit`,
+  `EilCampaign`, `AuditLog`; the last migration `20261207020000_lot8_photos_prelevement`, none
+  unfinished.
+- `sudo -u qualilab git pull --ff-only`; `docker compose build`; `docker compose stop app`; the
+  dump of step 1; `bash scripts/deploy.sh`.
+
+```bash
+docker compose ps -a migrate                     # Exited (0)
+docker compose logs migrate | tail -5            # « No pending migrations to apply »
+curl -s localhost:3000/api/health                # {"status":"ok","database":"connected"}
+docker compose exec app id                       # uid=997
+docker compose logs app --since 10m              # no error
+```
+
+- The counts written down unchanged (`AuditLog` grows only by the deploy's own sign-ins).
+
+### Lot 9 — 4. Production recette (« TEST UI » client only, demo panel — never a password typed)
+
+- TESTPLAN §0 on desktop + phone emulation: sign in / out, a préleveur visit end to end on the
+  « TEST UI » client, an invoice PDF, no horizontal overflow, no error overlay.
+- On a « TEST UI » sample only: programme a count + a °C parameter; « -5 » on the count is refused
+  at save, « -17 » in °C is stored; a second tab opened before a save → 409; the sheet's own next
+  save → 200.
+- On a « TEST UI » visit after its reception (préleveur): interlocutor change → refused; a missing
+  photo can be added once, then neither replaced nor removed; the journal shows « avant → après »
+  for a reception correction.
+- As `commercial1`-like GESTIONNAIRE (demo panel): /api/samples carries no `technician` field;
+  as ADMIN it still does.
+- /qualite/eil: no campaign of the laboratory is saved during the recette — only look.
+- Phone: /admin/types-produits on a « TEST UI » family (44 px buttons), /validation of a
+  « TEST UI » sample (table fits, « Indénombrable » wraps), the préleveur step indicator.
+- Then the 5-minute check below and the regression smoke (`demo-login-all-prod.mjs`,
+  `v25-lot7-prod.mjs`); purge only the « TEST UI » data the recette created.
+
+### Lot 9 — 5. Rollback
+
+`git checkout v1.14-avant-lot9` + `docker compose build` + `bash scripts/deploy.sh`. No schema
+change: the dump of step 1 is needed only if data written under lot 9 must be undone (lot 9 writes
+nothing the old code cannot read).
+
 ## After every deploy — 5-minute check
 
 1. `/api/health` answers `ok`.

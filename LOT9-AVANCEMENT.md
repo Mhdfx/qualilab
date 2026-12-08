@@ -258,22 +258,66 @@ and `RETOUR-LABO-*.md`):
 
 ## 6. Production data steps before deploying lot 9
 
-- **Negative readings** now block submission. Before deploying, look for them:
-  `SELECT … FROM Result WHERE value LIKE '-%'` and the same on the per-unit readings.
-- **EIL campaigns** with a verdict while « Prévue » or « En cours » will refuse any edit until the
-  verdict goes back to « En attente »:
+The ordered procedure (with the exact SQL) is **`DEPLOY.md` « Lot 9 »** step 0; in short:
+
+- **Negative readings** of a parameter **not** in °C now block the submission of their sample
+  (since `9ca3dea` a reading in °C — `°C`, `degC`, « degré(s) Celsius » — may stay negative).
+  Look for them on `Result.value` and on the per-unit readings (`ResultUnit.rawValue`).
+- **EIL campaigns** with a verdict while « Prévue » or « En cours »: since `59d449e` the screen
+  shows « verdict à revoir » and asks for an explicit choice (« Retirer le verdict », or status
+  « Résultats reçus » / « Clôturée »); a status-only API PATCH still answers 400:
   `SELECT id, name, status, satisfactory FROM EilCampaign WHERE satisfactory IS NOT NULL AND status IN ('PREVUE','EN_COURS');`
 - Passwords made only of spaces that already exist cannot be found (hashed); reset the accounts
   if in doubt.
 - Behaviour changes to tell the users: two people saving the same client sheet → the second gets
   « modifiée entre-temps »; a role change and a deactivation now ask for confirmation; a sheet
-  opened in two tabs refuses the stale save.
+  opened in two tabs refuses the stale save; after the reception the préleveur can still **add**
+  a missing protocol photo, never replace or remove it.
 - Global CSS: `.text-slate-400` now renders darker on every page — look at one screen after deploying.
 
-## 7. Local state left for the reviewers
+## 7. Local state left for the reviewers (06:05, superseded by §8)
 
-- Server **running**: http://localhost:3290, production build of `34a55cd`, PID in
-  `.ui-tests/l9-server.json` (stop: `taskkill /PID <pid> /T /F`).
+- The server of `34a55cd` on 3290 was stopped by the recheck (§8); the integration with the
+  multi-casquettes branch restarts 3290 on the merged head (`.ui-tests/l9-final-server.json`).
 - TEST data in `qualilab_local` only, all « TEST UI L9 … » (visits, clients, invoices, articles,
   accounts `tui-l9-*` / `testui-l9-*` left disabled or with their original role).
-- `next dev` rewrites `AGENTS.md`; it was not run in the main checkout, `git status` is clean.
+- `next dev` rewrites `AGENTS.md`; it was not run in the main checkout.
+
+## 8. Hostile review and recheck (08/12 06:10 → 10:20)
+
+Three hostile reviewers read `2419a65..34a55cd` (code, read-only probes on 3290, one refused
+write on a TEST série): **correctness**, **security and roles**, **UI and phone**. **No blocking
+or major finding.** 2 + 5 + 10 minor points; the recheck agent fixed them on
+`lot2-retour-16-10` (8 commits, each with its tests). Its last gates run was cut by an internet
+outage (~10:21); the gates were re-run at the integration with the multi-casquettes branch
+(`HANDOFF.md` §8 « 2026-12-08 — lot 9 », `DEPLOY.md` « Lot 9 »).
+
+| Review point | Fix | Commit |
+|---|---|---|
+| Correctness 1 — every negative reading refused, even « -17 » on a °C parameter (melting point, temperature) | units in degrees Celsius (`signedReadingUnit`) read the minus sign at save, at submission, in the interpretation and on the sheet; any other unit (count, content, °F) still refuses « -5 » | `9ca3dea` |
+| Correctness 2 — after the reception nobody could add a missing protocol photo | the préleveur may **add** it while none is attached and the reception has not noted the paper protocol received; replacing / removing stays refused; journalled « ajoutée après la réception » | `8f51cde` |
+| Security 2 — `SERIE_UPDATED` kept only the names of interlocutor / client reference / notes | before → after kept for the three (they are printed on the protocol) | `8f51cde` |
+| Security 1 — the GESTIONNAIRE still received the bench / validation fields | `/api/samples` and `/api/series` give him the comptable's « bureau » payload (no technician, take-over, validation date, rejection reason); none of his screens read them — **owner to confirm** (reversible in `sample-select.ts` / `serie-select.ts`) | `8f51cde` |
+| UI 9 — `<label>` without a control once the photo is locked | plain text | `8f51cde` |
+| Correctness 3 — family name with double spaces: the grid kept asking « modifications non enregistrées » | compared as the server stores it (`productTypeName`), field reset to the stored name | `59d449e` |
+| Correctness 4 — EIL campaigns with a verdict while « Prévue » / « En cours » lost it silently on save | warning in the form and the list, explicit choice « Retirer le verdict » or a status that admits a verdict; 44 px buttons on touch screens | `59d449e` |
+| UI 3 — criteria grid: « Actif » / « Supprimer » 40 px, cells back to 34 px from `sm` (tablet) | 44 px up to `lg` | `59d449e` |
+| Correctness 5 — lot 9 « tests » read the source text | real route tests (`src/lib/lot9-routes.test.ts`, Prisma / session / journal mocked): série PATCH (lock after reception, photo add, journal before → after), programme PUT (409 on a stale version, nothing erased), results PUT (400 on « -5 », « -17 » °C accepted, 409 other tab / colleague, no 409 on one's own save) | `0698b4b` |
+| UI 1, 2, 4, 7 — 32 / 40 / 42 px targets (/admin « Ce mois-ci » rows, « Fiche client » / « Base clients » back links, portal report links, /admin/onssa lists and fields, visit / deposit chips, previous / next, « Nouveau compte », « Nouvelle campagne », « Nouvel équipement », « Protocole signé (photo) ») and the crawl's 40 px threshold | 44 px up to `lg` (1024 px) — tablet included — instead of `sm`; crawl threshold aligned on 44 | `370fb15` |
+| UI 6 — « Corriger la fiche » / « Annuler » / « Réactiver » dialogs: focus outside, lost after Échap | `useModalFocus` in `Dialog` (focus inside, Tab trapped, Échap returns it) | `370fb15` |
+| UI 8 — « Nouvelle visite » step 1: missing client / cadre / préleveur shown only at the page bottom | the field scrolls into view and takes focus | `370fb15` |
+| UI 10 — slate-400 / 500 on slate-100 / 200 (4.35:1, 3.86:1) | slate-600 (step numbers, « Annulée », « inactif », counters) | `370fb15` |
+| UI 5 — « Indénombrable » cut mid-word on 360–390 px (`wrap-anywhere`) | a soft hyphen « Indé­nombrable » (Windows Chrome has no French hyphenation dictionary); bench fields 44 px up to `lg` | `370fb15`, `dffac24` |
+| Recheck crawl — inactive step label « Confirmation » 4.35:1 on the page background | slate-600 | `6a70e6e` |
+| Recheck crawl at 44 px — « Déconnexion » (icon only, 42 px wide) and the invoice's « Reprendre une prestation du catalogue » (43 px) | 44 px | `06b36a8` |
+
+**Left open (no fix, reason):** soft 404 #23 / #28 and série timing #27 (by design, §2); #45, #51,
+#55 partial (owner decisions); a status-only `PATCH /api/eil/[id]` on a campaign carrying a verdict
+still answers 400 (the screen explains it); two simultaneous « add the missing photo » requests of
+the same préleveur could both pass the null check (last write wins, both journalled — negligible);
+`.text-slate-400` outside a card is 4.35:1 on `#f1f5f9` (only the step label was moved).
+
+**The flaky race test.** `report-number.race.test.ts` (60 simultaneous approvals on the local DB)
+hit the connection-pool timeout twice while browser crawls ran in parallel. Re-run alone three
+times at the integration (08/12, nothing else on the DB): **7/7, 7/7, 7/7** (≈ 6.5 s each) — green
+and stable; the timeouts were load, not a defect.
