@@ -61,7 +61,33 @@ const NAVS: Record<Role, NavSection[]> = {
 export type NavOptions = {
   /** Lot 5B, HA4: the portal account's client has a history of the old software. */
   portalHistory?: boolean;
+  /**
+   * Lot 9 (intégration S2 × S3): the account holds FICHE_CLIENT. Without it,
+   * the links that only create a client record (CLIENT_RECORD_ONLY_HREFS)
+   * are left out of the menu — the page would send the person back anyway.
+   * Absent = true: every migrated account holds it through its standard.
+   */
+  clientRecords?: boolean;
 };
+
+/** Menu links whose page only creates a client record (FICHE_CLIENT, privilege-gates.ts). */
+export const CLIENT_RECORD_ONLY_HREFS: readonly string[] = ["/commercial/nouveau"];
+
+/** The menu without the links the privileges do not allow (display only — the pages still guard). */
+function withoutRefusedLinks(groups: MenuGroup[], options: NavOptions): MenuGroup[] {
+  if (options.clientRecords !== false) return groups;
+  return groups
+    .map((group) => ({
+      ...group,
+      sections: group.sections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => !item.href || !CLIENT_RECORD_ONLY_HREFS.includes(item.href)),
+        }))
+        .filter((section) => section.items.length > 0),
+    }))
+    .filter((group) => group.sections.length > 0);
+}
 
 /**
  * Sidebar sections of the account migrated from `role` (it holds
@@ -87,6 +113,11 @@ export function roleLabelFor(role: Role): string {
  *   it spans at least two spaces.
  */
 export function accountMenu(roles: RoleSet, options: NavOptions = {}): { groups: MenuGroup[]; espaces: Espace[] } {
+  const { groups, espaces } = accountMenuOfCasquettes(roles, options);
+  return { groups: withoutRefusedLinks(groups, options), espaces };
+}
+
+function accountMenuOfCasquettes(roles: RoleSet, options: NavOptions): { groups: MenuGroup[]; espaces: Espace[] } {
   const held = inPoleOrder(roles);
   const bundle = legacyBundleOf(held);
   if (bundle) return { groups: [{ espace: ESPACE_OF[bundle], sections: navFor(bundle, options) }], espaces: [] };

@@ -290,7 +290,7 @@ describe("the shell's wiring", () => {
 
   it("builds the menu from ALL the account's casquettes, never the principal role alone", () => {
     const shell = read("./RoleShell.tsx");
-    expect(shell).toContain("accountMenu(user.roles, { portalHistory })");
+    expect(shell).toContain("accountMenu(user.roles, { portalHistory, clientRecords: user.clientRecords })");
     expect(shell).toContain("accountCaption(user.roles)");
     expect(shell).not.toMatch(/navFor\(user\.role\b/);
   });

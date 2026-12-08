@@ -81,7 +81,7 @@ export function userClientRefusal(
       ? "Seul un compte « Client (portail) » est rattaché à un client."
       : null;
   }
-  if (!clientId) return "Choisissez le client de ce compte portail.";
+  if (!clientId) return "Choisissez le client de ce compte Portail.";
   if (!client) return "Client introuvable.";
   if (client.mergedIntoId) {
     return "Ce client a été fusionné : rattachez le compte au client conservé.";

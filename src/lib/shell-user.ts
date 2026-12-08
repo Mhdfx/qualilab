@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import type { Espace } from "@/lib/capacity";
 import type { Role } from "@/lib/roles";
+import type { Privilege } from "@/lib/privileges";
+import { holdsClientRecords } from "@/lib/privilege-gates";
 import { accountMenu } from "@/components/layout/nav-for-role";
 import { ESPACE_COOKIE, espaceFilterFrom } from "@/components/layout/merged-nav";
 
@@ -22,11 +24,25 @@ export type ShellUser = {
    * every space. Display only — never a guard.
    */
   espaceFilter: Espace | null;
+  /**
+   * Lot 9 (S3): holds FICHE_CLIENT — the menu then lists « Nouveau client ».
+   * Display only: the routes and pages check the privilege themselves.
+   */
+  clientRecords: boolean;
+};
+
+type ShellSession = {
+  name: string;
+  role: Role;
+  roles: readonly Role[];
+  homeRole: Role;
+  /** The session's privileges (auth.ts); absent = the standard of its casquettes. */
+  privileges?: ReadonlySet<Privilege>;
 };
 
 /** The shell's view of a session, given the filter cookie's value (pure: tested without a request). */
 export function shellUserFrom(
-  session: { name: string; role: Role; roles: readonly Role[]; homeRole: Role },
+  session: ShellSession,
   filterCookie: string | null | undefined
 ): ShellUser {
   const roles = [...session.roles];
@@ -39,6 +55,7 @@ export function shellUserFrom(
     // space it does not hold (someone else on the same computer) or an
     // account with one space reads as « Tous mes espaces ».
     espaceFilter: espaceFilterFrom(filterCookie, accountMenu(roles).espaces),
+    clientRecords: holdsClientRecords(session),
   };
 }
 
@@ -47,12 +64,7 @@ export function shellUserFrom(
  * (`qlb_espace`) on the server, so the first render already shows the
  * filtered menu — no flash, no hydration mismatch.
  */
-export async function shellUserOf(session: {
-  name: string;
-  role: Role;
-  roles: readonly Role[];
-  homeRole: Role;
-}): Promise<ShellUser> {
+export async function shellUserOf(session: ShellSession): Promise<ShellUser> {
   const jar = await cookies();
   return shellUserFrom(session, jar.get(ESPACE_COOKIE)?.value);
 }

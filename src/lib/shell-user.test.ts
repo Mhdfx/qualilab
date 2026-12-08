@@ -103,3 +103,45 @@ describe("compteHabilitations: « Mon compte » of a multi-casquette account", (
     ]);
   });
 });
+
+describe("Lot 9 intégration S2 × S3: « Nouveau client » follows FICHE_CLIENT", () => {
+  const withPrivileges = (roles: readonly Role[], privileges: readonly Privilege[]) => ({
+    ...session(roles),
+    privileges: new Set(privileges),
+  });
+
+  it("every migrated account keeps the link it has today (standard privileges)", async () => {
+    const { accountMenu } = await import("@/components/layout/nav-for-role");
+    for (const role of ROLES) {
+      const roles = LEGACY_CASQUETTES[role];
+      const user = shellUserFrom({ ...session(roles), privileges: effectivePrivileges(roles, null) }, null);
+      const before = accountMenu(roles).groups;
+      const after = accountMenu(roles, { clientRecords: user.clientRecords }).groups;
+      expect(after, role).toEqual(before);
+    }
+  });
+
+  it("a session without privileges reads the standard of its casquettes", () => {
+    expect(shellUserFrom(session(["GESTIONNAIRE"]), null).clientRecords).toBe(true);
+    expect(shellUserFrom(session(["TECHNICIEN"]), null).clientRecords).toBe(false);
+  });
+
+  it("a Gestionnaire commercial without FICHE_CLIENT no longer sees « Nouveau client »", async () => {
+    const { accountMenu, CLIENT_RECORD_ONLY_HREFS } = await import("@/components/layout/nav-for-role");
+    const user = shellUserFrom(withPrivileges(["GESTIONNAIRE"], ["PRIX", "EXPORTS"]), null);
+    expect(user.clientRecords).toBe(false);
+    const hrefs = (clientRecords: boolean) =>
+      accountMenu(["GESTIONNAIRE", "COMPTABLE"], { clientRecords })
+        .groups.flatMap((group) => group.sections)
+        .flatMap((section) => section.items.map((item) => item.href));
+    for (const href of CLIENT_RECORD_ONLY_HREFS) {
+      expect(hrefs(true)).toContain(href);
+      expect(hrefs(false)).not.toContain(href);
+    }
+    expect(hrefs(false)).toContain("/commercial");
+  });
+
+  it("with FICHE_CLIENT ticked the link stays", () => {
+    expect(shellUserFrom(withPrivileges(["GESTIONNAIRE"], ["FICHE_CLIENT"]), null).clientRecords).toBe(true);
+  });
+});

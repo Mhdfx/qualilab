@@ -20,7 +20,7 @@ type RoleShellProps = {
  * espaces ▾ » for an account holding several (ROLES-MULTI-CASQUETTES.md §6).
  */
 export function RoleShell({ user, children, portalHistory = false }: RoleShellProps) {
-  const { groups, espaces } = accountMenu(user.roles, { portalHistory });
+  const { groups, espaces } = accountMenu(user.roles, { portalHistory, clientRecords: user.clientRecords });
   return (
     <DashboardShell
       userName={user.name}

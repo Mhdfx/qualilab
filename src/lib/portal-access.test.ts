@@ -61,7 +61,7 @@ describe("portalAccess", () => {
 
 describe("userClientRefusal (administration)", () => {
   it("requires a client for the CLIENT role", () => {
-    expect(userClientRefusal("CLIENT", null, null)).toBe("Choisissez le client de ce compte portail.");
+    expect(userClientRefusal("CLIENT", null, null)).toBe("Choisissez le client de ce compte Portail.");
     expect(userClientRefusal("CLIENT", "c-missing", null)).toBe("Client introuvable.");
     expect(userClientRefusal("CLIENT", "c-alpha", OPEN)).toBeNull();
   });
@@ -78,7 +78,7 @@ describe("userClientRefusal (administration)", () => {
   });
 
   it("lot 9: the account's casquettes — a portal account is exactly [CLIENT]", () => {
-    expect(userClientRefusal(["CLIENT"], null, null)).toBe("Choisissez le client de ce compte portail.");
+    expect(userClientRefusal(["CLIENT"], null, null)).toBe("Choisissez le client de ce compte Portail.");
     expect(userClientRefusal(["CLIENT"], "c-alpha", OPEN)).toBeNull();
     expect(userClientRefusal(["RECEPTIONNISTE", "PROGRAMMATEUR"], null, null)).toBeNull();
     expect(userClientRefusal(["RECEPTIONNISTE", "PROGRAMMATEUR"], "c-alpha", OPEN)).toMatch(/Seul un compte « Client \(portail\) »/);
