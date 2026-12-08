@@ -85,14 +85,15 @@ const stubs = vi.hoisted(() => {
     sample: { count: vi.fn(async () => db.heldAtBench) },
     // lockHabilitations (SELECT … FOR UPDATE).
     $queryRaw: vi.fn(async () => []),
-    $transaction: vi.fn(async (arg: unknown, _options?: unknown): Promise<unknown> =>
+    // The second argument: the transaction's options (HABILITATIONS_TX).
+    $transaction: vi.fn<(arg: unknown, options?: unknown) => Promise<unknown>>(async (arg): Promise<unknown> =>
       typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as unknown[])
     ),
   };
   return {
     db,
     prisma,
-    logAudit: vi.fn(async (_entry: unknown) => true),
+    logAudit: vi.fn<(entry: unknown) => Promise<boolean>>(async () => true),
     createUser: vi.fn(),
     session: {
       id: "u-admin",

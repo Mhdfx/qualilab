@@ -132,14 +132,18 @@ export function HabilitationsEditor({
   }
 
   // The band stays at the bottom of the view (sticky): a box reached with Tab
-  // under it is scrolled above it (WCAG 2.4.11, focus not obscured).
+  // under it is scrolled above it (WCAG 2.4.11, focus not obscured). What
+  // must clear the band is the whole casquette card (its label), not only the
+  // checkbox at its top; and the scroll is instant, because the page scrolls
+  // smoothly (globals.css) and the focus ring must be visible at once.
   const bandRef = useRef<HTMLDivElement>(null);
   function keepFocusAboveBand(event: FocusEvent<HTMLDivElement>) {
     const band = bandRef.current;
     const target = event.target as HTMLElement;
     if (!band || band.contains(target)) return;
-    const hidden = target.getBoundingClientRect().bottom - band.getBoundingClientRect().top;
-    if (hidden > 0) scrollContainerOf(target).scrollBy({ top: hidden + 12 });
+    const shown = target.closest("label") ?? target;
+    const hidden = shown.getBoundingClientRect().bottom - band.getBoundingClientRect().top;
+    if (hidden > 0) scrollContainerOf(target).scrollBy({ top: hidden + 12, behavior: "instant" });
   }
 
   return (
@@ -379,7 +383,7 @@ export function HabilitationsEditor({
 
         {(warnings.length > 0 || blocker) && (
           <ul
-            className="mt-2 max-h-[22vh] space-y-1 overflow-y-auto text-xs sm:max-h-none sm:overflow-visible"
+            className="mt-2 max-h-[15vh] space-y-1 overflow-y-auto text-xs sm:max-h-none sm:overflow-visible"
             aria-live="polite"
             aria-label="Avertissements"
           >

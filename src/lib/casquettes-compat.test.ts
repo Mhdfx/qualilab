@@ -90,6 +90,28 @@ describe("backward compatibility — each existing account keeps exactly its acc
     }
   });
 
+  it("the guards against master's own lists, frozen before lot 9 (not rebuilt from today's source)", () => {
+    // guard-lists-before-lot9.json: every guard list of master @ 2419a65,
+    // read from git once and never regenerated. A role dropped from (or
+    // added to) a guard during lot 9 shows here, file by file — the test
+    // above cannot see it, since it reads the lists it checks.
+    const frozen = (
+      JSON.parse(readFileSync(new URL("./guard-lists-before-lot9.json", import.meta.url), "utf8")) as {
+        files: Record<string, string[]>;
+      }
+    ).files;
+    const key = (roles: readonly string[]) => [...roles].filter(isRole).sort().join(",");
+    const today = new Map<string, string[]>();
+    for (const { file, roles } of GUARD_LISTS) today.set(file, [...(today.get(file) ?? []), key(beforeLot9(roles))]);
+    // Routes lot 9 created: no list on master.
+    const NEW_IN_LOT9 = new Set(["app/api/admin/users/[id]/habilitations/route.ts"]);
+    for (const file of new Set([...Object.keys(frozen), ...today.keys()])) {
+      if (NEW_IN_LOT9.has(file) && !(file in frozen)) continue;
+      const before = (frozen[file] ?? []).map((list) => key(list.split(","))).filter(Boolean).sort();
+      expect((today.get(file) ?? []).sort(), file).toEqual(before);
+    }
+  });
+
   it("the signatures and the transitions", () => {
     same(signsTechnically);
     same(signsAdministratively);

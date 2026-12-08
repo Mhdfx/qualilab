@@ -348,3 +348,13 @@ describe("lot 9 closing — the visit's client search declares its space (matrix
     expect(visit).toMatch(/<ClientPicker\s+espace="preleveur"/);
   });
 });
+
+describe("lot 9 closing — the editor's sticky band never hides the keyboard focus (mobile tester, DES-S11 / IPH-S9)", () => {
+  it("the whole casquette card clears the band, instantly (the page scrolls smoothly); the warnings stay ≤ 15vh on phones", async () => {
+    const { readFileSync } = await import("node:fs");
+    const editor = readFileSync(new URL("../components/admin/HabilitationsEditor.tsx", import.meta.url), "utf8");
+    expect(editor).toMatch(/const shown = target\.closest\("label"\) \?\? target;/);
+    expect(editor).toMatch(/scrollBy\(\{ top: hidden \+ 12, behavior: "instant" \}\)/);
+    expect(editor).toMatch(/max-h-\[15vh\][^"]*sm:max-h-none/);
+  });
+});
