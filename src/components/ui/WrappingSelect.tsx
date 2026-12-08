@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 
 /** The closed select's two looks: a grid's cell, a form's field (`.input-field`). */
 const BOX: Record<WrappingSelectProps["variant"], string> = {
-  cell: "rounded-md border border-slate-300 bg-white py-1.5 pl-2 pr-7 text-sm text-slate-900 shadow-sm peer-focus:border-brand peer-focus:ring-2 peer-focus:ring-brand/20 peer-disabled:bg-slate-50",
+  cell: "min-h-[44px] rounded-md border border-slate-300 bg-white py-2.5 pl-2 pr-7 sm:min-h-0 sm:py-1.5 text-sm text-slate-900 shadow-sm peer-focus:border-brand peer-focus:ring-2 peer-focus:ring-brand/20 peer-disabled:bg-slate-50",
   field:
     "rounded-xl border border-slate-200 bg-white py-3.5 pl-3 pr-9 text-sm text-slate-800 transition peer-hover:border-slate-300 peer-focus:border-brand/40 peer-focus:ring-[3px] peer-focus:ring-brand/10 peer-disabled:bg-slate-50",
 };
