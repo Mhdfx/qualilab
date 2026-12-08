@@ -179,7 +179,7 @@ export function InvoiceLedger({ invoice, canManage }: { invoice: InvoiceDetailVi
             Cet avoir se rapporte à la facture{" "}
             <Link
               href={`${base}/${origin.id}`}
-              className="rounded font-mono font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex min-h-[44px] items-center rounded font-mono font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:inline sm:min-h-0"
             >
               {origin.number ?? "sans numéro"}
             </Link>{" "}
@@ -237,7 +237,7 @@ export function InvoiceLedger({ invoice, canManage }: { invoice: InvoiceDetailVi
                         <button
                           type="button"
                           onClick={() => setDeleting(payment)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 sm:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Supprimer
@@ -275,7 +275,7 @@ export function InvoiceLedger({ invoice, canManage }: { invoice: InvoiceDetailVi
               <li key={note.id} className="flex items-center justify-between gap-3 py-2.5">
                 <Link
                   href={`${base}/${note.id}`}
-                  className="min-w-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="min-w-0 rounded py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:py-0"
                 >
                   <span className="block font-mono text-sm font-semibold text-brand">{note.number ?? "Avoir"}</span>
                   <span className="block text-xs text-slate-500">{formatDate(note.issueDate)}</span>
