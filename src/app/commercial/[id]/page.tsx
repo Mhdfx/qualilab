@@ -254,7 +254,7 @@ export default async function ClientDetailPage({
     <div>
       <Link
         href="/commercial"
-        className="mb-4 inline-flex items-center gap-1.5 rounded text-sm font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm sm:min-h-0 font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Base clients
@@ -520,7 +520,7 @@ export default async function ClientDetailPage({
                           href={`/api/samples/${sample.id}/report`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-lg px-2 py-1 font-mono text-xs font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="inline-flex min-h-[44px] items-center rounded-lg px-2 font-mono text-xs font-semibold text-brand transition sm:min-h-0 sm:py-1 hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           {amendedNumber(sample.report.number, sample.report.version)}
                         </a>
@@ -593,7 +593,7 @@ export default async function ClientDetailPage({
                         <Link
                           href={invoiceHref(invoice.id)}
                           target={session.role === "ADMIN" ? undefined : "_blank"}
-                          className="block min-w-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="block min-w-0 rounded py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:py-0"
                         >
                           <p className="font-mono text-sm font-semibold text-slate-900">
                             {documentLabel(invoice)}
@@ -609,7 +609,7 @@ export default async function ClientDetailPage({
                             target="_blank"
                             rel="noopener noreferrer"
                             title="Le même document, une ligne par paramètre : la quantité est le nombre d'analyses."
-                            className="mt-0.5 inline-block rounded text-xs font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                            className="inline-flex min-h-[44px] items-center rounded text-xs font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:mt-0.5 sm:min-h-0"
                           >
                             PDF par paramètre
                           </a>
