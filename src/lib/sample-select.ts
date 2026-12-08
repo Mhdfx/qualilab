@@ -104,10 +104,12 @@ export const SAMPLE_BENCH_SELECT = {
 } as const;
 
 /**
- * The comptable's view (audit lot 9): the laboratory view without the bench
- * and validation internals — who took the sample and when, when it was
- * validated, and the validator's rejection reason. Its screens (/recherche,
- * the invoices) never show them, so its payload does not carry them.
+ * The office's view — the comptable (audit lot 9) and the gestionnaire
+ * commercial (review of lot 9): the laboratory view without the bench and
+ * validation internals — who took the sample and when, when it was
+ * validated, and the validator's rejection reason. Their screens
+ * (/recherche, the invoices, the client sheets) never show them, so their
+ * payload does not carry them.
  */
 export const SAMPLE_OFFICE_SELECT = {
   ...SAMPLE_LAB_SELECT,
@@ -119,7 +121,7 @@ export const SAMPLE_OFFICE_SELECT = {
 
 export function sampleSelectFor(role: Role) {
   if (role === "PRELEVEUR") return SAMPLE_FIELD_SELECT;
-  if (role === "COMPTABLE") return SAMPLE_OFFICE_SELECT;
+  if (role === "COMPTABLE" || role === "GESTIONNAIRE") return SAMPLE_OFFICE_SELECT;
   return SAMPLE_LAB_SELECT;
 }
 

@@ -106,6 +106,8 @@ export type VisitData = {
   samples: VisitSample[];
   /** A photo of the signed protocol is attached (C6) — counted by the page, never the image itself. */
   hasSignedProtocol?: boolean;
+  /** The reception noted the paper protocol received (C6) — counted by the page. */
+  paperProtocolReceived?: boolean;
 };
 
 const CADRE_NOTE_MAX = 191;
@@ -215,15 +217,17 @@ export function VisitDetail({
   // « Date et heure de réception » du rapport, lot 1b) appartiennent au laboratoire.
   const cadreLocked = Boolean(visit.receivedAt);
   const arrivalLocked = Boolean(visit.receivedAt);
-  // The signed sheet is the reception's evidence (C6, lot 9): the laboratory's once received.
-  const protocolPhotoLocked = Boolean(visit.receivedAt);
+  const [hasPhoto, setHasPhoto] = useState(Boolean(initial.hasSignedProtocol));
+  // The signed sheet is the reception's evidence (C6, lot 9): the laboratory's
+  // once received. A photo still missing may be added — never replaced — while
+  // the reception has not noted the paper sheet received (review of lot 9).
+  const protocolPhotoLocked = Boolean(visit.receivedAt) && (hasPhoto || Boolean(initial.paperProtocolReceived));
   const [photo, setPhoto] = useState<string | null>(null);
   // A photo chosen while one is already attached waits for « Remplacer ».
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [hasPhoto, setHasPhoto] = useState(Boolean(initial.hasSignedProtocol));
 
   async function save() {
     setSaved(false);
@@ -530,7 +534,11 @@ export function VisitDetail({
                 )}
               </div>
               <div>
-                <label htmlFor={protocolPhotoLocked ? undefined : "photo"} className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</label>
+                {protocolPhotoLocked ? (
+                  <p className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</p>
+                ) : (
+                  <label htmlFor="photo" className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</label>
+                )}
                 {hasPhoto && (
                   <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />

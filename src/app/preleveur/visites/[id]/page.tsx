@@ -21,18 +21,21 @@ export default async function VisitePage({
   // protocol is counted, never read here: « Voir » opens …/protocol-photo.
   // The « Photos du prélèvement » (lot 8): their metadata only, the images
   // are served one by one by /api/sample-photos/[photoId].
-  const [serie, photos, linePhotos] = await Promise.all([
+  // Whether the reception noted the paper protocol received (C6): a photo
+  // still missing can then no longer be added (review of lot 9).
+  const [serie, photos, paper, linePhotos] = await Promise.all([
     prisma.serie.findUnique({
       where: { id },
       select: SERIE_FIELD_SELECT,
     }),
     prisma.serie.count({ where: { id, signedProtocolData: { not: null } } }),
+    prisma.serie.count({ where: { id, signedProtocolReceived: true } }),
     seriePhotosFor(session.role, id),
   ]);
   if (!serie || serie.createdBy.id !== session.id) notFound();
 
   const data = JSON.parse(
-    JSON.stringify({ ...serializeSerie(serie, serieStatus(serie.samples)), hasSignedProtocol: photos > 0 })
+    JSON.stringify({ ...serializeSerie(serie, serieStatus(serie.samples)), hasSignedProtocol: photos > 0, paperProtocolReceived: paper > 0 })
   ) as VisitData;
 
   return <VisitDetail visit={data} ownerId={session.id} linePhotos={linePhotos} />;

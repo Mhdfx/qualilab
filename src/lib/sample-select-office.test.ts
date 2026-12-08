@@ -24,10 +24,10 @@ describe("SAMPLE_OFFICE_SELECT — the comptable's samples", () => {
     expect(SAMPLE_OFFICE_SELECT.status).toBe(true);
   });
 
-  it("is served to the comptable alone; the préleveur keeps the field view, every other role the lab view", () => {
+  it("is served to the comptable and the gestionnaire; the préleveur keeps the field view, every other role the lab view", () => {
     for (const role of ROLES) {
       const expected =
-        role === "COMPTABLE" ? SAMPLE_OFFICE_SELECT : role === "PRELEVEUR" ? SAMPLE_FIELD_SELECT : SAMPLE_LAB_SELECT;
+        role === "COMPTABLE" || role === "GESTIONNAIRE" ? SAMPLE_OFFICE_SELECT : role === "PRELEVEUR" ? SAMPLE_FIELD_SELECT : SAMPLE_LAB_SELECT;
       expect(sampleSelectFor(role)).toBe(expected);
     }
   });
@@ -41,10 +41,10 @@ describe("SERIE_OFFICE_SELECT — the comptable's séries", () => {
     expect(SERIE_OFFICE_SELECT.samples.select.controlCode).toBe(true);
   });
 
-  it("is served to the comptable alone", () => {
+  it("is served to the comptable and the gestionnaire (review of lot 9)", () => {
     for (const role of ROLES) {
       const expected =
-        role === "COMPTABLE" ? SERIE_OFFICE_SELECT : role === "PRELEVEUR" ? SERIE_FIELD_SELECT : SERIE_LAB_SELECT;
+        role === "COMPTABLE" || role === "GESTIONNAIRE" ? SERIE_OFFICE_SELECT : role === "PRELEVEUR" ? SERIE_FIELD_SELECT : SERIE_LAB_SELECT;
       expect(serieSelectFor(role)).toBe(expected);
     }
   });

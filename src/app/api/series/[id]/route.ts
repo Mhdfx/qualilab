@@ -209,6 +209,7 @@ export async function PATCH(
     }
   }
 
+  let photoAddedAfterReception = false;
   if (input.signedProtocolData !== undefined) {
     const v = input.signedProtocolData;
     let next: string | null;
@@ -217,11 +218,22 @@ export async function PATCH(
       return fail("La photo du protocole doit être une image PNG, JPEG ou WebP de moins de 1,5 Mo.");
     } else next = v;
     // The signed sheet is the reception's evidence (C6): once the série is
-    // received, the préleveur neither replaces nor removes it.
+    // received, the préleveur neither replaces nor removes it. A photo still
+    // missing may be added (review of lot 9: nobody else can attach it) —
+    // unless the reception has noted the paper sheet received (C6 answered).
     if (receivedLock) {
-      const stored = await prisma.serie.findUnique({ where: { id: serie.id }, select: { signedProtocolData: true } });
-      if ((stored?.signedProtocolData ?? null) !== next) {
-        return fail("La série est réceptionnée : le laboratoire seul peut changer la photo du protocole signé.");
+      const stored = await prisma.serie.findUnique({
+        where: { id: serie.id },
+        select: { signedProtocolData: true, signedProtocolReceived: true },
+      });
+      const storedPhoto = stored?.signedProtocolData ?? null;
+      if (storedPhoto !== next) {
+        const adding = storedPhoto === null && next !== null && stored?.signedProtocolReceived !== true;
+        if (!adding) {
+          return fail("La série est réceptionnée : le laboratoire seul peut changer la photo du protocole signé.");
+        }
+        data.signedProtocolData = next;
+        photoAddedAfterReception = true;
       }
     } else data.signedProtocolData = next;
   }
@@ -305,7 +317,19 @@ export async function PATCH(
         ? { avant: serie.endedAt?.toISOString() ?? null, apres: finalEnded?.toISOString() ?? null }
         : undefined,
       coolerTemperature: coolerChanged ? { avant: serie.coolerTemperature, apres: nextCooler } : undefined,
-      photo: "signedProtocolData" in data ? (data.signedProtocolData ? "ajoutée" : "retirée") : undefined,
+      // Printed on the protocol too (lot 9): before / after (review of lot 9).
+      interlocutor: "interlocutor" in data ? { avant: serie.interlocutor, apres: data.interlocutor } : undefined,
+      clientReference:
+        "clientReference" in data ? { avant: serie.clientReference, apres: data.clientReference } : undefined,
+      notes: "notes" in data ? { avant: serie.notes, apres: data.notes } : undefined,
+      photo:
+        "signedProtocolData" in data
+          ? photoAddedAfterReception
+            ? "ajoutée après la réception"
+            : data.signedProtocolData
+              ? "ajoutée"
+              : "retirée"
+          : undefined,
     },
   });
 

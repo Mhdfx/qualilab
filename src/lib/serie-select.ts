@@ -123,8 +123,9 @@ export const SERIE_LAB_SELECT = {
 } as const;
 
 /**
- * The comptable's view (audit lot 9): the laboratory view without who took
- * each line at the bench and when — as `SAMPLE_OFFICE_SELECT`.
+ * The office's view — the comptable (audit lot 9) and the gestionnaire
+ * commercial (review of lot 9): the laboratory view without who took each
+ * line at the bench and when — as `SAMPLE_OFFICE_SELECT`.
  */
 export const SERIE_OFFICE_SELECT = {
   ...SERIE_LAB_SELECT,
@@ -136,7 +137,7 @@ export const SERIE_OFFICE_SELECT = {
 
 export function serieSelectFor(role: Role) {
   if (role === "PRELEVEUR") return SERIE_FIELD_SELECT;
-  if (role === "COMPTABLE") return SERIE_OFFICE_SELECT;
+  if (role === "COMPTABLE" || role === "GESTIONNAIRE") return SERIE_OFFICE_SELECT;
   return SERIE_LAB_SELECT;
 }
 
