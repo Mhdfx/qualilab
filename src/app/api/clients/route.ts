@@ -1,6 +1,7 @@
 import { auditRoles } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { benchHidesClient } from "@/lib/bench-access";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
@@ -170,7 +171,7 @@ export async function GET(request: Request) {
 
   if (!search) {
     const clients = await prisma.client.findMany({ where: archivedFilter, orderBy: { name: "asc" }, include: CLIENT_INCLUDE });
-    return NextResponse.json(clients.map((client) => clientForRole(client, session.via)));
+    return NextResponse.json(clients.map((client) => clientForRole(client, session)));
   }
 
   // Four reads at once: the clients whose name starts with the text (the
@@ -220,7 +221,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json(
     clientSearchRows({ direct, sites, fiches, origins, clients: loader.clients, includeArchived, query: search }).map((row) =>
-      clientForRole(row, session.via)
+      clientForRole(row, session)
     )
   );
 }
@@ -251,6 +252,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await requireApiRole("GESTIONNAIRE", "ADMIN", "RECEPTIONNISTE", "PRELEVEUR");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Créer / modifier une fiche client ou un site ».
+  const notAllowed = privilegeRefusal(session, "FICHE_CLIENT");
+  if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
 
   let body: unknown;
   try {
@@ -383,7 +387,7 @@ export async function POST(request: Request) {
 
   // The new client as the pickers carry it: its sites, to select at once.
   return NextResponse.json(
-    clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session.via),
+    clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session),
     { status: 201 }
   );
 }

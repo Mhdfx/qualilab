@@ -115,7 +115,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   const [referential, settings, identity, held, delays, siblings, takenAt, linePhotos] = await Promise.all([
     // The catalogue prices (section 7) for the administrator only: the
     // responsable des paramètres sees no price (the owner's rule of 25/10).
-    loadProgrammeReferential(row, { withPrices: seesBilling(session.via) }),
+    loadProgrammeReferential(row, { withPrices: seesBilling(session) }),
     getLabSettings(),
     prisma.sample.findUnique({ where: { id }, select: IDENTITY_SELECT }),
     // A confirmed programme is billable: the invoice holding it, if any.
@@ -143,7 +143,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   const neighbourLink = (sibling: (typeof siblings)[number] | null) =>
     sibling ? { href: `/programmation/${sibling.id}`, reference: labReference(sibling) } : null;
   // Issued or a draft for both roles; the number for the administrator only.
-  const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null;
+  const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session) : null;
 
   // Dates become strings and decimals numbers: the client component reads
   // exactly what the API would have answered.
@@ -335,6 +335,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
           referential={referentialData}
           thresholds={settings}
           roles={session.via}
+          seesPrices={seesBilling(session)}
           invoiced={invoiced}
           dueHint={proposal ? dueHint(proposal) : null}
           verbSample={

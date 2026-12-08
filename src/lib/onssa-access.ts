@@ -5,12 +5,16 @@ import { ONSSA_EXPORT_LAYOUT } from "./lab-proposals";
  * Pure: the page, the routes and `onssa-guards.test.ts` read the same lists.
  *
  * - The monthly report (screen « Rapport ONSSA » and its Excel, N3): the
- *   Direction, the administrator and the validateur — the quality side.
+ *   quality side — since lot 9 the « Qualité & Reporting ONSSA » casquette
+ *   (QUALITE, pôle 3 of the lab's PDF of 06/12) and the administrator.
+ *   Every account that was validateur or Direction holds QUALITE (the
+ *   migration), so nobody loses it; a new validateur-only account does not
+ *   get it unless the administrator ticks it.
  * - The correspondences (groups, families, natures, parameters → canevas,
  *   N2): the administrator only, as the rest of the catalogue.
  */
 
-export const ONSSA_REPORT_ROLES = ["VALIDATEUR", "DIRECTION", "ADMIN"] as const;
+export const ONSSA_REPORT_ROLES = ["QUALITE", "ADMIN"] as const;
 
 export const ONSSA_MAPPING_ROLES = ["ADMIN"] as const;
 

@@ -53,6 +53,20 @@ const GUARD_LISTS: { file: string; roles: Role[] }[] = FILES.flatMap((file) =>
     .map((roles) => ({ file: file.name, roles }))
 );
 
+/**
+ * A guard list as it read before lot 9: each casquette added by lot 9
+ * (ACHATS, QUALITE) stands for the pre-lot-9 roles whose legacy bundle
+ * carries it (MAGASINIER; VALIDATEUR and DIRECTION).
+ */
+function beforeLot9(roles: readonly Role[]): Role[] {
+  const out = new Set<Role>();
+  for (const role of roles) {
+    if ((PRE_LOT9_ROLES as readonly Role[]).includes(role)) out.add(role);
+    else for (const legacy of PRE_LOT9_ROLES) if (LEGACY_CASQUETTES[legacy].includes(role)) out.add(legacy);
+  }
+  return [...out];
+}
+
 /** A decision of one role vs the same decision of its legacy bundle. */
 function same<T>(decide: (roles: Role | readonly Role[]) => T) {
   for (const role of PRE_LOT9_ROLES) {
@@ -64,8 +78,14 @@ describe("backward compatibility — each existing account keeps exactly its acc
   it("the guards: every page and route admits the legacy bundle exactly as it admitted the role", () => {
     expect(GUARD_LISTS.length).toBeGreaterThan(100);
     for (const { file, roles } of GUARD_LISTS) {
+      // Slice S3 (D3 and the pôle 3 split) wrote the two new casquettes into
+      // guards that admitted, before lot 9, the roles whose bundle carries
+      // them: QUALITE stands where VALIDATEUR and DIRECTION stood, ACHATS
+      // where MAGASINIER stood. So the role is read against the guard as it
+      // was written then — the new casquette replaced by those roles.
+      const before = beforeLot9(roles);
       for (const role of PRE_LOT9_ROLES) {
-        expect(roleAllowed(LEGACY_CASQUETTES[role], roles), `${file} ${role}`).toBe(roleAllowed(role, roles));
+        expect(roleAllowed(LEGACY_CASQUETTES[role], roles), `${file} ${role}`).toBe(roleAllowed(role, before));
       }
     }
   });

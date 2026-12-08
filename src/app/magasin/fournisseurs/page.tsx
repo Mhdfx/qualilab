@@ -15,7 +15,7 @@ export const metadata = { title: "Fournisseurs" };
 
 export default async function FournisseursPage() {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  await requireRole("ACHATS", "ADMIN");
   const settings = await loadAchatSettings();
   const [suppliers, inCurrency] = await Promise.all([
     prisma.supplier.findMany({

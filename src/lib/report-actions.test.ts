@@ -121,16 +121,19 @@ describe("« Envoyer / Renvoyer au client » (2.16 (b), answer of 28/10 — K2)"
     expect(calls).toHaveLength(1);
     expect([...calls[0]].sort()).toEqual([...RESEND_REPORT_ROLES].sort());
     expect(calls[0]).not.toContain("COMPTABLE");
-    const refusal = text.indexOf("reportSendRefusal(session.via, report)");
+    // Lot 9 (slice S3): the session — its casquettes and its privilege « Envoyer / renvoyer les rapports ».
+    expect(text).toContain("if (!sendsReports(session)) {");
+    const refusal = text.indexOf("reportSendRefusal(session, report)");
     expect(refusal).toBeGreaterThan(0);
     expect(refusal).toBeLessThan(text.indexOf("sendReportWithAlerts(id, session.id)"));
     expect(text).toMatch(/if \(refusal\) return NextResponse\.json\(\{ error: refusal \}, \{ status: 403 \}\);/);
   });
 
   it("every screen passes whether this version has left", () => {
-    expect(source("../app/commercial/[id]/page.tsx")).toMatch(/canResendReport\(\s*session\.via,\s*sample\.status,\s*sample\.report\.amendmentPending,\s*reportVersionSent\(sample\.report\)\s*\)/);
-    expect(source("../app/validation/[id]/page.tsx")).toMatch(/canResendReport\(session\.via, sample\.status, report\.amendmentPending, sent\)/);
-    expect(source("../components/validation/ReportActions.tsx")).toMatch(/canResendReport\(role, status, amendmentPending, sent\)/);
+    // Lot 9 (slice S3): the session (its ENVOI_RAPPORTS privilege) on the server; the component reads a server-decided boolean too.
+    expect(source("../app/commercial/[id]/page.tsx")).toMatch(/canResendReport\(\s*session,\s*sample\.status,\s*sample\.report\.amendmentPending,\s*reportVersionSent\(sample\.report\)\s*\)/);
+    expect(source("../app/validation/[id]/page.tsx")).toMatch(/canResendReport\(session, sample\.status, report\.amendmentPending, sent\)/);
+    expect(source("../components/validation/ReportActions.tsx")).toMatch(/sendsReports && canResendReport\(role, status, amendmentPending, sent\)/);
   });
 });
 

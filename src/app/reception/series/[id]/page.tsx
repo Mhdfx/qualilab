@@ -90,7 +90,7 @@ export default async function SerieReceptionPage({
   ]);
   const decided = receivedChecklists(receivedIds, entries);
 
-  const lines = { ...serie, samples: withVerbFacts(serie.samples, held, session.via) };
+  const lines = { ...serie, samples: withVerbFacts(serie.samples, held, session.via, session) };
   const data = JSON.parse(
     JSON.stringify({ ...serializeSerie(lines, serieStatus(serie.samples)), hasSignedProtocol: photos > 0 })
   ) as ReceptionSerieData;

@@ -10,7 +10,18 @@ import type { SearchRow } from "@/lib/sample-search-server";
  * counts by conclusion, the detail in the search screen, the Excel export.
  * A plain GET form on the client page — the period is in the URL.
  */
-export function ClientSummary({ search, rows, total }: { search: SampleSearch; rows: Pick<SearchRow, "conclusion">[]; total: number }) {
+export function ClientSummary({
+  search,
+  rows,
+  total,
+  canExport = true,
+}: {
+  search: SampleSearch;
+  rows: Pick<SearchRow, "conclusion">[];
+  total: number;
+  /** Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel » (`GET /api/samples/export` decides again). */
+  canExport?: boolean;
+}) {
   // The days read on the laboratory's clock (`parseSampleSearch`), written back on it.
   const iso = (d: Date | null) => (d ? labDayOf(d) : "");
   const byConclusion = new Map<string, { count: number; tone: string }>();
@@ -74,10 +85,12 @@ export function ClientSummary({ search, rows, total }: { search: SampleSearch; r
           <Search className="h-4 w-4" aria-hidden="true" />
           Voir le détail
         </Link>
-        <a href={`/api/samples/export?${query}`} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100">
-          <Download className="h-4 w-4" aria-hidden="true" />
-          Exporter en Excel
-        </a>
+        {canExport && (
+          <a href={`/api/samples/export?${query}`} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100">
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Exporter en Excel
+          </a>
+        )}
       </div>
     </Card>
   );

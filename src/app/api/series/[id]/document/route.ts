@@ -221,8 +221,8 @@ export async function GET(
     endedAt: serie.endedAt,
     arrivedAt: serie.arrivedAt,
     coolerTemperature: serie.coolerTemperature,
-    advanceAmount: seesAdvance(session.via) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,
-    advanceMode: seesAdvance(session.via) ? serie.advanceMode : null,
+    advanceAmount: seesAdvance(session) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,
+    advanceMode: seesAdvance(session) ? serie.advanceMode : null,
     notes: serie.notes,
     lines,
   };

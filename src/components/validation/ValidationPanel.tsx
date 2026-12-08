@@ -70,6 +70,13 @@ type ValidationPanelProps = {
   sent: boolean;
   /** This person may send it (`canResendReport`): « Envoyer au client » here. */
   sendable: boolean;
+  /**
+   * Lot 9 (slice S3): this person holds the casquette AND the privilege
+   * « Envoyer / renvoyer les rapports » (`sendsReports(session)`). Without
+   * it the approval offers « Valider » only — never « Valider et envoyer »
+   * — and no « Générer / Émettre et envoyer »; the routes refuse them too.
+   */
+  sendsReports: boolean;
   /** False when no mail provider is configured yet — sends are recorded, not delivered. */
   emailLive: boolean;
   /** Who signed step 1 — the same person may not sign step 2. */
@@ -131,6 +138,7 @@ export function ValidationPanel({
   sentTo,
   sent,
   sendable,
+  sendsReports,
   emailLive,
   validatedById,
   userId,
@@ -365,7 +373,9 @@ export function ValidationPanel({
             ? amendment && !amendment.correction
               ? "Une alerte de contamination ne sera renvoyée au client que pour un résultat modifié depuis le rapport en vigueur."
               : !ALERTS_AT_VALIDATION
-                ? "Une alerte de contamination partira avec le rapport (« Valider et envoyer », « Envoyer au client »)."
+                ? sendsReports
+                  ? "Une alerte de contamination partira avec le rapport (« Valider et envoyer », « Envoyer au client »)."
+                  : "Une alerte de contamination partira avec le rapport, à son envoi par un profil autorisé."
                 : alertsAtTechnical
                   ? "Une alerte de contamination est envoyée au client dès la validation technique."
                   : "Une alerte de contamination sera envoyée au client après la validation administrative."
@@ -485,7 +495,7 @@ export function ValidationPanel({
                 approval it issues the amended version. An issued report
                 is (re)sent from its card, « Renvoyer au client », which
                 asks first and shows the recipients (ResendReportButton). */}
-            {(!reportNumber || amendment) && (
+            {(!reportNumber || amendment) && sendsReports && (
               <SecondaryButton
                 type="button"
                 onClick={() => resend()}
@@ -528,18 +538,29 @@ export function ValidationPanel({
                 <Stamp className="h-4 w-4" aria-hidden="true" />
                 {busy === "approve" ? "Validation…" : "Valider"}
               </PrimaryButton>
-              <SecondaryButton
-                type="button"
-                onClick={() => send("approve", true)}
-                disabled={!!busy || rejecting}
-                className="w-full"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {busy === "approve-send" ? "Validation et envoi…" : "Valider et envoyer"}
-              </SecondaryButton>
+              {sendsReports && (
+                <SecondaryButton
+                  type="button"
+                  onClick={() => send("approve", true)}
+                  disabled={!!busy || rejecting}
+                  className="w-full"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {busy === "approve-send" ? "Validation et envoi…" : "Valider et envoyer"}
+                </SecondaryButton>
+              )}
               <p className="text-xs text-slate-500">
-                « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer ». « Valider et
-                envoyer » l&apos;envoie aussitôt au client.
+                {sendsReports ? (
+                  <>
+                    « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer ». « Valider et
+                    envoyer » l&apos;envoie aussitôt au client.
+                  </>
+                ) : (
+                  <>
+                    « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer », où une
+                    personne autorisée à envoyer les rapports le transmet au client.
+                  </>
+                )}
               </p>
             </div>
           )}

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ONSSA_MAPPING_ROLES, ONSSA_REPORT_ROLES } from "./onssa-access";
+import { LEGACY_CASQUETTES } from "./roles";
 import { navFor } from "@/components/layout/nav-for-role";
 
 /**
@@ -16,15 +17,21 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(SRC, path), "utf8");
 
 describe("the ONSSA report's rights (N3)", () => {
-  it("is the Direction's, the administrator's and the validateur's — never the bench nor a client", () => {
-    expect([...ONSSA_REPORT_ROLES].sort()).toEqual(["ADMIN", "DIRECTION", "VALIDATEUR"]);
+  it("is the « Qualité & Reporting ONSSA » casquette's and the administrator's — never the bench nor a client", () => {
+    // Lot 9 (slice S3, pôle 3 of the lab's PDF of 06/12) — behaviour change
+    // by the casquette split, flagged: the report is QUALITE's. Every account
+    // that was validateur or Direction holds QUALITE since the migration
+    // (`LEGACY_CASQUETTES`), so nobody loses it; a validateur-only account
+    // created from now on does not get it unless the administrator ticks it.
+    expect([...ONSSA_REPORT_ROLES].sort()).toEqual(["ADMIN", "QUALITE"]);
+    for (const role of ["VALIDATEUR", "DIRECTION"] as const) expect(LEGACY_CASQUETTES[role]).toContain("QUALITE");
   });
 
   it("guards the screen and the Excel with that list, inside the quality system's layout", () => {
     // Literal lists: the guard tests (direction, technician, prices) read the roles off the call.
-    expect(read("app/qualite/onssa/page.tsx")).toMatch(/requireRole\("VALIDATEUR", "DIRECTION", "ADMIN"\)/);
-    expect(read("app/api/onssa/rapport/route.ts")).toMatch(/requireApiRole\("VALIDATEUR", "DIRECTION", "ADMIN"\)/);
-    expect(read("app/qualite/layout.tsx")).toMatch(/requireRole\("VALIDATEUR", "DIRECTION", "ADMIN"\)/);
+    expect(read("app/qualite/onssa/page.tsx")).toMatch(/requireRole\("QUALITE", "ADMIN"\)/);
+    expect(read("app/api/onssa/rapport/route.ts")).toMatch(/requireApiRole\("QUALITE", "ADMIN"\)/);
+    expect(read("app/qualite/layout.tsx")).toMatch(/requireRole\("QUALITE", "ADMIN"\)/);
   });
 
   it("journals every export", () => {

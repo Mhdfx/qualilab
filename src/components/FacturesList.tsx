@@ -69,11 +69,14 @@ export function FacturesList({
   truncated,
   filters,
   figures,
+  canExport = true,
 }: {
   rows: InvoiceListRow[];
   truncated: boolean;
   filters: ListFilters;
   figures: InvoiceListFigures;
+  /** Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel » — the export button (its route decides again). */
+  canExport?: boolean;
 }) {
   const base = useInvoiceBasePath();
   const router = useRouter();
@@ -164,7 +167,7 @@ export function FacturesList({
         {figures.creditNoteCount > 1 ? "s" : ""} déduit{figures.creditNoteCount > 1 ? "s" : ""}.
       </p>
 
-      <SalesJournalExport />
+      {canExport && <SalesJournalExport />}
 
       <div
         id={INVOICE_LIST_ANCHOR}

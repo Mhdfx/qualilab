@@ -71,6 +71,7 @@ export function ValidationQueue({
   empty = DEFAULT_EMPTY,
   now,
   serieActions = null,
+  sendsReports = false,
 }: {
   items: ValidationItem[];
   empty?: { title: string; text: string };
@@ -78,6 +79,8 @@ export function ValidationQueue({
   now?: Date;
   /** Per série number, what « Valider / Envoyer la série » would take (`serieBatchCounts`); null: switched off. */
   serieActions?: Map<string, SerieBatchCounts> | null;
+  /** Lot 9 (slice S3): the privilege « Envoyer / renvoyer les rapports » — « Valider et envoyer » of a série. */
+  sendsReports?: boolean;
 }) {
   if (items.length === 0) {
     return (
@@ -106,7 +109,7 @@ export function ValidationQueue({
               {batch && batch.validate + batch.approve + batch.send > 0 && (
                 // A block: the buttons, and the dialog once opened, never inside phrasing content.
                 <div className="self-center sm:ml-auto">
-                  <SerieBatchActions serieId={batch.serieId} serialNumber={group.serialNumber} counts={batch} />
+                  <SerieBatchActions serieId={batch.serieId} serialNumber={group.serialNumber} counts={batch} sendsReports={sendsReports} />
                 </div>
               )}
             </div>

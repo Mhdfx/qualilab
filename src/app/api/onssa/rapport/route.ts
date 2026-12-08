@@ -27,7 +27,7 @@ import { onssaCountBasisLabel, onssaExportFormat } from "@/lib/onssa-access";
  * format).
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireApiRole("QUALITE", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const params = new URL(request.url).searchParams;

@@ -1,5 +1,5 @@
 import type { Interpretation, SampleStatus } from "@/generated/prisma/enums";
-import { actorVia, holdsAny, type ActorLike, type RoleSet } from "./capacity";
+import { actorVia, holdsAny, type ActorLike } from "./capacity";
 import { INTERPRETATION_LABELS, nothingJudged, sampleVerdict } from "./interpretation";
 import {
   canApprove,
@@ -10,7 +10,8 @@ import {
 } from "./sample-status";
 import { needsRegulation } from "./regulation";
 import { raisesContaminationAlert, type AlertCandidate } from "./contamination-alert";
-import { SEND_REPORT_ROLES, reportVersionSent } from "./report-actions";
+import { SEND_REPORT_ROLES, reportVersionSent, sendsReports, type ReportSender } from "./report-actions";
+import { PRIVILEGE_REFUSALS, holderVia } from "./privilege-gates";
 import { amendedNumber } from "./report-amendment";
 import { labReference } from "./sample-select";
 import { sampleRef } from "./reception-input";
@@ -69,16 +70,17 @@ export function serieLine(sample: SerieLineSource): SerieLine {
 }
 
 /** Whether this role may run the action at all (403 otherwise) — the per-sample guards' words. */
-export function serieActionRefusal(action: SerieBatchAction, role: RoleSet): string | null {
-  if (action === "validate") return signsTechnically(role) ? null : "Votre profil n'est pas autorisé à valider.";
+export function serieActionRefusal(action: SerieBatchAction, role: ReportSender): string | null {
+  if (action === "validate") return signsTechnically(holderVia(role)) ? null : "Votre profil n'est pas autorisé à valider.";
   if (action === "approve") {
-    return signsAdministratively(role)
+    return signsAdministratively(holderVia(role))
       ? null
       : "Seule la direction ou un administrateur peut donner la validation administrative.";
   }
-  return holdsAny(role, SEND_REPORT_ROLES)
-    ? null
-    : "Votre profil n'est pas autorisé à envoyer les rapports.";
+  // Lot 9, slice S3: the senders' casquette AND the person's privilege
+  // « Envoyer / renvoyer les rapports » (`sendsReports`, report-actions.ts).
+  if (!holdsAny(holderVia(role), SEND_REPORT_ROLES)) return "Votre profil n'est pas autorisé à envoyer les rapports.";
+  return sendsReports(role) ? null : PRIVILEGE_REFUSALS.ENVOI_RAPPORTS;
 }
 
 /** A sample at the step of a signature, as the queue and the plan read it. */
@@ -406,7 +408,7 @@ export function serieBatchCounts(
     if (!serieActionRefusal("validate", via) && !serieStepRefusal(step, "validate", signer)) entry.validate += 1;
     if (!serieActionRefusal("approve", via) && !serieStepRefusal(step, "approve", signer)) entry.approve += 1;
     const report = item.report && "number" in item.report ? item.report : null;
-    if (!serieActionRefusal("send", via) && !serieSendRefusal({ status: item.status, report })) entry.send += 1;
+    if (!serieActionRefusal("send", signer) && !serieSendRefusal({ status: item.status, report })) entry.send += 1;
   }
   for (const entry of counts.values()) {
     for (const action of ALL_SERIE_ACTIONS) {

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LAB_ROLES, ROLES, ROLE_HOME, roleAllowed } from "./roles";
+import { LAB_ROLES, LEGACY_CASQUETTES, ROLES, ROLE_HOME, roleAllowed } from "./roles";
 import {
   FICHE_CORRECTION_ROLES,
   VALIDATION_PAGE_ROLES,
@@ -235,7 +235,17 @@ describe("the Direction's guards (12/10) — read from every page and route", ()
   });
 
   it("admits the Direction at exactly the places the laboratory's answer gives it", () => {
-    expect([...new Set(admits("DIRECTION"))].sort()).toEqual([...DIRECTION_ADMITTED].sort());
+    // Lot 9 (slice S3, pôle 3 of the lab's PDF of 06/12): the quality
+    // system is the « Qualité & Reporting ONSSA » casquette's (QUALITE),
+    // which every Direction account holds since the migration
+    // (`LEGACY_CASQUETTES.DIRECTION`): the account reaches exactly the same
+    // places — read through its bundle.
+    const reached = guards
+      .filter((guard) => LEGACY_CASQUETTES.DIRECTION.some((role) => guard.roles.includes(role)))
+      .map((guard) => guard.at);
+    expect([...new Set(reached)].sort()).toEqual([...DIRECTION_ADMITTED].sort());
+    // …and the Direction's casquette alone no longer opens the quality system.
+    expect(admits("DIRECTION").filter((at) => at.startsWith("qualite/") || /^api\/(equipments|eil|onssa)\//.test(at))).toEqual([]);
   });
 
   it("keeps every system power the administrator's alone", () => {

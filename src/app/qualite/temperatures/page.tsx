@@ -7,7 +7,7 @@ export const metadata = { title: "Températures" };
 
 export default async function TemperaturesPage() {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  await requireRole("QUALITE", "ADMIN");
   const rows = await loadMonitoredEquipment();
 
   return (

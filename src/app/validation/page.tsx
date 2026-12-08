@@ -16,7 +16,7 @@ import { rechercheHref } from "@/lib/sample-search";
 import { SERIES_VALIDATION } from "@/lib/lab-proposals";
 import { alertAwaitingReport } from "@/lib/alert-moment";
 import { IN_FORCE_VERSION_TRACE_SELECT, pendingReportChange, versionIssuedAt } from "@/lib/report-amendment";
-import { reportVersionSent } from "@/lib/report-actions";
+import { reportVersionSent, sendsReports } from "@/lib/report-actions";
 import { ALERT_RESULT_WHERE } from "@/lib/contamination-alert";
 import { serieBatchCounts, serieViewActions } from "@/lib/serie-validation";
 import { resultAuthorIds } from "@/lib/result-authors-server";
@@ -238,7 +238,13 @@ export default async function ValidationPage({
         {view && (
           <ViewFilterNotice label={VALIDATION_VIEWS[view]} resetHref={viewHref(PATH, null, ANCHOR)} className="mb-3" />
         )}
-        <ValidationQueue items={shown} empty={view ? EMPTY[view] : undefined} now={now} serieActions={serieActions} />
+        <ValidationQueue
+          items={shown}
+          empty={view ? EMPTY[view] : undefined}
+          now={now}
+          serieActions={serieActions}
+          sendsReports={sendsReports(session)}
+        />
         {view === "a_envoyer" && toSendCount > shown.length && (
           <p className="mt-4 text-sm text-slate-600">
             Les {TO_SEND_PAGE_SIZE} qui attendent depuis le plus longtemps sont affichés.{" "}

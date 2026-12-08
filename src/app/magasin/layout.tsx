@@ -7,7 +7,7 @@ export default async function MagasinLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("MAGASINIER", "ACHATS", "ADMIN");
 
   return (
     <RoleShell user={await shellUserOf(session)}>

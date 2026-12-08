@@ -2,6 +2,7 @@ import type { SampleStatus } from "@/generated/prisma/enums";
 import type { HeldInvoice, InvoiceFact } from "@/lib/billing";
 import { BILLABLE_STATUSES } from "@/lib/billing-status";
 import { heldInvoiceFor } from "@/lib/price-access";
+import type { PrivilegeHolder } from "@/lib/privilege-gates";
 import type { RoleSet } from "@/lib/capacity";
 import { verbsFor } from "@/lib/sample-verbs";
 import type { VerbSample } from "@/components/samples/sample-verbs-logic";
@@ -65,13 +66,15 @@ export type ReceptionVerbFacts = {
 export function withVerbFacts<T extends { id: string; status: SampleStatus; alertsSentAt: Date | null; report: { id: string } | null }>(
   samples: readonly T[],
   held: ReadonlyMap<string, Pick<HeldInvoice, "number">>,
-  role: RoleSet
+  role: RoleSet,
+  /** Lot 9 (S3): who is told the invoice's number — the session (its PRIX privilege); `role` by default. */
+  viewer: PrivilegeHolder = role
 ): (Omit<T, "alertsSentAt" | "report"> & ReceptionVerbFacts)[] {
   return samples.map(({ alertsSentAt, report, ...line }) => {
     const facts: ReceptionVerbFacts = { hasReport: report !== null };
     if (verbsReadBilling(line.status, role)) {
       const invoice = held.get(line.id);
-      facts.invoiced = invoice ? heldInvoiceFor(invoice, role) : null;
+      facts.invoiced = invoice ? heldInvoiceFor(invoice, viewer) : null;
       facts.alertsSentAt = alertsSentAt?.toISOString() ?? null;
     }
     return { ...line, ...facts };

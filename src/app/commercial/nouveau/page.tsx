@@ -1,13 +1,17 @@
 import Link from "@/components/ui/AppLink";
 import { ArrowLeft } from "lucide-react";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
+import { holdsClientRecords } from "@/lib/privilege-gates";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ClientForm } from "@/components/clients/ClientForm";
 
 
 export const metadata = { title: "Nouveau client" };
 export default async function NouveauClientPage() {
-  await requireRole("GESTIONNAIRE", "ADMIN");
+  const session = await requireRole("GESTIONNAIRE", "ADMIN");
+  // Lot 9 (slice S3): « Créer / modifier une fiche client ou un site » (POST /api/clients refuses it too).
+  if (!holdsClientRecords(session)) redirect("/commercial");
 
   return (
     <div>

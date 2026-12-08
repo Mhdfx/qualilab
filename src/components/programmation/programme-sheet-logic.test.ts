@@ -940,7 +940,11 @@ describe("prices and invoices on the programme sheet — the owner's rule of 25/
   const sheet = readFileSync(fileURLToPath(new URL("./ProgrammeSheet.tsx", import.meta.url)), "utf8");
 
   it("renders section 7 « Facturation », and computes its lines, for a role that sees the billing only", () => {
-    expect(sheet).toContain("const billing = seesBilling(role) ? billingLines(draft, referential) : null;");
+    // Lot 9 (S3): the server decides (`seesBilling(session)`, the PRIX privilege) and hands a boolean.
+    expect(sheet).toContain("const billing = seesPrices ? billingLines(draft, referential) : null;");
+    const page = readFileSync(fileURLToPath(new URL("../../app/programmation/[id]/page.tsx", import.meta.url)), "utf8");
+    expect(page).toContain("seesPrices={seesBilling(session)}");
+    expect(page).toContain("loadProgrammeReferential(row, { withPrices: seesBilling(session) })");
     // The whole card — table, total, « prix à saisir », « Note pour le comptable » — sits behind it.
     const gate = sheet.indexOf("{billing && (");
     expect(gate).toBeGreaterThan(-1);

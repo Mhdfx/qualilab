@@ -67,7 +67,7 @@ export async function GET(
   const referential = await loadProgrammeReferential(sample, {
     natureId: nature.natureId,
     natures,
-    withPrices: seesBilling(session.via),
+    withPrices: seesBilling(session),
   });
   return NextResponse.json({ ...serializeProgramme(sample), referential });
 }
@@ -309,6 +309,6 @@ export async function PUT(
 
   return NextResponse.json({
     ...serializeProgramme(updated),
-    ...(held ? { billing: billingAnswer(held, session.via) } : {}),
+    ...(held ? { billing: billingAnswer(held, session) } : {}),
   });
 }

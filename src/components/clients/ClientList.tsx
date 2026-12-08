@@ -41,7 +41,14 @@ export type ClientRow = {
  * the field that the gestionnaire has not completed yet; each says what it
  * lacks (`clientCompletionGaps`).
  */
-export function ClientList({ clients }: { clients: ClientRow[] }) {
+export function ClientList({
+  clients,
+  canCreate = true,
+}: {
+  clients: ClientRow[];
+  /** Lot 9 (slice S3): the privilege « Créer / modifier une fiche client ou un site » — « Nouveau client » (POST /api/clients decides again). */
+  canCreate?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [onlyToComplete, setOnlyToComplete] = useState(false);
@@ -118,6 +125,7 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
           </label>
         )}
 
+        {canCreate && (
         <Link
           href="/commercial/nouveau"
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
@@ -125,6 +133,7 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
           <Plus className="h-4 w-4" aria-hidden="true" />
           Nouveau client
         </Link>
+        )}
       </div>
 
       {visible.length === 0 ? (

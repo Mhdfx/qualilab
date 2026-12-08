@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { holdsExports } from "@/lib/privilege-gates";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ViewFilterNotice } from "@/components/ui/ViewFilterNotice";
@@ -44,7 +45,7 @@ export default async function FacturesFournisseursPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("ACHATS", "ADMIN");
   const query = await searchParams;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
@@ -132,6 +133,7 @@ export default async function FacturesFournisseursPage({
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
         answerPerInvoice={WITHHOLDING_ANSWER_PER_INVOICE}
+        canExport={holdsExports(session)}
       />
     </div>
   );

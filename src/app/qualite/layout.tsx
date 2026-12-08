@@ -7,7 +7,7 @@ export default async function QualiteLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await requireRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireRole("QUALITE", "ADMIN");
 
   return (
     <RoleShell user={await shellUserOf(session)}>

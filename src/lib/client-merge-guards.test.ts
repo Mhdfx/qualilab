@@ -92,7 +92,9 @@ describe("the client fiche offers what the routes allow", () => {
 
   it("/commercial/[id] shows the actions with canMergeClients, the attachment with canAttachAsSite", () => {
     const page = read("commercial/[id]/page.tsx");
-    expect(page).toMatch(/canMergeClients\(session\.via\) && !client\.archived/);
+    // Lot 9 (slice S3): and the privilege « Créer / modifier une fiche client ou un site ».
+    expect(page).toMatch(/canMergeClients\(session\.via\) && recordsEditable && !client\.archived/);
+    expect(page).toContain("const recordsEditable = holdsClientRecords(session);");
     expect(page).toMatch(/canAttach=\{canAttachAsSite\(session\.via\)\}/);
     expect(page).not.toMatch(/session\.role === "ADMIN" && !client\.archived/);
   });

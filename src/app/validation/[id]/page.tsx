@@ -41,7 +41,7 @@ import { ReceptionObservation } from "@/components/samples/ReceptionObservation"
 import { ValidationPanel } from "@/components/validation/ValidationPanel";
 import { ReportActions } from "@/components/validation/ReportActions";
 import { IN_FORCE_VERSION_TRACE_SELECT, amendedNumber, parseCorrectionTrace, pendingReportChange, versionIssuedAt } from "@/lib/report-amendment";
-import { canResendReport, reportVersionSent } from "@/lib/report-actions";
+import { canResendReport, reportVersionSent, sendsReports } from "@/lib/report-actions";
 import { reportTechnicianNames } from "@/lib/report-programme";
 import { sampleTimelineFor } from "@/lib/sample-timeline-server";
 import { holderTakenAtOf } from "@/lib/take-over-server";
@@ -224,7 +224,9 @@ export default async function ValidationDetailPage({
           correction: correction !== null,
         }
       : null;
-  const sendable = report !== null && canResendReport(session.via, sample.status, report.amendmentPending, sent);
+  // Lot 9 (slice S3): the person's privilege « Envoyer / renvoyer les
+  // rapports » too — the session carries it (`canResendReport(session…)`).
+  const sendable = report !== null && canResendReport(session, sample.status, report.amendmentPending, sent);
 
   // « Réglementation en vigueur » (slice I): proposed from what is known,
   // confirmed or changed by the validator.
@@ -520,7 +522,7 @@ export default async function ValidationDetailPage({
                   productTypeName: sample.productType?.name ?? null,
                   clientId: sample.clientId,
                   // Its number for the Direction and the administrator only (25/10).
-                  invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null,
+                  invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session) : null,
                   alertsSentAt: sample.alertsSentAt?.toISOString() ?? null,
                 }}
               />
@@ -620,6 +622,7 @@ export default async function ValidationDetailPage({
             sentTo={sample.report?.sentTo ?? null}
             sent={sent}
             sendable={sendable}
+            sendsReports={sendsReports(session)}
             emailLive={!!process.env.RESEND_API_KEY}
             validatedById={sample.validatedById}
             userId={session.id}
@@ -647,6 +650,7 @@ export default async function ValidationDetailPage({
                 serialNumber={sample.serie.serialNumber}
                 counts={serieBatch}
                 layout="stack"
+                sendsReports={sendsReports(session)}
               />
             </Card>
           )}
@@ -664,6 +668,7 @@ export default async function ValidationDetailPage({
                 amendmentPending={report.amendmentPending}
                 sent={sent}
                 sendHere={false}
+                sendsReports={sendsReports(session)}
               />
             </Card>
           )}

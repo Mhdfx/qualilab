@@ -102,10 +102,17 @@ export function SerieBatchActions({
   serialNumber,
   counts,
   layout = "inline",
+  sendsReports,
 }: {
   serieId: string;
   serialNumber: string;
   counts: Pick<SerieBatchCounts, SerieBatchAction>;
+  /**
+   * Lot 9 (slice S3): whether this person holds the privilege « Envoyer /
+   * renvoyer les rapports » (`sendsReports(session)`) — « Valider et
+   * envoyer » only then; the route refuses it otherwise.
+   */
+  sendsReports: boolean;
   /** `inline`: small buttons in a queue group's header; `stack`: full-width, in a card. */
   layout?: "inline" | "stack";
 }) {
@@ -138,7 +145,13 @@ export function SerieBatchActions({
         })}
       </div>
       {action && (
-        <SerieBatchDialog serieId={serieId} serialNumber={serialNumber} action={action} onClose={() => setAction(null)} />
+        <SerieBatchDialog
+          serieId={serieId}
+          serialNumber={serialNumber}
+          action={action}
+          sendsReports={sendsReports}
+          onClose={() => setAction(null)}
+        />
       )}
     </>
   );
@@ -148,11 +161,13 @@ function SerieBatchDialog({
   serieId,
   serialNumber,
   action,
+  sendsReports,
   onClose,
 }: {
   serieId: string;
   serialNumber: string;
   action: SerieBatchAction;
+  sendsReports: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -467,7 +482,7 @@ function SerieBatchDialog({
               </button>
             )}
             {/* « Valider et envoyer », as on the sample's own panel (16/10, Q92). */}
-            {count > 0 && action === "approve" && (
+            {count > 0 && action === "approve" && sendsReports && (
               <button
                 type="button"
                 onClick={() => run(true)}
