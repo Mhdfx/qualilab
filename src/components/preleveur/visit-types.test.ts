@@ -16,9 +16,11 @@ import {
   lineCategory,
   lineDesignation,
   lineDraftError,
+  lineErrorField,
   lineFamilies,
   lineNatureIds,
   linePayload,
+  natureRefs,
   primaryNature,
   resolveFamilies,
   serieAnalyses,
@@ -30,7 +32,7 @@ import {
   type ParameterOption,
 } from "./visit-types";
 import { HANDS_STATE_CHOICES, SURFACE_AREA_CHOICES } from "@/lib/labels";
-import { SERIE_MESSAGES, validateLine } from "@/lib/serie-input";
+import { SERIE_MESSAGES, validateLine, validateSerie } from "@/lib/serie-input";
 
 /**
  * RETOUR-LABO-06-10.md §5 — the sample card's rules: the nature follows the
@@ -696,5 +698,57 @@ describe("« Photos du prélèvement » never travel with the line (lot 8, B2)",
   it("a new line starts without photos, the counter's lines never carry any", () => {
     expect(emptyLine(NATURES).photos).toBeUndefined();
     expect(emptyLine(NATURES, line({ photos: [photo("a")] })).photos).toBeUndefined();
+  });
+});
+
+describe("lot 9 — a refusal on « Échantillon N » lands on its field", () => {
+  it("names the field of every line message, bare or as the API words it", () => {
+    expect(lineErrorField("Échantillon 3 — indiquez la température au prélèvement : elle est obligatoire sur la visite pour un aliment, une eau ou une surface.")).toBe("product-temperature");
+    expect(lineErrorField("Échantillon 3 — la température au prélèvement doit être un nombre plausible (−80 à 300 °C).")).toBe("product-temperature");
+    expect(lineErrorField("Indiquez la T° ambiante : elle est obligatoire sur la visite.")).toBe("ambient-temperature");
+    expect(lineErrorField("Échantillon 2 — la quantité doit être un nombre positif (1 000 000 au plus).")).toBe("quantity");
+    expect(lineErrorField("Échantillon 2P — la quantité 2P doit être un nombre positif (1 000 000 au plus).")).toBe("quantity-chimie");
+    expect(lineErrorField("Échantillon 1 — la date d'expiration précède la date de production.")).toBe("expiry");
+    expect(lineErrorField("La date de production n'est pas valide.")).toBe("production");
+    expect(lineErrorField("Échantillon 1 — la désignation est trop longue (191 caractères maximum).")).toBe("produit");
+    expect(lineErrorField("Indiquez la désignation de la surface.")).toBe("surface");
+    expect(lineErrorField("Choisissez l'état de la surface.")).toBe("surface-state");
+    expect(lineErrorField("Indiquez soit la surface prélevée en cm², soit une précision « Autre » — pas les deux.")).toBe("area");
+    expect(lineErrorField("Indiquez le lieu / la section.")).toBe("lieu");
+    expect(lineErrorField("Choisissez l'état des mains.")).toBe("hands");
+    expect(lineErrorField("Indiquez la personne prélevée.")).toBe("person");
+    expect(lineErrorField("Choisissez la méthode de prélèvement de l'air.")).toBe("air-method");
+    expect(lineErrorField("Indiquez la durée d'exposition de la boîte, en minutes.")).toBe("air-exposure");
+    expect(lineErrorField("Le numéro de lot est trop long (191 caractères maximum).")).toBe("lot");
+    // The sample as a whole: its card.
+    expect(lineErrorField("Cochez au moins un domaine d'analyses (microbiologiques ou physico-chimiques).")).toBeNull();
+  });
+
+  it("step 1 refuses, with the server's own words, what POST /api/series refuses", () => {
+    const refs = natureRefs(NATURES);
+    const visit = (patch: Partial<LineDraft>) => ({
+      clientId: "c-test",
+      samplerKind: "QUALILAB",
+      samplerUserId: "u-test",
+      cadre: "CONVENTION",
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      lines: [linePayload(line({ produit: "Produit test", lieu: "Cuisine test", productTemperature: "4", ambientTemperature: "20", ...patch }))],
+    });
+    expect(validateSerie(visit({}), refs, { kind: "VISITE" }).ok).toBe(true);
+    for (const [patch, words] of [
+      [{ productTemperature: "abc" }, "nombre plausible"],
+      [{ productTemperature: "99999" }, "−80 à 300 °C"],
+      [{ quantity: "999999999999" }, "1 000 000 au plus"],
+      [{ productionDate: "2026-12-05", expiryDate: "2026-12-01" }, "précède la date de production"],
+      [{ produit: "X".repeat(657) }, "191 caractères maximum"],
+    ] as const) {
+      const checked = validateSerie(visit(patch), refs, { kind: "VISITE" });
+      expect(checked.ok).toBe(false);
+      if (!checked.ok) {
+        expect(checked.line).toBe(1);
+        expect(checked.error).toContain(words);
+        expect(lineErrorField(checked.error)).not.toBeNull();
+      }
+    }
   });
 });

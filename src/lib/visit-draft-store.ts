@@ -42,8 +42,33 @@ export type StoredPhoto = {
   serialNumber?: string;
 };
 
-/** The form as kept: any JSON-safe object the form writes and reads back (`visit-draft.ts`). */
-export type StoredDraft<Form> = { owner: string; savedAt: number; form: Form };
+/**
+ * The form as kept: any JSON-safe object the form writes and reads back
+ * (`visit-draft.ts`). `tab`: the page that wrote it (absent before lot 9).
+ */
+export type StoredDraft<Form> = { owner: string; savedAt: number; form: Form; tab?: string };
+
+/**
+ * The page writing the draft: its own id, and the `savedAt` of the last
+ * draft it read or wrote (null: none). One draft per préleveur — two tabs
+ * open on « Nouvelle visite » share it.
+ */
+export type DraftWriter = { tab: string; seen: number | null };
+
+export type DraftSave = { status: "saved"; savedAt: number } | { status: "conflict" } | { status: "failed" };
+
+/**
+ * Whether writing would erase what another tab wrote after this one last
+ * saw the draft — the stale tab would put back its old form over the
+ * other's typing, silently. A draft this tab wrote, or the one it read, is
+ * never a conflict.
+ */
+export function draftOverwritten(
+  current: Pick<StoredDraft<unknown>, "savedAt" | "tab"> | undefined,
+  writer: DraftWriter
+): boolean {
+  return current !== undefined && current.tab !== writer.tab && current.savedAt !== writer.seen;
+}
 
 let opening: Promise<IDBDatabase | null> | null = null;
 
@@ -159,16 +184,31 @@ export async function loadVisitDraft<Form>(owner: string): Promise<{ draft: Stor
   );
 }
 
-/** Writes the form (its lines without their photos). */
-export async function saveVisitDraft<Form>(owner: string, form: Form): Promise<boolean> {
-  return run(
+/**
+ * Writes the form (its lines without their photos). With a `writer`, a
+ * draft another tab wrote since (`draftOverwritten`) is left as it is —
+ * « conflict » — unless `force` (« Garder la saisie de cet onglet »).
+ */
+export async function saveVisitDraft<Form>(
+  owner: string,
+  form: Form,
+  writer?: DraftWriter,
+  force = false
+): Promise<DraftSave> {
+  return run<DraftSave>(
     [DRAFTS],
     "readwrite",
-    (tx) => {
-      tx.objectStore(DRAFTS).put({ owner, savedAt: Date.now(), form } satisfies StoredDraft<Form>);
-      return true;
+    async (tx) => {
+      const drafts = tx.objectStore(DRAFTS);
+      if (writer && !force) {
+        const current = (await request(drafts.get(owner))) as StoredDraft<Form> | undefined;
+        if (draftOverwritten(current, writer)) return { status: "conflict" };
+      }
+      const savedAt = Date.now();
+      drafts.put({ owner, savedAt, form, ...(writer ? { tab: writer.tab } : {}) } satisfies StoredDraft<Form>);
+      return { status: "saved", savedAt };
     },
-    false
+    { status: "failed" }
   );
 }
 

@@ -30,7 +30,7 @@ export function ViewFilterNotice({
       </span>
       <Link
         href={resetHref}
-        className="rounded font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="inline-flex min-h-[44px] items-center rounded font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         Tout afficher
       </Link>

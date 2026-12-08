@@ -25,7 +25,12 @@ import {
   type LineFamily,
   type NatureRef,
 } from "@/lib/nature-family";
-import { SERIE_MESSAGES, SURFACE_AREA_DEFAULT_CM2, visitRequiresSamplingTemperature } from "@/lib/serie-input";
+import {
+  SERIE_MESSAGES,
+  SURFACE_AREA_DEFAULT_CM2,
+  visitRequiresSamplingTemperature,
+  type NatureRef as SerieNatureRef,
+} from "@/lib/serie-input";
 
 /** Shapes shared by the visit screens (client side). No Prisma client here:
  * a server page imports `lineDesignation` from this module too. */
@@ -645,6 +650,67 @@ export function lineDraftError(
   }
   if (options.requireAmbient && !line.ambientTemperature.trim()) return SERIE_MESSAGES.ambientMissing;
   return null;
+}
+
+/**
+ * The field of a sample card a line message is about — the suffix of its id
+ * in LineEditor (`product-temperature` → `product-temperature-<key>`). Reads
+ * the bare message (`lineDraftError`, `validateLine`) and the one the API
+ * names its sample in (« Échantillon 3 — la température… »). null: the card
+ * as a whole (its type, its families).
+ */
+export type LineErrorField =
+  | "produit"
+  | "surface"
+  | "surface-state"
+  | "area"
+  | "person"
+  | "hands"
+  | "air-method"
+  | "air-exposure"
+  | "lot"
+  | "production"
+  | "expiry"
+  | "quantity"
+  | "quantity-chimie"
+  | "lieu"
+  | "product-temperature"
+  | "ambient-temperature";
+
+/**
+ * First match wins: the surface's « désignation » before the product's, the
+ * expiry (« … précède la date de production ») before the production. No
+ * word boundary next to an accented letter: « é » is not a word character to it.
+ */
+const LINE_ERROR_FIELDS: readonly [RegExp, LineErrorField][] = [
+  [/^la quantité \d+p /, "quantity-chimie"],
+  [/^la quantité /, "quantity"],
+  [/température au prélèvement/, "product-temperature"],
+  [/t° ambiante|température ambiante/, "ambient-temperature"],
+  [/désignation de la surface/, "surface"],
+  [/état de la surface/, "surface-state"],
+  [/surface prélevée|« autre » de la surface/, "area"],
+  [/désignation/, "produit"],
+  [/\blieu\b/, "lieu"],
+  [/état des mains/, "hands"],
+  [/personne/, "person"],
+  [/méthode de prélèvement de l'air/, "air-method"],
+  [/durée d'exposition/, "air-exposure"],
+  [/numéro de lot/, "lot"],
+  [/date d'expiration/, "expiry"],
+  [/date de production/, "production"],
+];
+
+export function lineErrorField(message: string): LineErrorField | null {
+  const bare = message.replace(/^Échantillon \S+\s+—\s+/, "").toLocaleLowerCase("fr");
+  return LINE_ERROR_FIELDS.find(([pattern]) => pattern.test(bare))?.[1] ?? null;
+}
+
+/** The catalogue (`GET /api/natures`, active natures only) as `validateSerie` reads it. */
+export function natureRefs(natures: readonly NatureOption[]): Map<string, SerieNatureRef> {
+  return new Map(
+    natures.map((n) => [n.id, { id: n.id, code: n.code, family: n.family, defaultLineKind: n.defaultLineKind, active: true }])
+  );
 }
 
 /** A line as `POST /api/series` reads it. */

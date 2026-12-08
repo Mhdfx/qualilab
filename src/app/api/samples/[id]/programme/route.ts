@@ -9,7 +9,9 @@ import { billingAnswer, seesBilling } from "@/lib/price-access";
 import { TYPED_RESULT_WHERE } from "@/lib/bench-access";
 import { canTransition, PROGRAMMABLE_STATUSES } from "@/lib/sample-status";
 import {
+  PROGRAMME_CHANGED_MESSAGE,
   programmeParameterRows,
+  programmeVersion,
   resolveProgrammeNature,
   validateProgramme,
   type ProgrammeContext,
@@ -26,6 +28,8 @@ import {
 
 /** The guarded write found the line moved meanwhile: rolls back, then the 409. */
 class StaleProgramme extends Error {}
+/** The sheet was loaded before another save of this programme (its `version` is older): the 409 says so. */
+class ChangedProgramme extends Error {}
 
 /**
  * The programme d'analyse of a line (PROGRAMME.md §5).
@@ -202,6 +206,10 @@ export async function PUT(
 
   const now = new Date();
   const before = programmeOf(sample);
+  // The version the sheet was loaded with (lot 9): a save from an older one —
+  // a second tab, a colleague — would put back the analyses it shows and
+  // erase the other save. Absent (a script, a page opened before), unchecked.
+  const basis = typeof (body as { version?: unknown }).version === "string" ? (body as { version: string }).version : null;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -211,6 +219,23 @@ export async function PUT(
       // The bench's writers (take, « Libérer », the first result) lock the
       // same row first: the order is always Sample, then SampleParameter.
       await tx.$queryRaw`SELECT \`id\` FROM \`Sample\` WHERE \`id\` = ${id} FOR UPDATE`;
+      if (basis !== null) {
+        // Read under the lock: a save committed while this one waited is seen.
+        const stored = await tx.sample.findUnique({
+          where: { id },
+          select: {
+            natureId: true,
+            productTypeId: true,
+            unitCount: true,
+            testPortion: true,
+            priority: true,
+            dueAt: true,
+            programmeNote: true,
+            parameters: { select: { parameterId: true, normVersionId: true, dilutionFactor: true, note: true } },
+          },
+        });
+        if (!stored || programmeVersion(stored) !== basis) throw new ChangedProgramme();
+      }
       // The legacy per-analysis technicians, read now — after the lock, so
       // a « Libérer » committed meanwhile is seen and not undone (the
       // snapshot loaded before the transaction would resurrect them).
@@ -255,6 +280,9 @@ export async function PUT(
       if (saved.count === 0) throw new StaleProgramme();
     });
   } catch (error) {
+    if (error instanceof ChangedProgramme) {
+      return NextResponse.json({ error: PROGRAMME_CHANGED_MESSAGE, code: "PROGRAMME_CHANGED" }, { status: 409 });
+    }
     if (error instanceof StaleProgramme || isLockConflict(error)) {
       return NextResponse.json(
         { error: "L'échantillon a changé d'état entre-temps : rechargez la fiche." },

@@ -510,3 +510,59 @@ export function validateProgramme(raw: unknown, ctx: ProgrammeContext): Programm
     },
   };
 }
+
+/** The stored programme a version is computed from (`programmeOf`, or the same columns read under the lock). */
+export type ProgrammeVersionSource = {
+  natureId: string;
+  productTypeId: string | null;
+  unitCount: number;
+  testPortion: string | null;
+  priority: ProgrammePriority;
+  dueAt: Date | string | null;
+  programmeNote: string | null;
+  parameters: readonly {
+    parameterId: string;
+    normVersionId: string | null;
+    dilutionFactor: { toString(): string } | number | null;
+    note: string | null;
+  }[];
+};
+
+/** Refused PUT: the sheet was loaded before another save of the same programme. */
+export const PROGRAMME_CHANGED_MESSAGE =
+  "Le programme a été modifié entre-temps (dans un autre onglet ou par un collègue) : rechargez la fiche pour partir de la version enregistrée.";
+
+/**
+ * A short fingerprint of a stored programme (lot 9). The sheet receives it
+ * with the programme and sends it back with its save: a save made from an
+ * older version — a second tab, a colleague — is refused (409) instead of
+ * silently putting back the analyses it was loaded with. Order-free (the
+ * analyses are sorted); the holder at the bench is not part of it: a
+ * « Prendre en charge » meanwhile is no conflict (the route's guard).
+ */
+export function programmeVersion(programme: ProgrammeVersionSource): string {
+  const day = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
+  const factor = (value: ProgrammeVersionSource["parameters"][number]["dilutionFactor"]) =>
+    value === null ? null : Number(value.toString());
+  const canonical = JSON.stringify([
+    programme.natureId,
+    programme.productTypeId,
+    programme.unitCount,
+    programme.testPortion,
+    programme.priority,
+    day(programme.dueAt),
+    programme.programmeNote,
+    [...programme.parameters]
+      .sort((a, b) => (a.parameterId < b.parameterId ? -1 : a.parameterId > b.parameterId ? 1 : 0))
+      .map((p) => [p.parameterId, p.normVersionId, factor(p.dilutionFactor), p.note]),
+  ]);
+  // FNV-1a, 32 bits twice (two seeds): a fingerprint, not a secret.
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const code = canonical.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code, 0x5bd1e995) >>> 0;
+  }
+  return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}-${canonical.length}`;
+}

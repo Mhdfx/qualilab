@@ -233,7 +233,7 @@ export default async function ValidationPage({
             Les {TO_SEND_PAGE_SIZE} qui attendent depuis le plus longtemps sont affichés.{" "}
             <Link
               href={rechercheHref({ status: TO_SEND_STATUS })}
-              className="font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex min-h-[44px] items-center font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               Voir les {toSendCount} dans la recherche
             </Link>

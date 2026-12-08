@@ -219,6 +219,8 @@ export function ProgrammeSheet({
   const [savedDraft, setSavedDraft] = useState(() => JSON.stringify(initialDraft(programme, referential)));
   // The nature the sample carries in the database — the draft's may differ until the save.
   const [savedNatureId, setSavedNatureId] = useState(programme.natureId);
+  // The version of the programme on screen: a save from it is refused once another one landed (lot 9).
+  const [version, setVersion] = useState(programme.version);
   // The nature being loaded, shown in the select while its referential travels.
   const [pendingNature, setPendingNature] = useState<string | null>(null);
   const natureRequest = useRef(0);
@@ -319,6 +321,7 @@ export function ProgrammeSheet({
     };
     setReferential(marked);
     setSavedNatureId(natureId);
+    setVersion(data.programme.version);
     setPendingNature(null);
     natureRequest.current += 1;
     const fresh = initialDraft(data.programme, marked);
@@ -428,7 +431,7 @@ export function ProgrammeSheet({
       const response = await fetch(`/api/samples/${sample.id}/programme`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(toRequestBody(draft, confirm)),
+        body: JSON.stringify({ ...toRequestBody(draft, confirm), version }),
       });
       const data = (await response.json().catch(() => ({}))) as Partial<ProgrammeResponse> & {
         error?: string;

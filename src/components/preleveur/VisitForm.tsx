@@ -38,6 +38,7 @@ import {
   sampleLineMessage,
   samplingTimeRequired,
   startIsDeclared,
+  validateSerie,
   visitRequiresSamplingTemperature,
 } from "@/lib/serie-input";
 import { UNDECLARED_SAMPLING } from "@/lib/sample-search";
@@ -67,10 +68,13 @@ import {
   lineCategory,
   lineDesignation,
   lineDraftError,
+  lineErrorField,
   lineFamilies,
   linePayload,
+  natureRefs,
   localInputDate,
   mergeSuggestions,
+  newKey,
   serieAnalyses,
   toLocalInput,
   type ClientMemory,
@@ -99,6 +103,7 @@ import {
   loadVisitDraft,
   putStoredPhoto,
   saveVisitDraft,
+  type DraftWriter,
 } from "@/lib/visit-draft-store";
 import { PHOTO_NEVER_ACCEPTED_HINT, uploadLinePhoto } from "@/lib/sample-photo-upload";
 import { DraftLinePhotos } from "@/components/photos/DraftLinePhotos";
@@ -171,12 +176,31 @@ const NO_EXCLUDED_CLIENTS: string[] = [];
 /** « + Nouveau client » in the field (RETOUR-LABO-16-10.md E1): the dialog, full screen on a phone. */
 const CREATE_IN_THE_FIELD = { origin: "VISITE" } as const;
 
-/** Scrolls a field the préleveur must fix into view (after the next paint,
- * so that a card shown again by « Modifier » exists). */
-function reveal(id: string) {
+/** How many frames `reveal` waits for its target (step 1 shown again after a refusal of the server). */
+const REVEAL_MAX_FRAMES = 10;
+
+/**
+ * Scrolls a field the préleveur must fix into view — after the next paint,
+ * so that a card shown again by « Modifier » or by a refusal of the server
+ * exists. `focus`: the field itself takes the focus (a chip group, its first
+ * chip; the message of a card, the message) — on a phone the keyboard opens
+ * on what is to fix.
+ */
+function reveal(id: string, focus = false, frame = 0) {
   requestAnimationFrame(() => {
+    const target = document.getElementById(id);
+    if (!target) {
+      if (frame < REVEAL_MAX_FRAMES) reveal(id, focus, frame + 1);
+      return;
+    }
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    if (!focus) return;
+    const group = target.parentElement?.getAttribute("role") === "group" ? target.parentElement : null;
+    const focusable = target.matches("input, select, textarea, [tabindex]")
+      ? target
+      : group?.querySelector<HTMLElement>("input, select, textarea, button");
+    focusable?.focus({ preventScroll: true });
   });
 }
 
@@ -256,6 +280,10 @@ export function VisitForm({ me }: { me: Preleveur }) {
   /** A photo the phone could not keep (`putStoredPhoto` refused): a reload would lose it. */
   const [photoWarning, setPhotoWarning] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** This page and the draft it last read or wrote: another tab's later draft is never overwritten. */
+  const draftWriter = useRef<DraftWriter>({ tab: newKey(), seen: null });
+  /** Another tab wrote the draft since: nothing more is written until the préleveur chooses. */
+  const [draftConflict, setDraftConflict] = useState(false);
   const [uploads, setUploads] = useState<PhotoUpload[]>([]);
   const naturesRef = useRef<NatureOption[]>([]);
   /** Restored lines whose analyses wait for the catalogue. */
@@ -303,6 +331,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
     let cancelled = false;
     loadVisitDraft<VisitDraftForm>(me.id).then((kept) => {
       if (cancelled) return;
+      draftWriter.current.seen = kept?.draft.savedAt ?? null;
       const form = kept ? readableDraft(kept.draft.form) : null;
       if (kept && form) {
         setClient(form.client);
@@ -404,18 +433,33 @@ export function VisitForm({ me }: { me: Preleveur }) {
   /** Whether the form is a draft worth keeping now (never once the visit is saved). */
   const keepDraft = draftChecked && step !== 3 && lines.length > 0 && draftHasContent(draftForm, photoCount);
   const latestDraft = useRef<{ keep: boolean; form: VisitDraftForm }>({ keep: false, form: draftForm });
+
+  /** Writes the draft as this tab knows it; refused when another tab wrote one since (`draftOverwritten`). */
+  const writeDraft = useCallback(
+    async (form: VisitDraftForm, force = false) => {
+      const saved = await saveVisitDraft(me.id, form, draftWriter.current, force);
+      if (saved.status === "saved") {
+        draftWriter.current.seen = saved.savedAt;
+        if (force) setDraftConflict(false);
+      } else if (saved.status === "conflict") {
+        setDraftConflict(true);
+      }
+    },
+    [me.id]
+  );
+
   useEffect(() => {
     latestDraft.current = { keep: keepDraft, form: draftForm };
-    if (!keepDraft) return;
-    const timer = window.setTimeout(() => void saveVisitDraft(me.id, draftForm), DRAFT_SAVE_DELAY_MS);
+    if (!keepDraft || draftConflict) return;
+    const timer = window.setTimeout(() => void writeDraft(draftForm), DRAFT_SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [keepDraft, draftForm, me.id]);
+  }, [keepDraft, draftForm, draftConflict, writeDraft]);
 
   /** Written at once: before the camera or the gallery opens, and when the tab is hidden. */
   const flushDraft = useCallback(() => {
     const { keep, form } = latestDraft.current;
-    if (keep) void saveVisitDraft(me.id, form);
-  }, [me.id]);
+    if (keep) void writeDraft(form);
+  }, [writeDraft]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === "hidden") flushDraft();
@@ -466,6 +510,8 @@ export function VisitForm({ me }: { me: Preleveur }) {
     setRestoredPhotos(0);
     setPhotoWarning("");
     setConfirmDiscard(false);
+    setDraftConflict(false);
+    draftWriter.current.seen = null;
   }
 
   /** Sends the photos one after the other (the weak network sends what it can); a sent one leaves the phone. */
@@ -535,7 +581,11 @@ export function VisitForm({ me }: { me: Preleveur }) {
     setError(message);
     setErrorLine(line);
     setErrorField(null);
-    if (line !== null) reveal(sampleAnchor(line));
+    // The field itself, not the card: a food's card runs over several
+    // screens (its analyses), its centre is far from what is to fix.
+    const key = line === null ? undefined : lines[line - 1]?.key;
+    if (key) reveal(`${lineErrorField(message) ?? "error"}-${key}`, true);
+    else if (line !== null) reveal(sampleAnchor(line));
     return false;
   }
 
@@ -612,10 +662,37 @@ export function VisitForm({ me }: { me: Preleveur }) {
       const problem = lineDraftError(line, natures, { requireAmbient: true, requireSamplingTemperature: true });
       if (problem) return setStepError(sampleLineMessage(i + 1, problem), i + 1);
     }
+    // Then the server's own rules, on the very payload it will read — a T°
+    // « abc », a quantity over 1 000 000, a DLC before its production, a
+    // text over 191 characters are refused here, never shown in the recap.
+    const served = validateSerie(visitPayload(), natureRefs(natures), { kind: "VISITE" });
+    if (!served.ok) return setStepError(served.error, served.line ?? null);
     setError("");
     setErrorLine(null);
     setErrorField(null);
     return true;
+  }
+
+  /** The body of `POST /api/series` — step 1 checks it with the server's own validator. */
+  function visitPayload() {
+    return {
+      clientId,
+      siteId: siteId || undefined,
+      interlocutor,
+      clientReference,
+      samplerKind,
+      samplerUserId: samplerKind === "QUALILAB" ? samplerUserId : undefined,
+      samplerName: samplerKind === "QUALILAB" ? undefined : samplerName,
+      cadre,
+      cadreNote: cadre === "AUTRE" ? cadreNote.trim() || undefined : undefined,
+      ...(ONSSA_OFFICIAL_CONTROL ? onssaPayload(onssa) : {}),
+      startedAt: fromLocalInput(startedAt) ?? undefined,
+      endedAt: fromLocalInput(endedAt) ?? undefined,
+      notes,
+      // Each sample's families, state and method; the série's boxes are
+      // computed by the server from them.
+      lines: lines.map(linePayload),
+    };
   }
 
   async function handleConfirm() {
@@ -625,24 +702,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
       const res = await fetch("/api/series", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientId,
-          siteId: siteId || undefined,
-          interlocutor,
-          clientReference,
-          samplerKind,
-          samplerUserId: samplerKind === "QUALILAB" ? samplerUserId : undefined,
-          samplerName: samplerKind === "QUALILAB" ? undefined : samplerName,
-          cadre,
-          cadreNote: cadre === "AUTRE" ? cadreNote.trim() || undefined : undefined,
-          ...(ONSSA_OFFICIAL_CONTROL ? onssaPayload(onssa) : {}),
-          startedAt: fromLocalInput(startedAt) ?? undefined,
-          endedAt: fromLocalInput(endedAt) ?? undefined,
-          notes,
-          // Each sample's families, state and method; the série's boxes are
-          // computed by the server from them.
-          lines: lines.map(linePayload),
-        }),
+        body: JSON.stringify(visitPayload()),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -816,6 +876,36 @@ export function VisitForm({ me }: { me: Preleveur }) {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {draftConflict && step !== 3 && (
+        <div role="alert" className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="flex items-start gap-2 font-semibold">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            Visite modifiée dans un autre onglet
+          </p>
+          <p className="mt-1">
+            Le brouillon de ce téléphone a été modifié dans un autre onglet ou une autre fenêtre : la saisie de cet onglet
+            n&apos;est plus enregistrée sur le téléphone. Reprenez la saisie la plus récente, ou gardez celle-ci (elle
+            remplacera l&apos;autre).
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white transition hover:bg-amber-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            >
+              Reprendre la saisie la plus récente
+            </button>
+            <button
+              type="button"
+              onClick={() => void writeDraft(latestDraft.current.form, true)}
+              className="min-h-[44px] rounded-xl border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              Garder la saisie de cet onglet
+            </button>
           </div>
         </div>
       )}
@@ -1113,6 +1203,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                   showProfiles={false}
                   ambientRequired
                   productTemperatureRequired={visitRequiresSamplingTemperature(line.lineKind)}
+                  error={errorLine === index + 1 && error ? { field: lineErrorField(error), message: error } : null}
                   photoSlot={
                     <DraftLinePhotos
                       lineKey={line.key}
@@ -1148,7 +1239,11 @@ export function VisitForm({ me }: { me: Preleveur }) {
           </Card>
 
           {error && (
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100">
+            // A sample's refusal is announced where it is shown, in its card.
+            <p
+              role={errorLine === null ? "alert" : undefined}
+              className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100"
+            >
               {error}
             </p>
           )}
@@ -1204,10 +1299,10 @@ export function VisitForm({ me }: { me: Preleveur }) {
                         <p className="text-xs font-semibold uppercase tracking-wide text-brand">
                           Échantillon {i + 1} · {familiesLabel(families)}
                         </p>
-                        <p className="font-medium text-slate-900">{lineDesignation(line)}</p>
+                        <p className="font-medium text-slate-900 wrap-anywhere">{lineDesignation(line)}</p>
                         {/* Place, hands' state, lot, area (« 100 cm² » when left empty),
                             T° au prélèvement, T° ambiante, n (16/10). */}
-                        <p className="text-xs text-slate-500">{draftLineDetails(line)}</p>
+                        <p className="text-xs text-slate-500 wrap-anywhere">{draftLineDetails(line)}</p>
                         {families.length > 1 && (
                           <p className="mt-0.5 text-xs text-slate-500">
                             Deux échantillons au laboratoire : un par domaine d&apos;analyses.
@@ -1239,7 +1334,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                 );
               })}
             </ul>
-            {notes && <p className="text-sm text-slate-600">{notes}</p>}
+            {notes && <p className="text-sm text-slate-600 wrap-anywhere">{notes}</p>}
 
             {error && (
               <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100">
@@ -1270,8 +1365,10 @@ export function VisitForm({ me }: { me: Preleveur }) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 border-b border-slate-200/60 pb-2 last:border-0 last:pb-0">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right font-medium text-slate-800">{value}</span>
+      <span className="shrink-0 text-slate-500">{label}</span>
+      {/* An e-mail typed as the interlocutor has no space: it wraps anywhere
+          rather than widening the phone's page. */}
+      <span className="min-w-0 text-right font-medium text-slate-800 wrap-anywhere">{value}</span>
     </div>
   );
 }

@@ -30,8 +30,6 @@ type Reading = {
 };
 
 export function TemperatureBoard({ equipments }: { equipments: MonitoredEquipment[] }) {
-  const [error, setError] = useState("");
-
   if (equipments.length === 0) {
     return (
       <Card className="p-10 text-center text-sm text-slate-500">
@@ -42,29 +40,27 @@ export function TemperatureBoard({ equipments }: { equipments: MonitoredEquipmen
   }
 
   return (
-    <div>
-      {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {equipments.map((equipment) => (
-          <EquipmentTempCard key={equipment.id} equipment={equipment} onError={setError} />
-        ))}
-      </div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {equipments.map((equipment) => (
+        <EquipmentTempCard key={equipment.id} equipment={equipment} />
+      ))}
     </div>
   );
 }
 
-function EquipmentTempCard({
-  equipment,
-  onError,
-}: {
-  equipment: MonitoredEquipment;
-  onError: (message: string) => void;
-}) {
+/**
+ * Each card says its own refusal under its own field (lot 9): a board-wide
+ * message at the top of the page stayed out of sight on a phone, the card
+ * typed in being several screens below it.
+ */
+function EquipmentTempCard({ equipment }: { equipment: MonitoredEquipment }) {
   const router = useRouter();
+  const [error, setError] = useState("");
+  const errorId = `temperature-error-${equipment.id}`;
+  // The refusal renders under the field, possibly below the fold: bring it in.
+  useEffect(() => {
+    if (error) document.getElementById(errorId)?.scrollIntoView({ block: "nearest" });
+  }, [error, errorId]);
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -76,7 +72,7 @@ function EquipmentTempCard({
   async function save() {
     if (saving || !value.trim()) return;
     setSaving(true);
-    onError("");
+    setError("");
     try {
       const response = await fetch("/api/temperatures", {
         method: "POST",
@@ -85,7 +81,7 @@ function EquipmentTempCard({
       });
       const data = await response.json();
       if (!response.ok) {
-        onError(data.error ?? "Relevé impossible.");
+        setError(data.error ?? "Relevé impossible.");
         return;
       }
       setFlash({ outOfRange: data.outOfRange, value: data.value });
@@ -94,7 +90,7 @@ function EquipmentTempCard({
       setNote("");
       router.refresh();
     } catch {
-      onError("Une erreur réseau est survenue. Réessayez.");
+      setError("Une erreur réseau est survenue. Réessayez.");
     } finally {
       setSaving(false);
     }
@@ -140,6 +136,8 @@ function EquipmentTempCard({
           <input
             value={value}
             onChange={(event) => setValue(event.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             inputMode="decimal"
             placeholder="4,2"
             className="input-field mt-1 w-28 px-3 text-sm"
@@ -158,7 +156,7 @@ function EquipmentTempCard({
           type="button"
           onClick={save}
           disabled={saving || !value.trim()}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
         >
           <Thermometer className="h-4 w-4" aria-hidden="true" />
           {saving ? "…" : "Enregistrer"}
@@ -167,12 +165,18 @@ function EquipmentTempCard({
           type="button"
           onClick={() => setShowHistory((current) => !current)}
           aria-pressed={showHistory}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <History className="h-4 w-4" aria-hidden="true" />
           Historique
         </button>
       </div>
+
+      {error && (
+        <p id={errorId} role="alert" className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
 
       {showHistory && <ReadingHistory equipmentId={equipment.id} refreshKey={historyTick} />}
     </Card>

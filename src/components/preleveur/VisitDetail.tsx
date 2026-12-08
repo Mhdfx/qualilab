@@ -215,6 +215,8 @@ export function VisitDetail({
   // « Date et heure de réception » du rapport, lot 1b) appartiennent au laboratoire.
   const cadreLocked = Boolean(visit.receivedAt);
   const arrivalLocked = Boolean(visit.receivedAt);
+  // The signed sheet is the reception's evidence (C6, lot 9): the laboratory's once received.
+  const protocolPhotoLocked = Boolean(visit.receivedAt);
   const [photo, setPhoto] = useState<string | null>(null);
   // A photo chosen while one is already attached waits for « Remplacer ».
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
@@ -253,7 +255,7 @@ export function VisitDetail({
       ...(!arrivalLocked && coolerChanged(cooler, visit.coolerTemperature) ? { coolerTemperature: cooler } : {}),
       ...(cadreChanged ? { cadre } : {}),
       ...(cadreChanged || noteChanged ? { cadreNote: note || null } : {}),
-      ...(photo ? { signedProtocolData: photo } : {}),
+      ...(photo && !protocolPhotoLocked ? { signedProtocolData: photo } : {}),
     };
     if (Object.keys(body).length === 0) {
       setError("Rien à modifier.");
@@ -306,7 +308,7 @@ export function VisitDetail({
     <div className="mx-auto max-w-3xl">
       <Link
         href="/preleveur"
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-brand"
+        className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-brand"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Mes visites
@@ -326,7 +328,7 @@ export function VisitDetail({
                 href={`/api/series/${visit.id}/document`}
                 target="_blank"
                 rel="noopener"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-brand transition hover:bg-brand-light/60"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-brand transition hover:bg-brand-light/60"
               >
                 <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                 Protocole (PDF)
@@ -528,7 +530,7 @@ export function VisitDetail({
                 )}
               </div>
               <div>
-                <label htmlFor="photo" className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</label>
+                <label htmlFor={protocolPhotoLocked ? undefined : "photo"} className="mb-1.5 block text-sm font-semibold text-slate-700">Photo du protocole signé</label>
                 {hasPhoto && (
                   <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
@@ -545,33 +547,39 @@ export function VisitDetail({
                     </a>
                   </p>
                 )}
-                <label className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 text-sm font-medium text-slate-600 transition hover:border-brand hover:text-brand focus-within:ring-2 focus-within:ring-brand">
-                  <Camera className="h-4 w-4" aria-hidden="true" />
-                  {photo ? "Photo prête à envoyer" : hasPhoto ? "Remplacer la photo" : "Prendre / choisir une photo"}
-                  <input
-                    id="photo"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="sr-only"
-                    onChange={async (e) => {
-                      const input = e.currentTarget;
-                      const file = input.files?.[0];
-                      // The same file chosen again after « Garder » fires again.
-                      input.value = "";
-                      if (!file) return;
-                      try {
-                        const uri = await fileToDataUri(file);
-                        setError("");
-                        // An attached photo is replaced only once confirmed.
-                        if (hasPhoto) setPendingPhoto(uri);
-                        else setPhoto(uri);
-                      } catch {
-                        setError("Photo illisible : choisissez une photo (JPEG, PNG ou WebP) prise avec l'appareil ou depuis la galerie.");
-                      }
-                    }}
-                  />
-                </label>
+                {protocolPhotoLocked ? (
+                  <p id="photo-locked" className="text-xs text-slate-500">
+                    La série est réceptionnée : la photo du protocole signé n&apos;est plus modifiable ici. Une erreur se signale à la réception du laboratoire.
+                  </p>
+                ) : (
+                  <label className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 text-sm font-medium text-slate-600 transition hover:border-brand hover:text-brand focus-within:ring-2 focus-within:ring-brand">
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    {photo ? "Photo prête à envoyer" : hasPhoto ? "Remplacer la photo" : "Prendre / choisir une photo"}
+                    <input
+                      id="photo"
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const input = e.currentTarget;
+                        const file = input.files?.[0];
+                        // The same file chosen again after « Garder » fires again.
+                        input.value = "";
+                        if (!file) return;
+                        try {
+                          const uri = await fileToDataUri(file);
+                          setError("");
+                          // An attached photo is replaced only once confirmed.
+                          if (hasPhoto) setPendingPhoto(uri);
+                          else setPhoto(uri);
+                        } catch {
+                          setError("Photo illisible : choisissez une photo (JPEG, PNG ou WebP) prise avec l'appareil ou depuis la galerie.");
+                        }
+                      }}
+                    />
+                  </label>
+                )}
                 {pendingPhoto && (
                   <div
                     role="group"

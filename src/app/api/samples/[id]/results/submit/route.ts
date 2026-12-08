@@ -9,7 +9,7 @@ import { TAKE_MESSAGES, canEnterParameter, colleagueNamed } from "@/lib/bench-ac
 import { lockTakeState } from "@/lib/bench-take-server";
 import { awaitsManualConformity, unreadableSensitiveReading } from "@/lib/bench-reading";
 import { readingFactor } from "@/lib/dilution";
-import { isNotDoneText } from "@/lib/result-value";
+import { isNegativeReading, isNotDoneText } from "@/lib/result-value";
 import { judgingLimit } from "@/lib/result-unit";
 
 /**
@@ -135,6 +135,9 @@ export async function POST(
         result.interpretation === "INCOMPLET" ||
         (perUnit && result.units.length < locked.unitCount) ||
         result.units.some((u) => u.value === null && u.detected === null) ||
+        // A reading below zero saved before lot 9: to be retyped, never judged.
+        isNegativeReading(result.rawValue ?? result.value) ||
+        result.units.some((u) => isNegativeReading(u.rawValue)) ||
         awaitsManualConformity(result, {
           unitCount: locked.unitCount,
           factor: readingFactor(result?.dilutionUsed, line.dilutionFactor, parameter.calcFactor),

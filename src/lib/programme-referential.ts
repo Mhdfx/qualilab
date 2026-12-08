@@ -8,6 +8,7 @@ import { toMoney } from "./money";
 import {
   natureHomeFromJournal,
   programmeNatureFamilies,
+  programmeVersion,
   type NatureChange,
   type ProgrammeContext,
   type ProgrammeNatureRef,
@@ -213,6 +214,8 @@ export function serializeProgramme(sample: ProgrammeSampleRow) {
     },
     programme: {
       ...programmeOf(sample),
+      /** Sent back with the save: one made from an older version is refused (lot 9). */
+      version: programmeVersion({ ...sample, parameters: sample.parameters }),
       programmedAt: sample.programmedAt,
       programmedBy: sample.programmedBy,
       /** May the programme still be written? Not once the bench started, not while held at reception. */

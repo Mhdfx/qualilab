@@ -37,6 +37,7 @@ import {
   surfaceAreaChoice,
   visibleParameters,
   type LineDraft,
+  type LineErrorField,
   type LineFamily,
   type NatureOption,
   type ParameterOption,
@@ -107,6 +108,13 @@ type LineEditorProps = {
   /** Under « Remarques / composition »: the préleveur's « Photos du
    *  prélèvement » (lot 8, B2). Absent at the counter (DepositForm). */
   photoSlot?: React.ReactNode;
+  /**
+   * The form's refusal about this sample: printed under its field
+   * (`lineErrorField`), or at the top of the card when it is about the
+   * sample as a whole (`field` null) — the card of a food can be several
+   * screens long, the message at the foot of the form is out of sight.
+   */
+  error?: { field: LineErrorField | null; message: string } | null;
 };
 
 const UNIT_CHOICES = [1, 3, 5, 9];
@@ -148,6 +156,7 @@ function Field({
   required,
   children,
   hint,
+  error,
 }: {
   label: string;
   htmlFor?: string;
@@ -155,6 +164,8 @@ function Field({
   children: React.ReactNode;
   /** Printed under the field, with the id `fieldHintId(htmlFor)` its input points at. */
   hint?: string;
+  /** The form's refusal about this field, printed under it (`LineEditorProps.error`). */
+  error?: string;
 }) {
   return (
     <div>
@@ -168,7 +179,18 @@ function Field({
           {hint}
         </p>
       )}
+      <FieldError message={error} />
     </div>
+  );
+}
+
+/** A refusal shown next to what it is about — the header fields' rose line. */
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+      {message}
+    </p>
   );
 }
 
@@ -183,6 +205,7 @@ function QuantityFields({
   onValue,
   onUnit,
   describedBy,
+  error,
 }: {
   label: string;
   unitLabel: string;
@@ -193,10 +216,11 @@ function QuantityFields({
   onValue: (value: string) => void;
   onUnit: (unit: QuantityUnit) => void;
   describedBy?: string;
+  error?: string;
 }) {
   return (
     <div className="grid grid-cols-[1fr_auto] gap-3">
-      <Field label={label} htmlFor={inputId}>
+      <Field label={label} htmlFor={inputId} error={error}>
         <input
           id={inputId}
           type="text"
@@ -229,6 +253,7 @@ function ChoiceChips<T extends string>({
   labels,
   value,
   onPick,
+  error,
 }: {
   id: string;
   label: string;
@@ -237,6 +262,7 @@ function ChoiceChips<T extends string>({
   labels: Record<T, string>;
   value: T | "";
   onPick: (value: T | "") => void;
+  error?: string;
 }) {
   return (
     <div role="group" aria-labelledby={id}>
@@ -259,6 +285,7 @@ function ChoiceChips<T extends string>({
           </button>
         ))}
       </div>
+      <FieldError message={error} />
     </div>
   );
 }
@@ -293,10 +320,13 @@ export function LineEditor({
   ambientRequired = false,
   productTemperatureRequired = false,
   photoSlot,
+  error,
 }: LineEditorProps) {
   const kind: LineKind = line.lineKind;
   const number = index + 1;
   const id = (field: string) => `${field}-${line.key}`;
+  /** The message under `field`, when the refusal is about it. */
+  const errorOn = (field: LineErrorField) => (error && error.field === field ? error.message : undefined);
   const listId = id("places");
   const productListId = id("products");
 
@@ -378,6 +408,11 @@ export function LineEditor({
               Échantillon {number}
             </h3>
             <p className={`text-sm ${ticked.length > 0 ? "text-slate-500" : "text-amber-700"}`}>{subtitle}</p>
+            {error && error.field === null && (
+              <p id={id("error")} role="alert" tabIndex={-1} className="mt-2 text-sm font-medium text-rose-600 focus:outline-none">
+                {error.message}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 gap-2">
             <button
@@ -428,7 +463,7 @@ export function LineEditor({
               ne s'affichent plus sur les autres types. */}
           {kind === "SURFACE" && (
             <>
-              <Field label="Désignation" htmlFor={id("surface")} required>
+              <Field label="Désignation" htmlFor={id("surface")} required error={errorOn("surface")}>
                 <input
                   id={id("surface")}
                   type="text"
@@ -440,6 +475,7 @@ export function LineEditor({
               </Field>
               <ChoiceChips
                 id={id("surface-state")}
+                error={errorOn("surface-state")}
                 label="État de la surface"
                 required
                 choices={SURFACE_STATE_CHOICES}
@@ -511,6 +547,7 @@ export function LineEditor({
                     </p>
                   </div>
                 )}
+                <FieldError message={errorOn("area")} />
               </div>
             </>
           )}
@@ -519,7 +556,7 @@ export function LineEditor({
               plus demandée (Q111, 16/10) : les fiches déjà saisies la gardent. */}
           {kind === "MAINS" && (
             <>
-              <Field label="Personne prélevée" htmlFor={id("person")} required>
+              <Field label="Personne prélevée" htmlFor={id("person")} required error={errorOn("person")}>
                 <input
                   id={id("person")}
                   type="text"
@@ -532,6 +569,7 @@ export function LineEditor({
               {/* Trois états, obligatoires (Q109, 16/10) — la liste unique de labels.ts. */}
               <ChoiceChips
                 id={id("hands")}
+                error={errorOn("hands")}
                 label="État des mains"
                 required
                 choices={HANDS_STATE_CHOICES}
@@ -547,6 +585,7 @@ export function LineEditor({
               label={kind === "ALIMENT" ? "Désignation du produit" : kind === "EAU" ? "Désignation de l'eau" : "Désignation"}
               htmlFor={id("produit")}
               required={kind === "ALIMENT"}
+              error={errorOn("produit")}
             >
               <input
                 id={id("produit")}
@@ -581,6 +620,7 @@ export function LineEditor({
             <div className="space-y-3">
               <ChoiceChips
                 id={id("air-method")}
+                error={errorOn("air-method")}
                 label="Méthode de prélèvement"
                 required
                 choices={AIR_METHOD_CHOICES}
@@ -595,6 +635,7 @@ export function LineEditor({
                   label="Durée d'exposition (min)"
                   htmlFor={id("air-exposure")}
                   required
+                  error={errorOn("air-exposure")}
                   hint={`Un nombre entier de minutes, de ${AIR_EXPOSURE_MINUTES.min} à ${AIR_EXPOSURE_MINUTES.max}.`}
                 >
                   <input
@@ -665,7 +706,7 @@ export function LineEditor({
 
           {kind === "ALIMENT" && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="N° du lot" htmlFor={id("lot")}>
+              <Field label="N° du lot" htmlFor={id("lot")} error={errorOn("lot")}>
                 <input
                   id={id("lot")}
                   type="text"
@@ -676,7 +717,7 @@ export function LineEditor({
                 />
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="DLC — production" htmlFor={id("production")}>
+                <Field label="DLC — production" htmlFor={id("production")} error={errorOn("production")}>
                   <input
                     id={id("production")}
                     type="date"
@@ -685,7 +726,7 @@ export function LineEditor({
                     className="input-field px-3"
                   />
                 </Field>
-                <Field label="DLC — expiration" htmlFor={id("expiry")}>
+                <Field label="DLC — expiration" htmlFor={id("expiry")} error={errorOn("expiry")}>
                   <input
                     id={id("expiry")}
                     type="date"
@@ -712,11 +753,13 @@ export function LineEditor({
                   onValue={(quantity) => onChange({ quantity })}
                   onUnit={(quantityUnit) => onChange({ quantityUnit })}
                   describedBy={id("quantity-hint")}
+                  error={errorOn("quantity")}
                 />
                 <QuantityFields
                   label={`Quantité ${chimieQuantity.refs.chimie}`}
                   unitLabel={`Unité ${chimieQuantity.refs.chimie}`}
                   inputId={id("quantity-chimie")}
+                  error={errorOn("quantity-chimie")}
                   unitId={id("unit-chimie")}
                   value={chimieQuantity.value}
                   unit={chimieQuantity.unit}
@@ -738,10 +781,11 @@ export function LineEditor({
                 unit={line.quantityUnit}
                 onValue={(quantity) => onChange({ quantity })}
                 onUnit={(quantityUnit) => onChange({ quantityUnit })}
+                error={errorOn("quantity")}
               />
             ))}
 
-          <Field label="Lieu / section" htmlFor={id("lieu")} required>
+          <Field label="Lieu / section" htmlFor={id("lieu")} required error={errorOn("lieu")}>
             <input
               id={id("lieu")}
               type="text"
@@ -800,6 +844,8 @@ export function LineEditor({
               />
             </Field>
           </div>
+          {/* Under the pair, not inside a column: the two fields stay aligned. */}
+          <FieldError message={errorOn("product-temperature") ?? errorOn("ambient-temperature")} />
 
           <div role="group" aria-labelledby={id("units")}>
             <p id={id("units")} className="mb-1.5 text-sm font-semibold text-slate-700">

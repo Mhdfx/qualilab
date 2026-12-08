@@ -9,7 +9,7 @@ import { samplePhotoHref, type LinePhotoSummary } from "@/lib/sample-photos";
  * whether the role sees photos at all (`canSeeSamplePhotos`).
  */
 
-export const THUMB_TILE = "relative block h-20 w-20 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 sm:h-24 sm:w-24";
+export const THUMB_TILE = "relative block h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 sm:h-24 sm:w-24";
 
 export function PhotoThumbLink({ photo, label }: { photo: Pick<LinePhotoSummary, "id">; label: string }) {
   return (

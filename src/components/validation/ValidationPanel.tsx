@@ -177,6 +177,9 @@ export function ValidationPanel({
       const data = await response.json();
       if (!response.ok) {
         setError(data.error ?? "L'action n'a pas pu être enregistrée.");
+        // 409: the sample moved meanwhile (approved, sent back, signed by a
+        // colleague) — show where it stands now rather than stale buttons.
+        if (response.status === 409) startRefresh(() => router.refresh());
         return;
       }
       startRefresh(() => router.refresh());

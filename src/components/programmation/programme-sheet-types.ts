@@ -138,6 +138,8 @@ export type ProgrammeState = {
   programmedBy: { id: string; name: string } | null;
   /** False once the bench started, or while the line is held at reception. */
   editable: boolean;
+  /** The stored programme's fingerprint (`programmeVersion`): sent back with the save (lot 9). */
+  version?: string;
 };
 
 export type CriterionRef = {

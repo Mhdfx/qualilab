@@ -287,6 +287,10 @@ export function amendmentIssueRefusal(sample: {
   return null;
 }
 
+/** A sample approved meanwhile (lot 9): the validation desks read why in words. */
+export const ALREADY_APPROVED_MESSAGE =
+  "Cet échantillon a déjà été validé administrativement (par quelqu'un d'autre ou dans un autre onglet).";
+
 /**
  * Guards the final approval — the « Validation administrative » of the
  * Direction or of an administrator — which is what sets the status to VALIDE.
@@ -318,6 +322,11 @@ export function canApprove(
       error:
         "La double validation exige deux signataires différents : le validateur technique ne peut pas donner aussi la validation administrative.",
     };
+  }
+  // A screen left open while someone else (or another tab) approved: say so
+  // in words, not « Transition impossible : « Validé » → « Validé » » (lot 9).
+  if (sample.status === "VALIDE" || sample.status === "RAPPORT_ENVOYE") {
+    return { ok: false, error: ALREADY_APPROVED_MESSAGE };
   }
   return canTransition(sample.status, "VALIDE", role);
 }

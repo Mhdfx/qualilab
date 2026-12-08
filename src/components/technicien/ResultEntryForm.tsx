@@ -13,7 +13,7 @@ import {
 import { Card } from "@/components/ui/Card";
 import { PrimaryButton, SecondaryButton } from "@/components/PrimaryButton";
 import { VerdictBadge } from "@/components/samples/VerdictBadge";
-import { factoredText, singleValueEntry, type ParsedValue } from "@/lib/result-value";
+import { NEGATIVE_READING_MESSAGE, factoredText, isNegativeReading, singleValueEntry, type ParsedValue } from "@/lib/result-value";
 import { hasLimit, judgeUnits, type Plan, type Verdict as PlanVerdict } from "@/lib/interpretation";
 import { benchUnits, manualChoiceOffered, unitsAgainstLimit, unreadableSensitiveReading, valueAgainstLimit } from "@/lib/bench-reading";
 import { dilutionText, parseDilution } from "@/lib/dilution";
@@ -22,7 +22,7 @@ import { repetitionLabel } from "@/lib/series";
 import { formatDecimal } from "@/lib/labels";
 import { MAX_SURFACE_OBJECT } from "@/lib/result-unit";
 import { lostSampleHolder } from "@/lib/take-over";
-import { SHEET_SAVED_BY_COLLEAGUE, followServer, overlapNotice, sheetDirty } from "@/lib/take-over-sheet";
+import { SHEET_SAVED_ELSEWHERE, followServer, isSheetSavedRefusal, overlapNotice, saveBasis, sheetDirty } from "@/lib/take-over-sheet";
 import { INTERNAL_NOTE_HINT, INTERNAL_NOTE_LABEL, showsNoteField } from "@/lib/result-note";
 import { useUnsavedChanges } from "@/components/ui/unsaved-changes";
 import type { ResultWorkStatus } from "@/generated/prisma/enums";
@@ -115,7 +115,7 @@ type ResultEntryFormProps = {
 };
 
 /** What `PUT …/results` answers once the sheet is saved. */
-type SaveAnswer = { status: string; saved: number; taken: boolean };
+type SaveAnswer = { status: string; saved: number; taken: boolean; savedAt?: string };
 
 /**
  * What the server decides of a line — which lines the sheet holds and how
@@ -187,6 +187,11 @@ function lineFactor(line: ParameterLine): number | null {
   return typed ?? line.calcFactor;
 }
 
+/** A reading typed below zero (lot 9): refused by the save, never judged. */
+function negativeLine(line: ParameterLine): boolean {
+  return isNegativeReading(line.value) || line.units.some((u) => isNegativeReading(u));
+}
+
 /** The unit a line reads in on screen: the one chosen on a surface (J6 (b)), else the server's. */
 function shownUnit(line: ParameterLine): string | null {
   if (line.unitChoices && line.unitChoices.length > 0) {
@@ -238,9 +243,14 @@ export function ResultEntryForm({
   // just did it. Adjusted while rendering, as React recommends for state
   // derived from a prop, so no stale sheet is ever painted.
   const [laid, setLaid] = useState({ loadedAt, lines: initialLines });
-  // The last save was refused because a colleague saved meanwhile: the next
-  // rendering names the lines both changed.
-  const [colleagueSaved, setColleagueSaved] = useState(false);
+  // The last save was refused because a colleague — or the viewer, in another
+  // tab — saved meanwhile: its refusal; the next rendering names the lines
+  // both changed.
+  const [colleagueSaved, setColleagueSaved] = useState<string | null>(null);
+  // This sheet's own last save (`savedAt`, the server's instant): the basis
+  // of its next one with the rendering's — its own lines are never « saved
+  // since », another tab's are (lot 9).
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   if (loadedAt !== laid.loadedAt) {
     const followed = followServer(initialLines, lines, laid.lines);
     setLaid({ loadedAt, lines: initialLines });
@@ -248,10 +258,13 @@ export function ResultEntryForm({
     if (sheetShape(initialLines) !== sheetShape(laid.lines)) {
       if (error) setError("La fiche a été mise à jour : vérifiez votre saisie, puis enregistrez de nouveau.");
     } else if (colleagueSaved) {
-      const overlap = overlapNotice(followed.overlap.map((line) => line.name));
-      if (overlap) setError(`${SHEET_SAVED_BY_COLLEAGUE} ${overlap}`);
+      const overlap = overlapNotice(
+        followed.overlap.map((line) => line.name),
+        colleagueSaved === SHEET_SAVED_ELSEWHERE
+      );
+      if (overlap) setError(`${colleagueSaved} ${overlap}`);
     }
-    if (colleagueSaved) setColleagueSaved(false);
+    if (colleagueSaved) setColleagueSaved(null);
   }
 
   // Typing not saved: « Échantillon précédent / suivant » asks first (G4).
@@ -315,6 +328,7 @@ export function ResultEntryForm({
   const completed = lines.filter((line, index) => {
     if (line.workStatus === "EN_COURS") return false;
     if (lineFactor(line) === null) return false;
+    if (negativeLine(line)) return false;
     if (!line.perUnit && !line.plan && unreadableSensitiveReading(line.value, line)) return false;
     const reading = readings[index];
     if (line.perUnit && reading.typedUnits < line.units.length) return false;
@@ -420,7 +434,7 @@ export function ResultEntryForm({
       setRevoked({ holder, saved });
       return;
     }
-    if (message === SHEET_SAVED_BY_COLLEAGUE) setColleagueSaved(true);
+    if (isSheetSavedRefusal(message)) setColleagueSaved(message);
     if (status === 403 || status === 409) router.refresh();
   }
 
@@ -429,15 +443,18 @@ export function ResultEntryForm({
     const response = await fetch(`/api/samples/${sampleId}/results`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      // `loadedAt`: the rendering these lines follow (`followServer`).
-      body: JSON.stringify({ results: payload(), loadedAt: laid.loadedAt }),
+      // `loadedAt`: the rendering these lines follow (`followServer`), or
+      // this sheet's own last save when later.
+      body: JSON.stringify({ results: payload(), loadedAt: saveBasis(laid.loadedAt, lastSavedAt) }),
     });
     const data = await response.json();
     if (!response.ok) {
       refused(response.status, data.error ?? "Impossible d'enregistrer les résultats.");
       return null;
     }
-    return data as SaveAnswer;
+    const answer = data as SaveAnswer;
+    if (answer.savedAt) setLastSavedAt(answer.savedAt);
+    return answer;
   }
 
   async function handleSave() {
@@ -703,7 +720,15 @@ export function ResultEntryForm({
                   </p>
                 )}
 
-                {!line.perUnit && !line.plan && unreadableSensitiveReading(line.value, line) ? (
+                {negativeLine(line) ? (
+                  <p
+                    role="alert"
+                    className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                  >
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{NEGATIVE_READING_MESSAGE}</span>
+                  </p>
+                ) : !line.perUnit && !line.plan && unreadableSensitiveReading(line.value, line) ? (
                   <p
                     role="alert"
                     className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
@@ -979,7 +1004,7 @@ function QuickEntryBar({
   onPick: (entry: QuickEntry) => void;
 }) {
   return (
-    <div role="group" aria-label={`Saisie rapide — ${name}`} className="mt-2 flex flex-wrap gap-1.5">
+    <div role="group" aria-label={`Saisie rapide — ${name}`} className="mt-2 flex flex-wrap gap-2">
       {entries.map((entry) => (
         <button
           key={entry.text}
@@ -988,7 +1013,7 @@ function QuickEntryBar({
           title={entry.label}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onPick(entry)}
-          className="min-h-8 rounded-md bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-300 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="min-h-[44px] min-w-[44px] rounded-md bg-white px-3 py-1 font-mono text-xs font-semibold text-slate-700 ring-1 ring-slate-300 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           {entry.text.trim()}
         </button>

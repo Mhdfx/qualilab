@@ -181,7 +181,9 @@ function RowDetails({
         {holder}
       </div>
 
-      <p className="mt-1.5 truncate font-semibold text-slate-800">
+      {/* Wraps instead of truncating (lot 9): on a phone the designation is
+          what tells two samples of a série apart. */}
+      <p className="mt-1.5 font-semibold text-slate-800 wrap-anywhere">
         {lineDesignation(item)}
         <span className="ml-1.5 font-normal text-slate-500">
           {item.client ? `· ${item.client.name} ` : ""}· échantillon {sampleRef(item.lineNumber, item.code)}
