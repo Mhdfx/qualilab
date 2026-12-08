@@ -337,7 +337,7 @@ export async function DirectionStats() {
           </div>
           <Link
             href={viewHref(BENCH, null, BENCH_ANCHOR)}
-            className="inline-flex items-center gap-1 rounded text-sm font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded text-sm font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
           >
             Voir la paillasse
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
