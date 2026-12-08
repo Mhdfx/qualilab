@@ -5,6 +5,7 @@ import {
   validateCalibration,
   validateReading,
   validateEil,
+  eilVerdictAllowed,
 } from "./quality-validation";
 
 /**
@@ -217,5 +218,43 @@ describe("validateEquipment — plausible bounds", () => {
     expect(validateEquipment({ name: "Étuve", tempMax: "301" }).ok).toBe(false);
     expect(validateEquipment({ name: "Congélateur", tempMin: "-80", tempMax: "-18" }).ok).toBe(true);
     expect(validateEquipment({ name: "Four", tempMin: "250", tempMax: "300" }).ok).toBe(true);
+  });
+});
+
+describe("lot 9 — calibration day and EIL verdict", () => {
+  // 07/12/2026 23:30 UTC = 23:30 at the laboratory (UTC since 20/09/2026).
+  const now = new Date("2026-12-07T23:30:00.000Z");
+
+  it("refuses a calibration dated the laboratory's tomorrow, accepts today", () => {
+    expect(validateCalibration({ performedAt: "2026-12-08" }, now)).toEqual({
+      ok: false,
+      error: "Un étalonnage ne peut pas être daté dans le futur.",
+    });
+    expect(validateCalibration({ performedAt: "2026-12-09" }, now).ok).toBe(false);
+    expect(validateCalibration({ performedAt: "2026-12-07" }, now).ok).toBe(true);
+    // Just after midnight at the laboratory, the new day is today.
+    expect(validateCalibration({ performedAt: "2026-12-08" }, new Date("2026-12-08T00:05:00.000Z")).ok).toBe(true);
+  });
+
+  it("refuses a verdict on a campaign that has no results yet", () => {
+    for (const status of ["PREVUE", "EN_COURS"]) {
+      for (const satisfactory of [true, false]) {
+        const result = validateEil({ name: "Campagne test", status, satisfactory });
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error).toMatch(/Résultats reçus/);
+      }
+    }
+    expect(validateEil({ name: "Campagne test", status: "PREVUE", satisfactory: null }).ok).toBe(true);
+    expect(validateEil({ name: "Campagne test", satisfactory: true }).ok).toBe(false);
+  });
+
+  it("keeps the verdict of a campaign whose results are in", () => {
+    for (const status of ["RESULTATS_RECUS", "CLOTUREE"]) {
+      const result = validateEil({ name: "Campagne test", status, satisfactory: true });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value.satisfactory).toBe(true);
+    }
+    expect(eilVerdictAllowed("CLOTUREE")).toBe(true);
+    expect(eilVerdictAllowed("PREVUE")).toBe(false);
   });
 });

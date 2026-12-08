@@ -100,7 +100,7 @@ export default async function QualitePage() {
               </h2>
               <Link
                 href="/qualite/metrologie"
-                className="rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                className="inline-flex min-h-[44px] items-center rounded px-1 text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
               >
                 Registre métrologie
               </Link>
@@ -152,7 +152,7 @@ export default async function QualitePage() {
               </h2>
               <Link
                 href="/qualite/temperatures"
-                className="rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                className="inline-flex min-h-[44px] items-center rounded px-1 text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
               >
                 Relevés
               </Link>

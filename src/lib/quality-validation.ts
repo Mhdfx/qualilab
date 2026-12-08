@@ -3,6 +3,7 @@
  */
 
 import { parseIsoDay } from "./date-only";
+import { labDayOf } from "./lab-time";
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -30,6 +31,11 @@ function tooLong(fields: [label: string, value: string, feminine?: boolean][]): 
  */
 function formDay(value: string): Date | null {
   return parseIsoDay(value.slice(0, 10));
+}
+
+/** « AAAA-MM-JJ » of a day stored at 00:00 UTC (`formDay`). */
+function isoDayOfStored(day: Date): string {
+  return day.toISOString().slice(0, 10);
 }
 
 function numberOrNull(value: unknown): number | null | "invalid" {
@@ -120,14 +126,18 @@ export type CleanCalibration = {
 };
 
 export function validateCalibration(
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  now: Date = new Date()
 ): { ok: true; value: CleanCalibration } | { ok: false; error: string } {
   if (!text(input.performedAt)) return { ok: false, error: "La date de l'étalonnage est obligatoire." };
   const performedAt = formDay(text(input.performedAt));
   if (!performedAt) {
     return { ok: false, error: "La date de l'étalonnage est invalide." };
   }
-  if (performedAt.getTime() > Date.now() + 86_400_000) {
+  // The day typed against the laboratory's today (lot 9): the day is stored
+  // at 00:00 UTC, and a day of slack let tomorrow through — pushing the next
+  // due date one day later.
+  if (isoDayOfStored(performedAt) > labDayOf(now)) {
     return { ok: false, error: "Un étalonnage ne peut pas être daté dans le futur." };
   }
 
@@ -185,6 +195,17 @@ export const EIL_STATUSES = [
 ] as const;
 export type EilStatusValue = (typeof EIL_STATUSES)[number];
 
+/**
+ * The statuses a campaign may carry a verdict in (lot 9): « satisfaisant »
+ * or « non satisfaisant » is read from the results — a « Prévue » or « En
+ * cours » campaign has none yet.
+ */
+export const EIL_VERDICT_STATUSES: readonly EilStatusValue[] = ["RESULTATS_RECUS", "CLOTUREE"];
+
+export function eilVerdictAllowed(status: EilStatusValue): boolean {
+  return EIL_VERDICT_STATUSES.includes(status);
+}
+
 export type CleanEil = {
   name: string;
   organizer: string | null;
@@ -238,6 +259,14 @@ export function validateEil(
   if (text(input.notes).length > NOTES_MAX) {
     return { ok: false, error: `Les observations sont trop longues (${NOTES_MAX} caractères max).` };
   }
+  const satisfactory = typeof input.satisfactory === "boolean" ? input.satisfactory : null;
+  if (satisfactory !== null && !eilVerdictAllowed(status)) {
+    return {
+      ok: false,
+      error:
+        "Un verdict se donne une fois les résultats reçus : choisissez le statut « Résultats reçus » ou « Clôturée », ou laissez le verdict « En attente ».",
+    };
+  }
 
   return {
     ok: true,
@@ -249,8 +278,7 @@ export function validateEil(
       resultDate,
       status,
       outcome: text(input.outcome) || null,
-      satisfactory:
-        typeof input.satisfactory === "boolean" ? input.satisfactory : null,
+      satisfactory,
       notes: text(input.notes) || null,
     },
   };

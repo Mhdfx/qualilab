@@ -123,7 +123,7 @@ export default async function OnssaReportPage({
           {!tooMany && (
             <p className="basis-full text-sm text-slate-600">
               Téléchargement principal : {formatLabel[mainFormat]}. Aussi disponible :{" "}
-              <a href={otherHref} className="font-semibold text-brand hover:underline">
+              <a href={otherHref} className="inline-flex min-h-[44px] items-center font-semibold text-brand hover:underline lg:min-h-0">
                 {formatLabel[otherFormat]}
               </a>
               .

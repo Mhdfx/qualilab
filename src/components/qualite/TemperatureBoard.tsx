@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { History, Thermometer } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatDayTime, formatDecimal } from "@/lib/labels";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 /**
  * The daily readings board: one card per monitored equipment, quick entry,
  * immediate in/out-of-range verdict. The verdict comes from the server —
@@ -30,8 +31,6 @@ type Reading = {
 };
 
 export function TemperatureBoard({ equipments }: { equipments: MonitoredEquipment[] }) {
-  const [error, setError] = useState("");
-
   if (equipments.length === 0) {
     return (
       <Card className="p-10 text-center text-sm text-slate-500">
@@ -42,29 +41,22 @@ export function TemperatureBoard({ equipments }: { equipments: MonitoredEquipmen
   }
 
   return (
-    <div>
-      {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {equipments.map((equipment) => (
-          <EquipmentTempCard key={equipment.id} equipment={equipment} onError={setError} />
-        ))}
-      </div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {equipments.map((equipment) => (
+        <EquipmentTempCard key={equipment.id} equipment={equipment} />
+      ))}
     </div>
   );
 }
 
-function EquipmentTempCard({
-  equipment,
-  onError,
-}: {
-  equipment: MonitoredEquipment;
-  onError: (message: string) => void;
-}) {
+/**
+ * One equipment's card. A refused reading is said in the card, under the
+ * field that was typed (lot 9: a message above 50 cards was off-screen).
+ */
+function EquipmentTempCard({ equipment }: { equipment: MonitoredEquipment }) {
   const router = useRouter();
+  const [error, onError] = useState("");
+  const errorId = `temp-error-${equipment.id}`;
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -142,6 +134,8 @@ function EquipmentTempCard({
             onChange={(event) => setValue(event.target.value)}
             inputMode="decimal"
             placeholder="4,2"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             className="input-field mt-1 w-28 px-3 text-sm"
           />
         </label>
@@ -173,6 +167,8 @@ function EquipmentTempCard({
           Historique
         </button>
       </div>
+
+      <InlineAlert message={error} id={errorId} className="mt-2" />
 
       {showHistory && <ReadingHistory equipmentId={equipment.id} refreshKey={historyTick} />}
     </Card>

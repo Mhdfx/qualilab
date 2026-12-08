@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/Card";
 import type { CalibrationState } from "@/lib/quality";
 import { formatDayShort, formatDecimal } from "@/lib/labels";
 import { labDayOf } from "@/lib/lab-time";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 /**
  * The metrology register: each equipment, its calibration schedule, its
  * records. The due badges come computed from the API so every screen
@@ -120,7 +121,7 @@ export function EquipmentManager({ initialEquipments }: { initialEquipments: Equ
         <ul className="space-y-3">
           {equipments.map((equipment) => (
             <li key={equipment.id}>
-              <EquipmentCard equipment={equipment} onChanged={reload} onError={setError} />
+              <EquipmentCard equipment={equipment} onChanged={reload} />
             </li>
           ))}
         </ul>
@@ -129,15 +130,19 @@ export function EquipmentManager({ initialEquipments }: { initialEquipments: Equ
   );
 }
 
+/**
+ * One equipment of the register. Its refusals — a calibration dated in the
+ * future, a bound out of range — are said in its card, under the panel that
+ * was sent (lot 9: a message above 50 cards was off-screen).
+ */
 function EquipmentCard({
   equipment,
   onChanged,
-  onError,
 }: {
   equipment: EquipmentRow;
   onChanged: () => void;
-  onError: (message: string) => void;
 }) {
+  const [error, onError] = useState("");
   const [panel, setPanel] = useState<"none" | "calibrate" | "edit" | "history">("none");
   const badge = STATE_BADGES[equipment.calibration.state];
 
@@ -194,9 +199,9 @@ function EquipmentCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <PanelButton icon={ClipboardCheck} label="Étalonnage" active={panel === "calibrate"} onClick={() => setPanel(panel === "calibrate" ? "none" : "calibrate")} />
+          <PanelButton icon={ClipboardCheck} label="Étalonnage" active={panel === "calibrate"} onClick={() => { onError(""); setPanel(panel === "calibrate" ? "none" : "calibrate"); }} />
           <PanelButton icon={History} label="Historique" active={panel === "history"} onClick={() => setPanel(panel === "history" ? "none" : "history")} />
-          <PanelButton icon={Pencil} label="Modifier" active={panel === "edit"} onClick={() => setPanel(panel === "edit" ? "none" : "edit")} />
+          <PanelButton icon={Pencil} label="Modifier" active={panel === "edit"} onClick={() => { onError(""); setPanel(panel === "edit" ? "none" : "edit"); }} />
           {equipment.archived ? (
             <PanelButton icon={Archive} label="Réactiver" active={false} onClick={() => archive(false)} />
           ) : (
@@ -228,6 +233,7 @@ function EquipmentCard({
         </div>
       )}
       {panel === "history" && <CalibrationHistory equipmentId={equipment.id} />}
+      <InlineAlert message={error} className="mt-3" />
     </Card>
   );
 }
@@ -248,7 +254,7 @@ function PanelButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+      className={`inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
         active
           ? "border-brand bg-brand/5 text-brand"
           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -344,7 +350,7 @@ function EquipmentForm({
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
       >
         {saving ? "Enregistrement…" : equipment ? "Enregistrer" : "Créer l'équipement"}
       </button>
@@ -399,7 +405,7 @@ function CalibrationForm({
           <span className="font-medium text-slate-700">
             Date <span className="text-rose-600">*</span>
           </span>
-          <input type="date" required value={performedAt} onChange={(e) => setPerformedAt(e.target.value)} className={`mt-1 ${inputClass}`} />
+          <input type="date" required max={labDayOf(new Date())} value={performedAt} onChange={(e) => setPerformedAt(e.target.value)} className={`mt-1 ${inputClass}`} />
         </label>
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Organisme</span>
@@ -429,7 +435,7 @@ function CalibrationForm({
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
       >
         <BadgeCheck className="h-4 w-4" aria-hidden="true" />
         {saving ? "Enregistrement…" : "Enregistrer l'étalonnage"}
