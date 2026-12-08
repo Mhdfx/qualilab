@@ -102,7 +102,7 @@ export function RegulationEditor({
           <button
             type="submit"
             disabled={saving || value === (initialId ?? "")}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+            className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
           >
             <Check className="h-4 w-4" aria-hidden="true" />
             {saving ? "Enregistrement…" : "Enregistrer"}

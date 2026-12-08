@@ -344,7 +344,7 @@ export function LabSettingsForm({
               return (
                 <label
                   key={kind}
-                  className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border px-3 text-sm transition ${
+                  className={`inline-flex min-h-[44px] lg:min-h-[40px] cursor-pointer items-center gap-2 rounded-full border px-3 text-sm transition ${
                     checked ? "border-brand bg-brand/5 text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >

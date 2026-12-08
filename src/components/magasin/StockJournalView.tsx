@@ -185,7 +185,7 @@ export function StockJournalView({
                 type="button"
                 onClick={() => fetchPage(filters, cursor)}
                 disabled={loading}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[36px]"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 lg:min-h-[36px]"
               >
                 {loading ? "Chargement…" : "Afficher plus de mouvements"}
               </button>

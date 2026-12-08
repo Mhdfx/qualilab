@@ -60,7 +60,7 @@ const FAMILY_PAGE = 200;
 const PARAMETER_PAGE = 100;
 const NONE = "";
 
-const SELECT = "input-field py-2 pl-3 pr-8 text-sm";
+const SELECT = "input-field min-h-[44px] py-2 pl-3 pr-8 text-sm lg:min-h-0";
 
 async function patchJson(url: string, body: unknown, method: "PATCH" | "POST" = "PATCH") {
   const response = await fetch(url, {
@@ -293,7 +293,7 @@ export function OnssaMappingsManager({
               value={newName}
               maxLength={ONSSA_GROUP_NAME_MAX}
               onChange={(e) => setNewName(e.target.value)}
-              className="input-field px-3 py-2"
+              className="input-field min-h-[44px] px-3 py-2 lg:min-h-0"
               required
             />
           </div>
@@ -387,7 +387,7 @@ export function OnssaMappingsManager({
               type="search"
               value={familyQuery}
               onChange={(e) => setFamilyQuery(e.target.value)}
-              className="input-field px-3 py-2"
+              className="input-field min-h-[44px] px-3 py-2 lg:min-h-0"
             />
           </div>
           <div>
@@ -535,7 +535,7 @@ export function OnssaMappingsManager({
                 setParameterQuery(e.target.value);
                 setParameterLimit(PARAMETER_PAGE);
               }}
-              className="input-field px-3 py-2"
+              className="input-field min-h-[44px] px-3 py-2 lg:min-h-0"
             />
           </div>
           <div>
@@ -683,7 +683,7 @@ function GroupRow({
           value={name}
           maxLength={ONSSA_GROUP_NAME_MAX}
           onChange={(e) => setName(e.target.value)}
-          className="input-field px-3 py-2"
+          className="input-field min-h-[44px] px-3 py-2 lg:min-h-0"
         />
       </div>
       <div>
@@ -714,7 +714,7 @@ function GroupRow({
           max={999}
           value={order}
           onChange={(e) => setOrder(e.target.value)}
-          className="input-field w-24 px-3 py-2"
+          className="input-field min-h-[44px] w-24 px-3 py-2 lg:min-h-0"
         />
       </div>
       <SecondaryButton

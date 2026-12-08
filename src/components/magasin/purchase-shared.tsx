@@ -22,9 +22,9 @@ import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
 export const inputClass = "input-field px-3 text-sm" as const;
 // Lot 9 — 44 px on phones (touch target), the denser sizes from « sm » up.
 export const primaryButton =
-  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[40px]";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 lg:min-h-[40px]";
 export const secondaryButton =
-  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[36px] sm:min-w-0";
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 lg:min-h-[36px] lg:min-w-0";
 
 /** « AAAA-MM-JJ » (or an ISO instant) → « JJ/MM/AAAA »; "" for nothing. */
 export const day = (iso: string | null) => (iso ? formatDateOnly(parseIsoDay(iso) ?? new Date(iso)) : "");
@@ -50,7 +50,7 @@ const BADGE_TONES: Record<DueBadgeKind, string> = {
   BIENTOT: "bg-amber-50 text-amber-800 ring-amber-200",
   A_VENIR: "bg-slate-50 text-slate-600 ring-slate-200",
   PAYEE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  ANNULEE: "bg-slate-100 text-slate-500 ring-slate-200",
+  ANNULEE: "bg-slate-100 text-slate-600 ring-slate-200",
 };
 
 /** The due badge alone: « En retard de 3 j », « Échue aujourd'hui », « Dans 5 j », « Payée », « Annulée ». */

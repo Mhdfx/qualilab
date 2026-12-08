@@ -196,12 +196,12 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
             </label>
           </fieldset>
           <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4">
-            <button type="submit" className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
+            <button type="submit" className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
               <Search className="h-4 w-4" aria-hidden="true" />
               Rechercher
             </button>
             {searched && (
-              <Link href="/recherche" className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+              <Link href="/recherche" className="inline-flex min-h-[44px] lg:min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
                 Effacer
               </Link>
             )}
@@ -213,7 +213,7 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
             {canExport && (
               <a
                 href={`/api/samples/export?${searchQueryString(search)}`}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Exporter en Excel

@@ -997,7 +997,7 @@ export function DepositForm({
                         clearError();
                       }}
                       aria-pressed={samplerKind === choice.value}
-                      className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         samplerKind === choice.value ? CHIP_ON : CHIP_OFF
                       }`}
                     >
@@ -1039,7 +1039,7 @@ export function DepositForm({
                         clearError();
                       }}
                       aria-pressed={cadre === c}
-                      className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                         cadre === c ? CHIP_ON : CHIP_OFF
                       }`}
                     >

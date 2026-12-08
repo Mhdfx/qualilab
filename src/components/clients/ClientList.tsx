@@ -163,7 +163,7 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
                       <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
                         {client.name}
                         {client.archived && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                             <Archive className="h-3 w-3" aria-hidden="true" />
                             Archivé
                           </span>

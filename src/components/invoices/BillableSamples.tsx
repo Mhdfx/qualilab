@@ -159,7 +159,7 @@ function BillableSamplesFor({
                 : new Set(offered.map((sample) => sample.id))
             )
           }
-          className="inline-flex min-h-[44px] items-center rounded text-xs font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+          className="inline-flex min-h-[44px] items-center rounded text-xs font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
         >
           {chosen.size === offered.length ? "Tout désélectionner" : "Tout sélectionner"}
         </button>
@@ -249,7 +249,7 @@ function BillableSamplesFor({
           setChosen(new Set());
         }}
         disabled={selectedLines.length === 0}
-        className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-40"
+        className="mt-3 inline-flex min-h-[44px] lg:min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-40"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         {selectedLines.length === 0

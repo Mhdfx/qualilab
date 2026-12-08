@@ -141,7 +141,7 @@ export function ChangePasswordForm({
       <button
         type="submit"
         disabled={saving || done === "LEAVING" || !currentPassword || !newPassword || !confirmPassword}
-        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+        className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         {saving ? "Enregistrement…" : required ? "Choisir ce mot de passe" : "Changer le mot de passe"}

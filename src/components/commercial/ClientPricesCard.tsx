@@ -169,7 +169,7 @@ export function ClientPricesCard({
             <button
               type="button"
               onClick={openAdding}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand/20 bg-brand-light/50 px-3 text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl border border-brand/20 bg-brand-light/50 px-3 text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Ajouter un prix
@@ -205,7 +205,7 @@ export function ClientPricesCard({
                   role="radio"
                   aria-checked={adding.kind === kind}
                   onClick={() => setAdding({ ...adding, kind, itemId: "", search: "" })}
-                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium ring-1 transition sm:min-h-[36px] ${
+                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium ring-1 transition lg:min-h-[36px] ${
                     adding.kind === kind ? "bg-brand text-white ring-brand" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
                   }`}
                 >
@@ -271,7 +271,7 @@ export function ClientPricesCard({
                   setError("");
                 }}
                 disabled={busy}
-                className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex min-h-[44px] lg:min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 Annuler
               </button>
@@ -279,7 +279,7 @@ export function ClientPricesCard({
                 type="button"
                 onClick={saveAdding}
                 disabled={busy}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+                className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 {busy ? "Enregistrement…" : "Enregistrer le prix"}
@@ -391,14 +391,14 @@ export function ClientPricesCard({
                                   if (await send("DELETE", undefined, row.id)) setRemoving(null);
                                 }}
                                 disabled={busy}
-                                className="min-h-[44px] rounded-lg bg-rose-600 px-3 font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-[44px] rounded-lg bg-rose-600 px-3 font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50 lg:min-h-0 sm:px-2 sm:py-1"
                               >
                                 Retirer
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setRemoving(null)}
-                                className="min-h-[44px] rounded-lg px-3 font-medium text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:px-2 sm:py-1"
+                                className="min-h-[44px] rounded-lg px-3 font-medium text-slate-600 hover:bg-slate-100 lg:min-h-0 sm:px-2 sm:py-1"
                               >
                                 Garder
                               </button>

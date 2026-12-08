@@ -138,7 +138,7 @@ export default async function MagasinPage() {
               </h2>
               <Link
                 href="/magasin/stock"
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
               >
                 Gérer le stock
               </Link>
@@ -176,7 +176,7 @@ export default async function MagasinPage() {
               </h2>
               <Link
                 href="/magasin/stock/journal"
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
               >
                 Journal du stock
               </Link>
@@ -221,7 +221,7 @@ export default async function MagasinPage() {
             </h2>
             <Link
               href="/magasin/factures"
-              className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
             >
               Toutes les factures
             </Link>
@@ -289,7 +289,7 @@ export default async function MagasinPage() {
             </h2>
             <Link
               href="/magasin/fournisseurs"
-              className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded text-sm font-medium text-brand transition hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
             >
               Fournisseurs
             </Link>

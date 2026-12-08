@@ -127,7 +127,7 @@ export function SerieBatchActions({
               className={
                 layout === "stack"
                   ? "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  : "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-brand/30 bg-white px-3 text-xs font-semibold text-brand shadow-sm transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  : "inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-full border border-brand/30 bg-white px-3 text-xs font-semibold text-brand shadow-sm transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               }
             >
               <Icon className={layout === "stack" ? "h-4 w-4" : "h-3.5 w-3.5"} aria-hidden="true" />

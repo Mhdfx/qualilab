@@ -99,7 +99,7 @@ export function AdminDashboard({
       >
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold text-slate-800">Tous les prélèvements</h2>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-500">
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
             {filtered.length} résultat{filtered.length !== 1 ? "s" : ""}
           </span>
         </div>

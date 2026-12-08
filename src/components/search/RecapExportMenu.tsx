@@ -23,7 +23,7 @@ export function RecapExportMenu({ query, withValues }: { query: string; withValu
 
   return (
     <details className="group relative">
-      <summary className="inline-flex min-h-[42px] cursor-pointer list-none items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-[44px] lg:min-h-[42px] cursor-pointer list-none items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 [&::-webkit-details-marker]:hidden">
         <Table2 className="h-4 w-4" aria-hidden="true" />
         Récapitulatif par site
         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
@@ -53,7 +53,7 @@ export function RecapExportMenu({ query, withValues }: { query: string; withValu
         </label>
         <a
           href={href}
-          className="mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+          className="mt-4 inline-flex min-h-[44px] lg:min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
         >
           Télécharger (Excel)
         </a>

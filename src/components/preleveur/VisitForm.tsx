@@ -196,7 +196,12 @@ function reveal(id: string, focus = false, frame = 0) {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
     if (!focus) return;
-    const group = target.parentElement?.getAttribute("role") === "group" ? target.parentElement : null;
+    const group =
+      target.getAttribute("role") === "group"
+        ? target
+        : target.parentElement?.getAttribute("role") === "group"
+          ? target.parentElement
+          : null;
     const focusable = target.matches("input, select, textarea, [tabindex]")
       ? target
       : group?.querySelector<HTMLElement>("input, select, textarea, button");
@@ -633,7 +638,12 @@ export function VisitForm({ me }: { me: Preleveur }) {
       const future = futureFieldError(label, value, now);
       if (future) return setFieldError(field, future);
     }
-    if (!clientId) return setStepError("Choisissez le client.");
+    // Review of lot 9: the field to fix comes into view and takes the focus
+    // (the message sits at the bottom of a long form on a phone).
+    if (!clientId) {
+      reveal("visit-client", true);
+      return setStepError("Choisissez le client.");
+    }
     // A new site typed but not created would be lost with step 1: the série would go to the siège.
     if (sitePending) {
       reveal("visit-site");
@@ -641,7 +651,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
     }
     if (!cadre) {
       // The cadre sits at the top of a long form: bring it into view.
-      reveal("visit-cadre");
+      reveal("visit-cadre-choices", true);
       return setStepError(SERIE_MESSAGES.cadreMissing);
     }
     const onssaProblem = ONSSA_OFFICIAL_CONTROL ? onssaDraftError(onssa) : null;
@@ -650,8 +660,14 @@ export function VisitForm({ me }: { me: Preleveur }) {
       reveal("visit-onssa");
       return setStepError(onssaProblem);
     }
-    if (samplerKind === "QUALILAB" && !samplerUserId) return setStepError("Indiquez qui a effectué le prélèvement.");
-    if (samplerKind !== "QUALILAB" && !samplerName.trim()) return setStepError("Indiquez qui a effectué le prélèvement.");
+    if (samplerKind === "QUALILAB" && !samplerUserId) {
+      reveal("visit-sampler-choices", true);
+      return setStepError("Indiquez qui a effectué le prélèvement.");
+    }
+    if (samplerKind !== "QUALILAB" && !samplerName.trim()) {
+      reveal("visit-sampler-name", true);
+      return setStepError("Indiquez qui a effectué le prélèvement.");
+    }
     if (endedAt && startedAt && localInputDate(endedAt)! < localInputDate(startedAt)!) return setFieldError("visit-ended", "L'heure de fin précède le début du prélèvement.");
     for (const [i, line] of lines.entries()) {
       // Families, place, designation, surface state, hands state, air method
@@ -933,6 +949,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <ClientPicker
+                  id="visit-client"
                   label="Client"
                   labelClassName="section-title mb-2"
                   labelIcon={<Building2 className="h-4 w-4" aria-hidden="true" />}
@@ -985,6 +1002,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                     <span className="sr-only">(obligatoire)</span>
                   </p>
                   <div
+                    id="visit-cadre-choices"
                     role="group"
                     aria-labelledby="visit-cadre"
                     aria-describedby={cadreMissing ? "visit-cadre-error" : undefined}
@@ -1107,7 +1125,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                   <User className="h-4 w-4" />
                   Prélèvement effectué par
                 </p>
-                <div role="group" aria-labelledby="visit-sampler" className="flex flex-wrap gap-2">
+                <div id="visit-sampler-choices" role="group" aria-labelledby="visit-sampler" className="flex flex-wrap gap-2">
                   {SAMPLER_CHOICES.map(({ kind: k, label }) => (
                     <button
                       key={k}
@@ -1122,7 +1140,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                 </div>
                 {samplerKind === "QUALILAB" ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-medium text-slate-800">
+                    <span className="inline-flex min-h-[44px] lg:min-h-[40px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-medium text-slate-800">
                       {me.name}
                     </span>
                     <span className="text-xs text-slate-500">Fonction : Préleveur · votre compte</span>

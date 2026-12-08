@@ -26,7 +26,7 @@ export function ReportLink({
       className={
         button
           ? "flex min-h-[44px] w-full min-w-0 items-center justify-center gap-2 rounded-xl border border-brand/30 bg-white px-3 text-center text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          : "inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded text-sm font-semibold text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0 sm:text-xs"
+          : "inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded text-sm font-semibold text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-xs lg:min-h-0"
       }
       aria-label={`Télécharger le rapport ${number} (PDF)`}
     >

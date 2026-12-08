@@ -171,7 +171,7 @@ export function ImportSites() {
           <p className="mt-1 text-xs text-slate-500">Une ligne par site, avec la première ligne :</p>
           <p className="mt-1 overflow-x-auto rounded-lg bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-700">{SITE_FILE_HEADER}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
+            <label className="inline-flex min-h-[44px] lg:min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
               <Upload className="h-4 w-4" aria-hidden="true" />
               {fileName ? "Remplacer le fichier" : "Choisir le fichier"}
               <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={readFile} className="sr-only" />
@@ -181,7 +181,7 @@ export function ImportSites() {
               type="button"
               onClick={() => call("analyse")}
               disabled={busy || !csv}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
               <PlayCircle className="h-4 w-4" aria-hidden="true" />
               {busy && !summary ? "Analyse…" : "Analyser"}
@@ -314,7 +314,7 @@ export function ImportSites() {
                       type="button"
                       onClick={() => setConfirming(false)}
                       disabled={busy}
-                      className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-[44px] lg:min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Annuler
                     </button>
@@ -322,7 +322,7 @@ export function ImportSites() {
                       type="button"
                       onClick={() => call("commit")}
                       disabled={busy}
-                      className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       {busy ? "Rattachement…" : "Confirmer le rattachement"}
@@ -335,7 +335,7 @@ export function ImportSites() {
                     type="button"
                     onClick={() => setConfirming(true)}
                     disabled={busy}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Link2 className="h-4 w-4" aria-hidden="true" />
                     Rattacher les sites

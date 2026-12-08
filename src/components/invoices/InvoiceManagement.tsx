@@ -179,7 +179,7 @@ export function InvoiceLedger({ invoice, canManage }: { invoice: InvoiceDetailVi
             Cet avoir se rapporte à la facture{" "}
             <Link
               href={`${base}/${origin.id}`}
-              className="inline-flex min-h-[44px] items-center rounded font-mono font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:inline sm:min-h-0"
+              className="inline-flex min-h-[44px] items-center rounded font-mono font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:inline lg:min-h-0"
             >
               {origin.number ?? "sans numéro"}
             </Link>{" "}
@@ -237,7 +237,7 @@ export function InvoiceLedger({ invoice, canManage }: { invoice: InvoiceDetailVi
                         <button
                           type="button"
                           onClick={() => setDeleting(payment)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 sm:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 lg:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Supprimer

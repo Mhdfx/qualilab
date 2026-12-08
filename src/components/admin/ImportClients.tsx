@@ -126,7 +126,7 @@ export function ImportClients() {
         </p>
 
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
+          <label className="inline-flex min-h-[44px] lg:min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
             <Upload className="h-4 w-4" aria-hidden="true" />
             Choisir un fichier CSV
             <input

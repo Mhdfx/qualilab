@@ -22,7 +22,7 @@ export function StepIndicator({ current }: StepIndicatorProps) {
                       ? "bg-brand text-white shadow-sm"
                       : isActive
                         ? "bg-brand text-white shadow-md ring-4 ring-brand/15"
-                        : "bg-slate-100 text-slate-400"
+                        : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {isDone ? "✓" : stepNum}

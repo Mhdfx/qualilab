@@ -127,7 +127,7 @@ export function ProfilesManager({
                                 </span>
                               )}
                               {!row.active && (
-                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                                   inactif
                                 </span>
                               )}
@@ -289,7 +289,7 @@ function ProfileForm({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
         >
           <Check className="h-4 w-4" aria-hidden="true" />
           {saving ? "Enregistrement…" : "Enregistrer"}
@@ -297,7 +297,7 @@ function ProfileForm({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           <X className="h-4 w-4" aria-hidden="true" />
           Annuler

@@ -118,7 +118,7 @@ export function ClientMergeActions({
   }
 
   const tabClass = (active: boolean) =>
-    `inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+    `inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
       active
         ? "border-brand bg-brand text-white"
         : "border-slate-300 text-slate-700 hover:border-brand hover:text-brand"

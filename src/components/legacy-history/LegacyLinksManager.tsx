@@ -177,7 +177,7 @@ export function LegacyLinksManager({ clientId, canManage, links }: { clientId: s
           <button
             type="submit"
             disabled={typed === null || busy !== null}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             {busy === "lookup" ? "Recherche…" : "Vérifier ce numéro"}

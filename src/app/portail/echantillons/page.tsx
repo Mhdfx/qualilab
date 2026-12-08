@@ -92,7 +92,7 @@ export default async function PortailEchantillonsPage({
           <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
             <button
               type="submit"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
+              className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               Rechercher
@@ -100,7 +100,7 @@ export default async function PortailEchantillonsPage({
             {filtered && (
               <Link
                 href="/portail/echantillons"
-                className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex min-h-[44px] lg:min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
                 Effacer
               </Link>
@@ -224,7 +224,7 @@ export default async function PortailEchantillonsPage({
             {page > 1 && (
               <Link
                 href={`/portail/echantillons?${portalQueryString({ ...filters, page: page - 1 })}`}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 lg:min-h-0 sm:py-1.5"
               >
                 Précédente
               </Link>
@@ -232,7 +232,7 @@ export default async function PortailEchantillonsPage({
             {page < pages && (
               <Link
                 href={`/portail/echantillons?${portalQueryString({ ...filters, page: page + 1 })}`}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 sm:min-h-0 sm:py-1.5"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-3 hover:bg-slate-50 lg:min-h-0 sm:py-1.5"
               >
                 Suivante
               </Link>

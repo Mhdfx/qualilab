@@ -97,7 +97,7 @@ export function EmailSenderForm({
                 aria-describedby={`sender-${field.key}-hint`}
                 value={values[field.key] ?? ""}
                 onChange={(e) => setValues((current) => ({ ...current, [field.key]: e.target.value }))}
-                className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                className="mt-1.5 min-h-[44px] lg:min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
               <p id={`sender-${field.key}-hint`} className="mt-1 text-xs text-slate-500">{field.hint}</p>
             </div>

@@ -109,7 +109,7 @@ export function ReportImagesForm({ initial }: { initial: Images }) {
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label className={`inline-flex min-h-[42px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30 ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                <label className={`inline-flex min-h-[44px] lg:min-h-[42px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30 ${busy ? "pointer-events-none opacity-50" : ""}`}>
                   {busy === slot.key ? "Enregistrement…" : value ? "Remplacer le fichier" : "Déposer le fichier"}
                   <input type="file" accept={IMAGE_TYPES.join(",")} onChange={(e) => pick(slot.key, e)} className="sr-only" disabled={busy !== null} />
                 </label>
@@ -118,7 +118,7 @@ export function ReportImagesForm({ initial }: { initial: Images }) {
                     type="button"
                     onClick={() => save(slot.key, null)}
                     disabled={busy !== null}
-                    className="inline-flex min-h-[42px] items-center gap-1 rounded-xl px-3 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-50"
+                    className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-1 rounded-xl px-3 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-50"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                     Retirer

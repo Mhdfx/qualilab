@@ -238,7 +238,7 @@ export function AlertCopiesManager({ initial, clients }: { initial: AlertCopyRow
                           setDraft({ ...draft, clientIds: [...draft.clientIds, client.id] });
                           setClientQuery("");
                         }}
-                        className="flex min-h-[40px] w-full items-center gap-2 px-3 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                        className="flex min-h-[44px] lg:min-h-[40px] w-full items-center gap-2 px-3 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
                       >
                         <Plus className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                         {client.name}
@@ -282,7 +282,7 @@ export function AlertCopiesManager({ initial, clients }: { initial: AlertCopyRow
       ) : (
         <>
           {error && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-          <button type="button" onClick={() => edit(null)} className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          <button type="button" onClick={() => edit(null)} className="mt-4 inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
             <Plus className="h-4 w-4" aria-hidden="true" />
             Ajouter une adresse
           </button>

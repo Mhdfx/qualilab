@@ -107,7 +107,7 @@ export function AccreditationManager({ parameters }: { parameters: Accreditation
                 <label htmlFor="accr-search" className="block text-sm font-medium text-slate-700">Chercher un paramètre</label>
                 <input id="accr-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} className="input-field mt-1.5 px-3" />
               </div>
-              <label className="flex min-h-[42px] items-center gap-2 text-sm text-slate-700">
+              <label className="flex min-h-[44px] lg:min-h-[42px] items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={onlyUnknown} onChange={(e) => setOnlyUnknown(e.target.checked)} className="h-4 w-4 accent-brand" />
                 À préciser seulement
               </label>
@@ -115,7 +115,7 @@ export function AccreditationManager({ parameters }: { parameters: Accreditation
                 <button
                   type="button"
                   onClick={applyProposals}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <Wand2 className="h-4 w-4" aria-hidden="true" />
                   Proposer d&apos;après l&apos;ancien logiciel ({proposals.length})

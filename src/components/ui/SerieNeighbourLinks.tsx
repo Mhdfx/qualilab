@@ -33,8 +33,8 @@ export function SerieNeighbourLinks({
   }
 
   const link =
-    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-brand/40 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
-  const absent = "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-400";
+    "inline-flex min-h-[44px] lg:min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-brand/40 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
+  const absent = "inline-flex min-h-[44px] lg:min-h-10 items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-slate-400";
 
   return (
     <nav aria-label={`Échantillons de la série ${serialNumber}`} className="mb-5 flex flex-wrap items-center justify-between gap-2">

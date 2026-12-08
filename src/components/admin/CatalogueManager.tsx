@@ -108,7 +108,7 @@ export function CatalogueManager({ services }: { services: ServiceRow[] }) {
                           <p className="font-medium text-slate-800">
                             {service.name}
                             {!service.active && (
-                              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                                 désactivée
                               </span>
                             )}

@@ -92,7 +92,7 @@ export function BillingClientsCard({
   }
 
   const smallButton =
-    "inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition sm:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
+    "inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition lg:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
 
   const removeControl = (childId: string, label: string) =>
     confirming === childId ? (
@@ -198,7 +198,7 @@ export function BillingClientsCard({
                 if (picking === "billing") link(picked.id, clientId);
                 else link(clientId, picked.id);
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+              className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
             >
               <Link2 className="h-4 w-4" aria-hidden="true" />
               {busy ? "Enregistrement…" : "Lier"}
@@ -207,7 +207,7 @@ export function BillingClientsCard({
               type="button"
               onClick={() => startPicking(null)}
               disabled={busy}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <X className="h-4 w-4" aria-hidden="true" />
               Annuler
@@ -251,7 +251,7 @@ export function BillingClientsCard({
                       {row.name}
                     </Link>
                     {row.archived && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">archivé</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">archivé</span>
                     )}
                   </p>
                   {canEdit && removeControl(row.id, "Retirer")}

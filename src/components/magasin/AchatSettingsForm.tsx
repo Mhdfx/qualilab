@@ -183,7 +183,7 @@ export function AchatSettingsForm({
           type="button"
           onClick={save}
           disabled={saving}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[42px]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 lg:min-h-[42px]"
         >
           <Save className="h-4 w-4" aria-hidden="true" />
           {saving ? "Enregistrement…" : "Enregistrer les réglages"}

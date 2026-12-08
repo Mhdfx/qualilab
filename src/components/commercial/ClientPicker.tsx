@@ -64,6 +64,7 @@ export function ClientPicker({
   labelClassName = DEFAULT_LABEL_CLASS,
   labelIcon,
   allowCreate,
+  id,
 }: {
   label: string;
   excludeIds: string[];
@@ -82,8 +83,11 @@ export function ClientPicker({
    * invoice pickers).
    */
   allowCreate?: { origin: CreationOrigin };
+  /** The search field's id, for a form that brings it into view on an error. */
+  id?: string;
 }) {
-  const inputId = useId();
+  const autoId = useId();
+  const inputId = id ?? autoId;
   const listId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PickerRow[]>([]);

@@ -1360,7 +1360,7 @@ function ReceivedSummary({
                       <td className="py-2.5 pr-3 text-slate-600">{unitsLabel(line.unitCount)}</td>
                       <td className="py-2.5 pr-3">
                         {(justReceived ? line.status : byId.get(line.id)?.status) === "ANNULE" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
                             Annulé
                             {(() => {
                               const reason = justReceived ? line.cancelReason : byId.get(line.id)?.cancelReason;

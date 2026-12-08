@@ -332,7 +332,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
     <div className="mx-auto max-w-4xl">
       <Link
         href={base}
-        className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
       >
         <ArrowLeft className="h-4 w-4" />
         Retour aux factures
@@ -395,7 +395,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                   // A new tab: the lines of this invoice, not yet saved, stay (review 06/12).
                   target="_blank"
                   rel="noopener"
-                  className="mt-1 inline-flex min-h-[44px] items-center rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0 sm:inline-block"
+                  className="mt-1 inline-flex min-h-[44px] items-center rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0 sm:inline-block"
                 >
                   {!pricesReady
                     ? "Prix propres à ce client…"
@@ -408,7 +408,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
             <button
               type="button"
               onClick={() => setItems((prev) => [...prev, newLine()])}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/50 px-3 text-xs font-semibold text-brand transition hover:bg-brand-light sm:min-h-0 sm:py-1.5"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/50 px-3 text-xs font-semibold text-brand transition hover:bg-brand-light lg:min-h-0 sm:py-1.5"
             >
               <Plus className="h-3.5 w-3.5" />
               Ajouter une ligne
@@ -589,7 +589,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                   value={taxRate}
                   onChange={(e) => setTaxRate(e.target.value)}
                   aria-label="Taux de TVA"
-                  className="input-field min-h-[44px] w-20 px-3 py-1.5 text-right sm:min-h-0"
+                  className="input-field min-h-[44px] w-20 px-3 py-1.5 text-right lg:min-h-0"
                 />
                 <span className="text-sm text-slate-500">%</span>
               </div>

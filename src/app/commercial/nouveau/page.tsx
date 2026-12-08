@@ -13,7 +13,7 @@ export default async function NouveauClientPage() {
     <div>
       <Link
         href="/commercial"
-        className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm sm:min-h-0 font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm lg:min-h-0 font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Base clients

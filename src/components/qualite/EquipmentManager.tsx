@@ -90,7 +90,7 @@ export function EquipmentManager({ initialEquipments }: { initialEquipments: Equ
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
         >
           <Gauge className="h-4 w-4" aria-hidden="true" />
           {creating ? "Fermer" : "Nouvel équipement"}

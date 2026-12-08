@@ -78,7 +78,7 @@ export default async function SauvegardesPage() {
             {journal && (
               <a
                 href="/api/admin/backups/journal"
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Télécharger le suivi

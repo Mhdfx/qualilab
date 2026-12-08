@@ -127,7 +127,7 @@ export function StockManager({
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[42px]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 lg:min-h-[42px]"
         >
           <PackagePlus className="h-4 w-4" aria-hidden="true" />
           {creating ? "Fermer" : "Nouvel article"}
@@ -241,7 +241,7 @@ function ItemForm({
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:min-h-[40px]"
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 lg:min-h-[40px]"
       >
         {saving ? "Enregistrement…" : item ? "Enregistrer" : "Créer l'article"}
       </button>
@@ -372,7 +372,7 @@ function RowButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[38px] ${
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[38px] ${
         active
           ? "border-brand bg-brand/5 text-brand"
           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -531,7 +531,7 @@ function MovementForm({
         type="button"
         onClick={save}
         disabled={saving || (askConfirm && !confirmed)}
-        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:min-h-[40px]"
+        className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 lg:min-h-[40px]"
       >
         {(() => {
           const Icon = typeIcons[type];
@@ -668,7 +668,7 @@ function MovementHistory({ item, canCorrect, onChanged }: { item: StockItemRow; 
                     }}
                     aria-expanded={correcting === movement.id}
                     aria-controls={`correction-${movement.id}`}
-                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[32px] ${
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[32px] ${
                       correcting === movement.id
                         ? "border-brand bg-brand/5 text-brand"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -702,7 +702,7 @@ function MovementHistory({ item, canCorrect, onChanged }: { item: StockItemRow; 
           type="button"
           onClick={more}
           disabled={loading}
-          className="mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[36px]"
+          className="mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 lg:min-h-[36px]"
         >
           {loading ? "Chargement…" : "Mouvements plus anciens"}
         </button>
@@ -881,14 +881,14 @@ function CorrectionForm({
           type="button"
           onClick={save}
           disabled={saving || !reasonOk || (askConfirm && !confirmed)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[40px]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 lg:min-h-[40px]"
         >
           {saving ? "Enregistrement…" : "Enregistrer la correction"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[40px]"
+          className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[40px]"
         >
           Annuler
         </button>

@@ -2,7 +2,8 @@
 
 import { CORRECTION_MESSAGES, correctionLabel, verbsFor, type CorrectionRights } from "@/lib/sample-verbs";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "@/components/ui/modal-focus";
 import { useRouter } from "next/navigation";
 import { Ban, Check, Pencil, RotateCcw, X } from "lucide-react";
 import type { CancelReason, Family, QuantityUnit } from "@/generated/prisma/enums";
@@ -152,11 +153,10 @@ function Dialog({
   /** The id of the text that says what the dialog is about, read with its title. */
   describedBy?: string;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Review of lot 9: the focus enters the dialog, Tab stays in it, Échap
+  // closes it and the focus goes back to the button that opened it.
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, true, onClose);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
@@ -165,7 +165,7 @@ function Dialog({
       aria-label={title}
       aria-describedby={describedBy}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+      <div ref={panel} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Fermer" className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">

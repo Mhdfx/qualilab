@@ -63,7 +63,7 @@ export function SitesManager({
               setEditing(null);
               setError("");
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-brand transition hover:bg-brand-light sm:min-h-0 sm:py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-brand transition hover:bg-brand-light lg:min-h-0 sm:py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Ajouter un site
@@ -118,7 +118,7 @@ export function SitesManager({
                     {site.name}
                     {site.code && <span className="font-mono text-xs text-slate-500">{site.code}</span>}
                     {!site.active && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                         inactif
                       </span>
                     )}
@@ -148,7 +148,7 @@ export function SitesManager({
                       setCreating(false);
                       setError("");
                     }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 sm:min-h-[36px] transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 lg:min-h-[36px] transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Modifier
@@ -250,7 +250,7 @@ function SiteBilling({
         value={value}
         disabled={saving}
         onChange={(event) => save(event.target.value)}
-        className="min-h-[44px] max-w-full rounded-lg sm:min-h-[32px] border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
+        className="min-h-[44px] max-w-full rounded-lg lg:min-h-[32px] border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -355,7 +355,7 @@ function SiteForm({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
         >
           <Check className="h-4 w-4" aria-hidden="true" />
           {saving ? "Enregistrement…" : "Enregistrer"}
@@ -363,7 +363,7 @@ function SiteForm({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white"
         >
           <X className="h-4 w-4" aria-hidden="true" />
           Annuler

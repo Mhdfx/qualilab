@@ -138,7 +138,7 @@ export function CompanyForm({ initial }: { initial: CompanyInfo }) {
                         onChange={(event) =>
                           setValues((current) => ({ ...current, [field]: event.target.value }))
                         }
-                        className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                        className="mt-1.5 min-h-[44px] lg:min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                       />
                     </div>
                   );
@@ -183,7 +183,7 @@ export function CompanyForm({ initial }: { initial: CompanyInfo }) {
                 Aucun logo — le nom stylisé est utilisé.
               </span>
             )}
-            <label className="inline-flex min-h-[42px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
+            <label className="inline-flex min-h-[44px] lg:min-h-[42px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand/30">
               {values.logoData ? "Remplacer le logo" : "Choisir un fichier"}
               <input
                 type="file"

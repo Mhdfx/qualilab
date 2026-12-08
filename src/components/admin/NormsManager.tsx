@@ -37,7 +37,7 @@ export function NormsManager({ norms }: { norms: NormRow[] }) {
             setCreating(true);
             setError("");
           }}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Nouvelle norme ou version
@@ -149,7 +149,7 @@ function VersionRowEditor({ version, onError }: { version: NormVersionRow; onErr
         type="button"
         onClick={save}
         disabled={!dirty || saving}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+        className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         {saving ? "…" : "Enregistrer"}

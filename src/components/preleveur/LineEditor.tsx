@@ -277,7 +277,7 @@ function ChoiceChips<T extends string>({
             type="button"
             onClick={() => onPick(value === choice ? "" : choice)}
             aria-pressed={value === choice}
-            className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+            className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               value === choice ? CHIP_ON : CHIP_OFF
             }`}
           >
@@ -449,7 +449,7 @@ export function LineEditor({
                   type="button"
                   onClick={() => changeKind(k)}
                   aria-pressed={kind === k}
-                  className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                  className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                     kind === k ? CHIP_ON : CHIP_OFF
                   }`}
                 >
@@ -503,7 +503,7 @@ export function LineEditor({
                           onChange({ surfaceAreaCm2: String(area) });
                         }}
                         aria-pressed={pressed}
-                        className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                        className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                           pressed ? CHIP_ON : CHIP_OFF
                         }`}
                       >
@@ -520,7 +520,7 @@ export function LineEditor({
                       if (pickedArea !== null) onChange({ surfaceAreaCm2: "" });
                     }}
                     aria-pressed={areaOther}
-                    className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                    className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                       areaOther ? CHIP_ON : CHIP_OFF
                     }`}
                   >
@@ -858,7 +858,7 @@ export function LineEditor({
                   type="button"
                   onClick={() => onChange({ unitCount: n })}
                   aria-pressed={line.unitCount === n}
-                  className={`min-h-[40px] min-w-[52px] rounded-xl border px-3 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                  className={`min-h-[44px] lg:min-h-[40px] min-w-[52px] rounded-xl border px-3 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                     line.unitCount === n ? CHIP_ON : CHIP_OFF
                   }`}
                 >
@@ -953,7 +953,7 @@ export function LineEditor({
                     type="button"
                     onClick={() => onChange(applyProfilePatch(line, profile, parameters))}
                     aria-pressed={isProfileApplied(line, profile, parameters)}
-                    className={`min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                    className={`min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                       isProfileApplied(line, profile, parameters) ? CHIP_ON : CHIP_OFF
                     }`}
                   >

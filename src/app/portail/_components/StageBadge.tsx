@@ -4,7 +4,7 @@ const TONES: Record<PortalStage, string> = {
   RECU: "bg-sky-50 text-sky-700 ring-sky-200",
   EN_ANALYSE: "bg-amber-50 text-amber-700 ring-amber-200",
   RAPPORT_DISPONIBLE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  ANNULE: "bg-slate-100 text-slate-500 ring-slate-200",
+  ANNULE: "bg-slate-100 text-slate-600 ring-slate-200",
 };
 
 /** The four states a client reads (PORTAIL.md §2) — never the laboratory's internal steps. */

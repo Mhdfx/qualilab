@@ -166,13 +166,13 @@ type SavedState = Pick<ProgrammeSampleData, "status" | "analysisBlocked"> &
     holder: BenchHolder | null;
   };
 
-const CHIP = "min-h-[40px] rounded-xl border px-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
+const CHIP = "min-h-[44px] lg:min-h-[40px] rounded-xl border px-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
 const CHIP_ON = "border-brand bg-brand-light/60 text-brand ring-1 ring-brand/20";
 const CHIP_OFF = "border-slate-200 text-slate-600 hover:border-slate-300";
 const chip = (active: boolean, extra = "") => `${CHIP} ${active ? CHIP_ON : CHIP_OFF} ${extra}`;
 /** « Cocher tout » / « Décocher tout »: compact, still a 40 px target, with the sheet's focus ring. */
 const BULK_BUTTON =
-  "min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-[44px] lg:min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 function SectionTitle({ index, icon: Icon, title, hint }: { index: number; icon: LucideIcon; title: string; hint?: string }) {
   return (

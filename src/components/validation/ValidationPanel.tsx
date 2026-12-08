@@ -629,7 +629,7 @@ function Step({
             ? "bg-emerald-600 text-white"
             : current
               ? "bg-brand text-white"
-              : "bg-slate-200 text-slate-500"
+              : "bg-slate-200 text-slate-600"
         }`}
       >
         {done ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : index}

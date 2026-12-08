@@ -160,7 +160,7 @@ export async function DirectionStats() {
   // A row of the two cards below that opens a list: the whole row is the
   // link, its figure in the accessible name.
   const rowLink =
-    "group -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
+    "group -mx-2 flex min-h-[44px] items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors lg:min-h-0 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 
   return (
     <section aria-label="Vue direction" className="mb-8">
@@ -337,7 +337,7 @@ export async function DirectionStats() {
           </div>
           <Link
             href={viewHref(BENCH, null, BENCH_ANCHOR)}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded text-sm font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded text-sm font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-0"
           >
             Voir la paillasse
             <ChevronRight className="h-4 w-4" aria-hidden="true" />

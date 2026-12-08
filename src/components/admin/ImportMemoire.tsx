@@ -88,7 +88,7 @@ export function ImportMemoire() {
               type="button"
               onClick={() => call("samples", "analyse")}
               disabled={busy}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+              className="mt-3 inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
             >
               <PlayCircle className="h-4 w-4" aria-hidden="true" />
               Analyser
@@ -102,7 +102,7 @@ export function ImportMemoire() {
               (ou « NOM_PRODUIT ») ; « Lieu » est facultatif.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
+              <label className="inline-flex min-h-[44px] lg:min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 Choisir le fichier
                 <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={readFile} className="sr-only" />
@@ -112,7 +112,7 @@ export function ImportMemoire() {
                 type="button"
                 onClick={() => call("csv", "analyse")}
                 disabled={busy || !csv}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+                className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
               >
                 <PlayCircle className="h-4 w-4" aria-hidden="true" />
                 Analyser
@@ -166,7 +166,7 @@ export function ImportMemoire() {
                 type="button"
                 onClick={() => call(summary.source, "commit")}
                 disabled={busy || (summary.products.new === 0 && summary.places.new === 0 && summary.clients === 0)}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
+                className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {busy ? "Import…" : "Importer"}

@@ -221,7 +221,7 @@ export function ImportLegacy() {
             <div key={f.key} className="rounded-xl border border-slate-200 p-3">
               <p className="font-mono text-sm font-semibold text-slate-800">{f.label}</p>
               <p className="text-xs text-slate-500">{f.hint}</p>
-              <label className="mt-2 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-brand">
+              <label className="mt-2 inline-flex min-h-[44px] lg:min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-brand">
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 {names[f.key] ? "Remplacer" : "Choisir"}
                 <input type="file" accept=".csv,text/csv" onChange={(e) => readFile(f.key, e)} className="sr-only" />
@@ -250,7 +250,7 @@ export function ImportLegacy() {
             type="button"
             onClick={analyse}
             disabled={busy || !ready}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+            className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
           >
             <PlayCircle className="h-4 w-4" aria-hidden="true" />
             {busy && !summary ? "Analyse…" : "Analyser"}

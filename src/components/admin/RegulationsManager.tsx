@@ -22,7 +22,7 @@ export type RegulationRow = {
 };
 
 const BUTTON =
-  "inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:opacity-50";
+  "inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition disabled:opacity-50";
 
 export function RegulationsManager({ rows }: { rows: RegulationRow[] }) {
   const [creating, setCreating] = useState(false);
@@ -76,7 +76,7 @@ export function RegulationsManager({ rows }: { rows: RegulationRow[] }) {
                       <Scale className="h-4 w-4 text-brand" aria-hidden="true" />
                       {row.title}
                       {!row.active && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">Archivée</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Archivée</span>
                       )}
                       {row.legacyId !== null && (
                         <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">Ancien logiciel</span>

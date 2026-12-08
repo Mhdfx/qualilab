@@ -91,7 +91,7 @@ export function ConclusionScaleForm({ initial }: { initial: ScaleRow[] }) {
           <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Échelle enregistrée.</p>
         )}
         <div className="mt-4 flex justify-end">
-          <button type="submit" disabled={saving} className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-60">
+          <button type="submit" disabled={saving} className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-60">
             <Check className="h-4 w-4" aria-hidden="true" />
             {saving ? "Enregistrement…" : "Enregistrer l'échelle"}
           </button>

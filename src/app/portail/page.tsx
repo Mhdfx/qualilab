@@ -54,7 +54,7 @@ export default async function PortailPage() {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Rapports récents</h2>
           <Link
             href={list({ stage: "RAPPORT_DISPONIBLE" })}
-            className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-brand hover:underline sm:min-h-0"
+            className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-brand hover:underline lg:min-h-0"
           >
             Tous les rapports
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

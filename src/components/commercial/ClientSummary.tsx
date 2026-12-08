@@ -45,7 +45,7 @@ export function ClientSummary({ search, rows, total }: { search: SampleSearch; r
           <label htmlFor="au" className="block text-xs font-medium text-slate-600">au</label>
           <input id="au" name="au" type="date" defaultValue={iso(search.to)} className="input-field mt-1 px-3" />
         </div>
-        <button type="submit" className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+        <button type="submit" className="inline-flex min-h-[44px] lg:min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
           Appliquer
         </button>
       </form>
@@ -70,11 +70,11 @@ export function ClientSummary({ search, rows, total }: { search: SampleSearch; r
         </ul>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Link href={`/recherche?${query}`} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+        <Link href={`/recherche?${query}`} className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
           <Search className="h-4 w-4" aria-hidden="true" />
           Voir le détail
         </Link>
-        <a href={`/api/samples/export?${query}`} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100">
+        <a href={`/api/samples/export?${query}`} className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100">
           <Download className="h-4 w-4" aria-hidden="true" />
           Exporter en Excel
         </a>

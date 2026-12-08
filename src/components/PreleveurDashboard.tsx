@@ -72,7 +72,7 @@ const STATUS_STYLES: Record<SerieStatus, string> = {
   A_RECEPTIONNER: "bg-sky-50 text-sky-700 ring-sky-200/60",
   EN_COURS: "bg-violet-50 text-violet-700 ring-violet-200/60",
   TERMINEE: "bg-emerald-50 text-emerald-700 ring-emerald-200/60",
-  ANNULEE: "bg-slate-100 text-slate-500 ring-slate-200/60",
+  ANNULEE: "bg-slate-100 text-slate-600 ring-slate-200/60",
 };
 
 type VisitList = {
@@ -247,7 +247,7 @@ export function PreleveurDashboard({
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-slate-800">{view ? PRELEVEUR_VIEWS[view] : "Mes visites"}</h2>
           {!loading && !failed && (
-            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-500">
+            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
               {shown.length} visite{shown.length !== 1 ? "s" : ""}
               {nextCursor ? ` affichée${shown.length !== 1 ? "s" : ""}` : ""}
             </span>

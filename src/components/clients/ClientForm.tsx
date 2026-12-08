@@ -371,7 +371,7 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
                       value={row.siteId ?? ""}
                       onChange={(event) => setEmail(index, { siteId: event.target.value || null })}
                       aria-describedby={siteHint ? `email-${index}-site` : undefined}
-                      className="min-h-[42px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 sm:w-auto sm:min-w-[16rem] sm:max-w-sm"
+                      className="min-h-[44px] lg:min-h-[42px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 sm:w-auto sm:min-w-[16rem] sm:max-w-sm"
                     >
                       <option value="">{WHOLE_CLIENT_LABEL}</option>
                       {sites.map((site) => (
@@ -413,7 +413,7 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
         <button
           type="button"
           onClick={() => setValues((c) => ({ ...c, emails: [...c.emails, { ...EMPTY_EMAIL }] }))}
-          className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3.5 text-sm font-medium text-slate-600 transition hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="mt-3 inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3.5 text-sm font-medium text-slate-600 transition hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Ajouter une adresse
@@ -576,7 +576,7 @@ function Field({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+        className="mt-1.5 min-h-[44px] lg:min-h-[42px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>

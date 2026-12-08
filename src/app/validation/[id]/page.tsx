@@ -373,7 +373,7 @@ export default async function ValidationDetailPage({
                 <tbody>
                   {sample.results.map((result) => (
                     <tr key={result.id} className="border-b border-slate-100 align-top">
-                      <td className="py-2.5 pr-3 wrap-anywhere">
+                      <td className="py-2.5 pr-3 break-words hyphens-auto">
                         <span className="font-medium text-slate-800">
                           {result.parameter.name}
                         </span>
@@ -399,7 +399,7 @@ export default async function ValidationDetailPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-900 wrap-anywhere">
+                      <td className="py-2.5 pr-3 font-mono text-xs text-slate-900 break-words hyphens-auto sm:text-sm">
                         {result.value ?? "—"}
                         {result.unit && (
                           <span className="text-xs text-slate-500"> {result.unit}</span>
@@ -566,7 +566,7 @@ export default async function ValidationDetailPage({
                   href={protocolPhotoHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded font-medium text-brand underline-offset-2 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded font-medium text-brand underline-offset-2 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 lg:min-h-0"
                 >
                   <FileImage className="h-4 w-4" aria-hidden="true" />
                   Protocole signé (photo)

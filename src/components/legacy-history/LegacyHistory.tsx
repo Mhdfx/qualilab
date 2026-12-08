@@ -135,7 +135,7 @@ export function LegacyHistoryList({
           <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
             <button
               type="submit"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
+              className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               Rechercher
@@ -143,7 +143,7 @@ export function LegacyHistoryList({
             {filtered && (
               <Link
                 href={basePath}
-                className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex min-h-[44px] lg:min-h-[42px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
                 Effacer
               </Link>
@@ -346,7 +346,7 @@ export function LegacySampleView({ sample, backHref }: { sample: LegacySampleDet
         )}
       </Card>
 
-      <Link href={backHref} className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+      <Link href={backHref} className="inline-flex min-h-[44px] lg:min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
         Retour à l&apos;historique
       </Link>
     </div>

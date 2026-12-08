@@ -224,10 +224,10 @@ export function PurchaseJournalImport() {
             }}
             placeholder="ex. 10,85"
             aria-describedby="eur-rate-help"
-            className="input-field min-h-[44px] w-36 px-3 text-sm sm:min-h-[42px]"
+            className="input-field min-h-[44px] w-36 px-3 text-sm lg:min-h-[42px]"
           />
         </label>
-        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-slate-300 focus-within:ring-2 focus-within:ring-brand sm:min-h-[42px]">
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-slate-300 focus-within:ring-2 focus-within:ring-brand lg:min-h-[42px]">
           <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
           {file ? file.name : "Choisir le fichier (.xlsx ou .csv)"}
           <input
@@ -245,7 +245,7 @@ export function PurchaseJournalImport() {
           type="button"
           onClick={() => call("analyse")}
           disabled={!file || busy}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[42px]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 lg:min-h-[42px]"
         >
           <PlayCircle className="h-4 w-4" aria-hidden="true" />
           {busy && report === null ? "Analyse…" : "Analyser"}
@@ -255,7 +255,7 @@ export function PurchaseJournalImport() {
             type="button"
             onClick={() => call("commit")}
             disabled={busy}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[42px]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 lg:min-h-[42px]"
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             {busy ? "Import…" : `Importer ${plural(report.totals.invoices, "facture")}`}
@@ -304,7 +304,7 @@ export function PurchaseJournalImport() {
             type="button"
             onClick={() => attach("cellules")}
             disabled={!file || busy}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[42px]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 lg:min-h-[42px]"
           >
             <PlayCircle className="h-4 w-4" aria-hidden="true" />
             Analyser le rattachement
@@ -314,7 +314,7 @@ export function PurchaseJournalImport() {
               type="button"
               onClick={() => attach("cellules-commit")}
               disabled={busy}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[42px]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 lg:min-h-[42px]"
             >
               <Link2 className="h-4 w-4" aria-hidden="true" />
               {busy ? "Rattachement…" : `Rattacher ${plural(cells.toAttach, "facture")}`}

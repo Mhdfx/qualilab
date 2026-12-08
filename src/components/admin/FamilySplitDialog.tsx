@@ -71,7 +71,7 @@ export function FamilySplitAction({ typeId, basePath }: { typeId: string; basePa
             setDone(null);
             setOpen(true);
           }}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <Split className="h-4 w-4" aria-hidden="true" />
           Scinder par domaine
