@@ -168,7 +168,7 @@ function LazyWrappingSelect({
 }
 
 // 44 px high on a phone (lot 9: the grid is edited on a phone too), compact from sm up.
-const CELL = "min-h-[44px] w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:min-h-0 text-slate-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50";
+const CELL = "min-h-[44px] min-w-[44px] w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:min-h-0 sm:min-w-0 text-slate-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50";
 
 /**
  * The criteria grid of one famille de produits (CRITERES.md §6) — edited
