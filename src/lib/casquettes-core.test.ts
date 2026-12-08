@@ -356,5 +356,7 @@ describe("lot 9 closing — the editor's sticky band never hides the keyboard fo
     expect(editor).toMatch(/const shown = target\.closest\("label"\) \?\? target;/);
     expect(editor).toMatch(/scrollBy\(\{ top: hidden \+ 12, behavior: "instant" \}\)/);
     expect(editor).toMatch(/max-h-\[15vh\][^"]*sm:max-h-none/);
+    // Keyboard focus only: a tap must never scroll its own target away (the click would be lost).
+    expect(editor).toMatch(/band\.contains\(target\) \|\| !target\.matches\(":focus-visible"\)\) return;/);
   });
 });

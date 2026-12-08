@@ -136,11 +136,15 @@ export function HabilitationsEditor({
   // must clear the band is the whole casquette card (its label), not only the
   // checkbox at its top; and the scroll is instant, because the page scrolls
   // smoothly (globals.css) and the focus ring must be visible at once.
+  // Keyboard focus only (`:focus-visible`): a tap or a click focuses its
+  // target between pointer-down and pointer-up — scrolling then would move
+  // the target from under the finger and lose the click (a client result of
+  // the portal's picker on Android, closing re-review).
   const bandRef = useRef<HTMLDivElement>(null);
   function keepFocusAboveBand(event: FocusEvent<HTMLDivElement>) {
     const band = bandRef.current;
     const target = event.target as HTMLElement;
-    if (!band || band.contains(target)) return;
+    if (!band || band.contains(target) || !target.matches(":focus-visible")) return;
     const shown = target.closest("label") ?? target;
     const hidden = shown.getBoundingClientRect().bottom - band.getBoundingClientRect().top;
     if (hidden > 0) scrollContainerOf(target).scrollBy({ top: hidden + 12, behavior: "instant" });
