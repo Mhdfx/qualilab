@@ -105,16 +105,18 @@ export function AdminDashboard({
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
               type="text"
-              placeholder="Rechercher..."
+              aria-label="Rechercher un prélèvement"
+              placeholder="Rechercher…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="input-field w-full py-2.5 pl-10 pr-4 sm:w-64"
             />
           </div>
           <select
+            aria-label="Type de prélèvement"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as SampleType | "ALL")}
             className="input-field w-full px-4 py-2.5 sm:w-auto"

@@ -232,3 +232,16 @@ a:has(> [data-pending="true"]) {
   cursor: progress;
   opacity: 0.7;
 }
+
+/* Lot 9 (WCAG AA): the secondary text written « text-slate-400 » (2,63:1 on
+   white, at 12–14 px — « Mon compte », « reçu le … », « Non renseigné »,
+   the invoice form's column titles, the « Annulé » badge…) reads in
+   slate-500 (4,76:1 on white, 4,56:1 on slate-50). In the utilities layer,
+   after Tailwind's own rule: a hover, focus, disabled or placeholder colour
+   written beside it still wins (its selector is more specific), and the
+   other uses of slate-400 (borders, backgrounds, dots) are untouched. */
+@layer utilities {
+  .text-slate-400 {
+    color: var(--color-slate-500);
+  }
+}

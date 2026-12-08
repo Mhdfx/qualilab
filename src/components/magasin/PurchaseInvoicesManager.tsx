@@ -726,7 +726,7 @@ function InvoiceRow({
               </button>
             )}
             {invoice.status === "A_PAYER" && (
-              <button type="button" onClick={() => onOpen("pay")} aria-expanded={open === "pay"} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              <button type="button" onClick={() => onOpen("pay")} aria-expanded={open === "pay"} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                 Payer
               </button>
