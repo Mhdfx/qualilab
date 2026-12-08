@@ -16,7 +16,7 @@ const stubs = vi.hoisted(() => {
       update: vi.fn(),
       updateMany: vi.fn(),
       // Lot 9: the active administrators left (writeHabilitations, ISO d).
-      count: vi.fn(),
+      findMany: vi.fn(),
     },
     // Lot 9: the casquettes, written by writeHabilitations.
     userRole: { deleteMany: vi.fn(), createMany: vi.fn() },
@@ -25,6 +25,8 @@ const stubs = vi.hoisted(() => {
     // findMany: the sessions a closing marks (session-revocation-route.test.ts) — none here.
     session: { deleteMany: vi.fn(), findMany: vi.fn() },
     sample: { count: vi.fn() },
+    // Lot 9: lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
     $transaction: vi.fn(),
   };
   return {
@@ -39,7 +41,11 @@ const stubs = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));
-vi.mock("@/lib/audit", () => ({ logAudit: stubs.logAudit }));
+vi.mock("@/lib/audit", () => ({
+  logAudit: stubs.logAudit,
+  // Lot 9: the entries written in the change's own transaction.
+  logAuditInTx: (_tx: unknown, params: unknown) => stubs.logAudit(params),
+}));
 vi.mock("@/lib/auth-server", () => ({
   auth: {
     api: { createUser: stubs.createUser, changePassword: stubs.changePassword },
@@ -89,7 +95,7 @@ beforeEach(() => {
   stubs.prisma.session.deleteMany.mockImplementation((args: unknown) => ({ op: "session.deleteMany", args }));
   stubs.prisma.session.findMany.mockResolvedValue([]);
   stubs.prisma.sample.count.mockResolvedValue(0);
-  stubs.prisma.user.count.mockResolvedValue(1);
+  stubs.prisma.user.findMany.mockResolvedValue([{ role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] }]);
   stubs.prisma.userRole.deleteMany.mockResolvedValue({ count: 0 });
   stubs.prisma.userRole.createMany.mockResolvedValue({ count: 0 });
   // An array: what Prisma is handed (the operations, unawaited); a function
@@ -151,7 +157,11 @@ describe("POST /api/admin/users — an account created by the administrator", ()
       json({ name: "Personne Test", username: "x.nom", password: "initial-123", role: "PRELEVEUR" })
     );
     expect(response.status).toBe(201);
-    expect(stubs.prisma.user.update).toHaveBeenCalledWith({ where: { id: "u-new" }, data: { mustChangePassword: true } });
+    // Lot 9: with the lifting of the creation's ban, in the same write.
+    expect(stubs.prisma.user.update).toHaveBeenCalledWith({
+      where: { id: "u-new" },
+      data: { banned: false, banReason: null, banExpires: null, mustChangePassword: true },
+    });
   });
 
   it("writes nothing when the creation is refused", async () => {

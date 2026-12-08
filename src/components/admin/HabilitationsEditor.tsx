@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   BadgeEuro,
@@ -131,8 +131,19 @@ export function HabilitationsEditor({
     onState(toggleCasquette(state, role, on));
   }
 
+  // The band stays at the bottom of the view (sticky): a box reached with Tab
+  // under it is scrolled above it (WCAG 2.4.11, focus not obscured).
+  const bandRef = useRef<HTMLDivElement>(null);
+  function keepFocusAboveBand(event: FocusEvent<HTMLDivElement>) {
+    const band = bandRef.current;
+    const target = event.target as HTMLElement;
+    if (!band || band.contains(target)) return;
+    const hidden = target.getBoundingClientRect().bottom - band.getBoundingClientRect().top;
+    if (hidden > 0) scrollContainerOf(target).scrollBy({ top: hidden + 12 });
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onFocus={keepFocusAboveBand}>
       {/* Models, accueil, standard rights */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
         <div>
@@ -336,7 +347,10 @@ export function HabilitationsEditor({
       </fieldset>
 
       {/* Band, warnings and the save buttons — kept in view at the bottom */}
-      <div className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+      <div
+        ref={bandRef}
+        className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 pb-3 pt-2.5 backdrop-blur supports-[backdrop-filter]:bg-white/85"
+      >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
           <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
             <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -357,14 +371,18 @@ export function HabilitationsEditor({
             </span>
           ))}
         </div>
-        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-          <LayoutGrid className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        <p className="mt-1.5 text-xs text-slate-600">
+          <LayoutGrid className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-slate-400" aria-hidden="true" />
           <span className="font-semibold text-slate-700">{openSpacesLabel(state)}</span>
-          {espaces.length > 0 && <span className="text-slate-500">· {espaces.map((e) => ESPACE_LABELS[e]).join(" · ")}</span>}
+          {espaces.length > 0 && <span className="text-slate-500"> · {espaces.map((e) => ESPACE_LABELS[e]).join(" · ")}</span>}
         </p>
 
         {(warnings.length > 0 || blocker) && (
-          <ul className="mt-2 space-y-1 text-xs" aria-live="polite">
+          <ul
+            className="mt-2 max-h-[22vh] space-y-1 overflow-y-auto text-xs sm:max-h-none sm:overflow-visible"
+            aria-live="polite"
+            aria-label="Avertissements"
+          >
             {blocker && (
               <li className="flex items-start gap-1.5 rounded-lg bg-rose-50 px-2 py-1.5 text-rose-800 ring-1 ring-rose-200">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -585,4 +603,13 @@ export function ClientPicker({
       </div>
     </div>
   );
+}
+
+/** The element that scrolls `node` (the editor sits in the page or in a scrolling panel). */
+function scrollContainerOf(node: HTMLElement): Element {
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent);
+    if ((overflowY === "auto" || overflowY === "scroll") && parent.scrollHeight > parent.clientHeight) return parent;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }

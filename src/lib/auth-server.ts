@@ -90,6 +90,9 @@ export const auth = betterAuth({
       // `writeHabilitations` (habilitations-server.ts), never by an endpoint
       // of Better Auth.
       homeRole: { type: "string", required: false, input: false },
+      // The stamp of the casquettes (§1.6): the rows count only while it
+      // equals `role` (`readCasquettes`, casquettes.ts).
+      habilitationsRole: { type: "string", required: false, input: false },
       privPrices: { type: "boolean", required: false, input: false },
       privClientRecords: { type: "boolean", required: false, input: false },
       privReportSend: { type: "boolean", required: false, input: false },
@@ -136,8 +139,31 @@ export const auth = betterAuth({
   // - /sign-in/email: every sign-in goes through /sign-in/username (the form,
   //   the demo panel) — a second door would only be a second place to guess
   //   passwords, outside the per-account limit (sign-in-limit-server.ts).
+  //
+  // Lot 9 — every HTTP endpoint of the admin plugin, not only the delete.
+  // They are closed today by accident (the plugin's permission table knows
+  // « admin », not « ADMIN »); opened, /admin/set-role and /admin/update-user
+  // would change `User.role` around `writeHabilitations` (D2, the journal),
+  // and /admin/impersonate-user would let an administrator sign the second
+  // validation under the Direction's name. The application's own audited
+  // routes (/api/admin/users…) do all of it; the server-side
+  // `auth.api.createUser` they call is not affected by `disabledPaths`.
   disabledPaths: [
     "/admin/remove-user",
+    "/admin/create-user",
+    "/admin/update-user",
+    "/admin/set-role",
+    "/admin/set-user-password",
+    "/admin/ban-user",
+    "/admin/unban-user",
+    "/admin/list-users",
+    "/admin/get-user",
+    "/admin/list-user-sessions",
+    "/admin/revoke-user-session",
+    "/admin/revoke-user-sessions",
+    "/admin/impersonate-user",
+    "/admin/stop-impersonating",
+    "/admin/has-permission",
     "/update-user",
     "/update-session",
     "/change-password",

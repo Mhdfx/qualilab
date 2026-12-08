@@ -143,7 +143,7 @@ export function DashboardShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="shrink-0 rounded-xl p-2.5 text-slate-600 transition hover:bg-slate-100 lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 lg:hidden"
               aria-label="Ouvrir le menu"
             >
               <Menu className="h-5 w-5" />

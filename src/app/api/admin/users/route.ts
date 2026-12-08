@@ -3,7 +3,7 @@ import { isAPIError } from "better-auth/api";
 import { requireApiRole } from "@/lib/auth";
 import { auth } from "@/lib/auth-server";
 import { internalEmailFor } from "@/lib/auth-server";
-import { logAudit } from "@/lib/audit";
+import { logAudit, logAuditInTx } from "@/lib/audit";
 import type { PasswordChangeCause } from "@/lib/password-change";
 import { prisma } from "@/lib/prisma";
 import { PASSWORD_MAX_LENGTH, readClientId, userClientRefusal } from "@/lib/portal-access";
@@ -16,7 +16,12 @@ import {
   readHabilitationsRequest,
   userRowOf,
 } from "@/lib/habilitations-admin";
-import { HOME_NOT_HELD_MESSAGE, UNKNOWN_CASQUETTE_MESSAGE, writeHabilitations } from "@/lib/habilitations-server";
+import {
+  HABILITATIONS_TX,
+  HOME_NOT_HELD_MESSAGE,
+  UNKNOWN_CASQUETTE_MESSAGE,
+  writeHabilitations,
+} from "@/lib/habilitations-server";
 
 /**
  * The laboratory's user accounts.
@@ -30,9 +35,11 @@ import { HOME_NOT_HELD_MESSAGE, UNKNOWN_CASQUETTE_MESSAGE, writeHabilitations } 
  * casquettes, privileges and accueil (`{ roles, privileges, homeRole }`) —
  * or with the legacy `{ role }`, which means that role's casquettes and
  * standard privileges (the `.ui-tests` scripts keep working). Better Auth
- * creates it with its principal casquette, then `writeHabilitations` writes
- * the rest; should that second step fail, the new account is disabled and
- * the answer is a 500 — never a half-made account that could sign in. A
+ * creates it DISABLED with its principal casquette, then one transaction
+ * writes the rest (`writeHabilitations`), lifts that ban and journals
+ * USER_CREATED; should it fail, the account simply stays disabled and the
+ * answer is a 500 — never a half-made account that could sign in, not even
+ * for the instant between the two steps. A
  * homonym (another active account with the same name) is not refused — one
  * person may share a name with another — but the answer warns: « un
  * compte par personne » keeps the two-signature rule meaningful.
@@ -43,6 +50,9 @@ import { HOME_NOT_HELD_MESSAGE, UNKNOWN_CASQUETTE_MESSAGE, writeHabilitations } 
  * journal USER_PASSWORD_CHANGE_REQUIRED). The list carries the flag for the
  * « Mot de passe à changer » badge.
  */
+/** The ban reason of an account between its creation and its casquettes (lifted in the same request). */
+const CREATION_PENDING_REASON = "Création en cours : casquettes non encore enregistrées.";
+
 export async function GET() {
   const session = await requireApiRole("ADMIN");
   if (session instanceof NextResponse) return session;
@@ -164,6 +174,11 @@ export async function POST(request: Request) {
           username: cleanUsername,
           displayUsername: cleanUsername,
           mustChangePassword: true,
+          // Disabled until its casquettes are written (the transaction below
+          // lifts it): between the two steps the account reads its principal
+          // role's legacy casquettes, which may be more than was asked.
+          banned: true,
+          banReason: CREATION_PENDING_REASON,
           ...(portal && client ? { clientId: client.id } : {}),
         },
       },
@@ -187,21 +202,48 @@ export async function POST(request: Request) {
   }
 
   // The casquettes, privileges and accueil (and the portal's client, should
-  // the auth layer ever drop the additional field). A failure here leaves an
-  // account Better Auth created with its principal casquette only: it is
-  // disabled at once, never left able to sign in with the wrong accesses.
+  // the auth layer ever drop the additional field), the ban lifted and the
+  // journal entry, in one transaction. A failure leaves the account Better
+  // Auth created disabled — never able to sign in with the wrong accesses.
   let written: Awaited<ReturnType<typeof writeHabilitations>> | null = null;
   try {
-    written = await prisma.$transaction((tx) =>
-      writeHabilitations(tx, {
+    written = await prisma.$transaction(async (tx) => {
+      const result = await writeHabilitations(tx, {
         userId: created.user.id,
         roles,
         privileges: wanted.privileges,
         homeRole,
         clientId: portal && client ? client.id : null,
         actorId: session.id,
-      })
-    );
+      });
+      if ("refusal" in result) return result;
+      const after = result.after;
+      // The ban of the creation lifted. The password to change (Q81) is
+      // written with the account by Better Auth; written here too should the
+      // auth layer ever drop that additional field.
+      const flagWritten = (created.user as { mustChangePassword?: unknown }).mustChangePassword === true;
+      await tx.user.update({
+        where: { id: created.user.id },
+        data: { banned: false, banReason: null, banExpires: null, ...(flagWritten ? {} : { mustChangePassword: true }) },
+      });
+      await logAuditInTx(tx, {
+        actorId: session.id,
+        action: "USER_CREATED",
+        entity: "User",
+        entityId: created.user.id,
+        actorRoles: session.roles,
+        metadata: {
+          username: cleanUsername,
+          role: after.role,
+          roles: after.roles,
+          privileges: after.privileges,
+          homeRole: after.homeRole,
+          source: wanted.source,
+          ...(client ? { clientId: client.id, clientName: client.name } : {}),
+        },
+      });
+      return result;
+    }, HABILITATIONS_TX);
   } catch (error) {
     console.error("[admin/users] casquettes non enregistrées", {
       username: cleanUsername,
@@ -233,29 +275,7 @@ export async function POST(request: Request) {
     );
   }
   const after = written.after;
-  // The same for the password to change: the created row says whether it
-  // was written; otherwise it is written now (the guards read it on every
-  // request).
-  if ((created.user as { mustChangePassword?: unknown }).mustChangePassword !== true) {
-    await prisma.user.update({ where: { id: created.user.id }, data: { mustChangePassword: true } });
-  }
 
-  await logAudit({
-    actorId: session.id,
-    action: "USER_CREATED",
-    entity: "User",
-    entityId: created.user.id,
-    actorRoles: session.roles,
-    metadata: {
-      username: cleanUsername,
-      role: after.role,
-      roles: after.roles,
-      privileges: after.privileges,
-      homeRole: after.homeRole,
-      source: wanted.source,
-      ...(client ? { clientId: client.id, clientName: client.name } : {}),
-    },
-  });
   await logAudit({
     actorId: session.id,
     actorRoles: session.roles,

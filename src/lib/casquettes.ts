@@ -165,7 +165,10 @@ export function forbiddenWith(role: Role): Role[] {
   return partners;
 }
 
+// Every casquette that reads clients off the bench. ADMIN too: it opens
+// /reception, /commercial and the clients list (their guards admit it).
 const BENCH_SENSITIVE: readonly Role[] = [
+  "ADMIN",
   "PROGRAMMATEUR",
   "VALIDATEUR",
   "DIRECTION",
@@ -224,33 +227,93 @@ export function casquettesCaption(roles: RoleSet): string {
 }
 
 /**
- * Lot 9 (§1.6) — the casquettes of an account from its principal role and
- * its `UserRole` rows, or null when the account must be refused:
- * - no row: `LEGACY_CASQUETTES[role]` (an account written by the previous
- *   version or by a script — never more than it had before lot 9);
- * - rows: authoritative, unknown values dropped, `role` NOT added (fail
- *   closed);
- * - the portal is exclusive: a CLIENT principal must hold exactly
- *   [CLIENT], and CLIENT rows are only valid on a CLIENT principal.
+ * Lot 9 (§1.6) — what an account holds, read from its principal role
+ * (`User.role`), the stamp `writeHabilitations` left with its rows
+ * (`User.habilitationsRole`) and its `UserRole` rows:
+ * - `rowsInForce`: the rows are the account's casquettes, unknown values
+ *   dropped, `role` NOT added (fail closed) — only while the stamp still
+ *   equals `role`; stamped for `role` but without `role` among them
+ *   (invariant 5 broken by hand): no casquette at all, refused;
+ * - otherwise `LEGACY_CASQUETTES[role]`: an account the previous version or
+ *   a script created (no row), or whose role it changed since the rows were
+ *   written (`stale`: rows present, not in force). That is exactly what the
+ *   previous version meant — the new role's accesses, never the former
+ *   role's (a rollback, DEPLOY.md « Lot 9 »).
+ * The privilege columns and the accueil were written with the rows: they
+ * count only while the rows are in force (`getSession`, `userRowOf`…).
  */
-export function sessionRolesOf(role: Role, rowRoles: readonly string[]): readonly Role[] | null {
-  const known = [...new Set(rowRoles.filter(isRole))];
-  const roles = rowRoles.length === 0 ? LEGACY_CASQUETTES[role] : known;
-  if (roles.length === 0) return null;
-  const portal = role === PORTAL_ROLE || roles.includes(PORTAL_ROLE);
-  if (portal && !(role === PORTAL_ROLE && roles.length === 1 && roles[0] === PORTAL_ROLE)) return null;
-  return roles;
+export type CasquettesRead = {
+  roles: Role[];
+  rowsInForce: boolean;
+  /** Rows present but written for another role: the account reads its role's legacy casquettes. */
+  stale: boolean;
+};
+
+export function readCasquettes(
+  role: string,
+  habilitationsRole: string | null,
+  rowRoles: readonly string[]
+): CasquettesRead {
+  const legacy = isRole(role) ? [...LEGACY_CASQUETTES[role]] : [];
+  if (rowRoles.length === 0) return { roles: legacy, rowsInForce: false, stale: false };
+  if (habilitationsRole === role) {
+    // Stamped for today's role but without it among the rows: no writer of
+    // the application leaves that (invariant 5) — refused, fail closed.
+    if (!rowRoles.includes(role)) return { roles: [], rowsInForce: false, stale: false };
+    return { roles: [...new Set(rowRoles.filter(isRole))], rowsInForce: true, stale: false };
+  }
+  return { roles: legacy, rowsInForce: false, stale: true };
+}
+
+/** What every read of an account's casquettes selects (`readCasquettes`). */
+export const CASQUETTES_SELECT = {
+  role: true,
+  habilitationsRole: true,
+  roleGrants: { select: { role: true } },
+} as const;
+
+/** An account as `CASQUETTES_SELECT` reads it. */
+export type CasquettesSource = {
+  role: string;
+  habilitationsRole: string | null;
+  roleGrants: readonly { role: string }[];
+};
+
+/** `readCasquettes` of an account read with `CASQUETTES_SELECT`. */
+export function casquettesRead(account: CasquettesSource): CasquettesRead {
+  return readCasquettes(account.role, account.habilitationsRole, account.roleGrants.map((row) => row.role));
 }
 
 /**
- * The casquettes of an account from its principal role and its `UserRole`
- * rows (§1.6): the rows when there are some (unknown values dropped), else
- * `LEGACY_CASQUETTES[role]`. For reads of OTHER accounts (a sampler, the
- * administrators); the session's own read is `sessionRolesOf`.
+ * The casquettes of an account (`readCasquettes`), for reads of OTHER
+ * accounts (a sampler, the administrators, the journal's actor); the
+ * session's own read is `sessionRolesOf`.
  */
-export function casquettesFromRows(role: string, rows: readonly { role: string }[]): Role[] {
-  if (rows.length > 0) return [...new Set(rows.map((row) => row.role).filter(isRole))];
-  return isRole(role) ? [...LEGACY_CASQUETTES[role]] : [];
+export function casquettesOf(account: CasquettesSource): Role[] {
+  return casquettesRead(account).roles;
+}
+
+/**
+ * The session's casquettes (`readCasquettes`), or null when the account
+ * must be refused (fail closed):
+ * - no casquette at all (rows holding only unknown values, an unknown role);
+ * - the portal is exclusive: a CLIENT principal must hold exactly [CLIENT],
+ *   and CLIENT is never held with another casquette;
+ * - a combination no save can write (D2, `combinationRefusal`) — the
+ *   backstop of the locks of `writeHabilitations`.
+ */
+export function sessionRolesOf(
+  role: Role,
+  habilitationsRole: string | null,
+  rowRoles: readonly string[]
+): CasquettesRead | null {
+  const read = readCasquettes(role, habilitationsRole, rowRoles);
+  const { roles } = read;
+  if (roles.length === 0) return null;
+  const portal = role === PORTAL_ROLE || roles.includes(PORTAL_ROLE);
+  if (portal && !(role === PORTAL_ROLE && roles.length === 1 && roles[0] === PORTAL_ROLE)) return null;
+  if (combinationRefusal(roles)) return null;
+  return read;
 }
 
 /** The casquettes of a space (re-exported for the slices). */

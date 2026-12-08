@@ -74,6 +74,12 @@ export type UserRow = {
   roles?: string[];
   privileges?: string[];
   homeRole?: string | null;
+  /**
+   * Lot 9 (§1.6): casquettes written for another role than today's — the
+   * previous version (a rollback) changed the role since. The account works
+   * with that role's legacy accesses until its habilitations are saved again.
+   */
+  stale?: boolean;
 };
 
 /**
@@ -202,7 +208,7 @@ export function UsersManager({
           type="button"
           aria-expanded={creating}
           onClick={() => setCreating((v) => !v)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[40px]"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 lg:min-h-[40px]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Nouveau compte
@@ -290,6 +296,14 @@ export function UsersManager({
                       {user.banned && (
                         <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200">
                           désactivé
+                        </span>
+                      )}
+                      {user.stale && (
+                        <span
+                          title="Le rôle de ce compte a été modifié hors de « Modifier les habilitations » (version précédente de l'application) : il travaille avec les accès standards de ce rôle. Enregistrez ses habilitations pour les remettre en ordre."
+                          className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200"
+                        >
+                          désynchronisé
                         </span>
                       )}
                       {user.mustChangePassword && (
@@ -383,12 +397,13 @@ export function UsersManager({
                       aria-expanded={editing}
                       aria-describedby={isSelf ? `self-lock-${user.id}` : undefined}
                       title={isSelf ? "Vous ne pouvez pas modifier votre propre compte ici." : undefined}
+                      id={`habilitations-${user.id}`}
                       onClick={() => {
                         setEditFor(editing ? null : user.id);
                         setClientFor(null);
                         setResetFor(null);
                       }}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:text-slate-400 disabled:hover:bg-transparent sm:min-h-[36px]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:text-slate-400 disabled:hover:bg-transparent lg:min-h-[36px]"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       Modifier les habilitations
@@ -399,7 +414,7 @@ export function UsersManager({
                         type="button"
                         disabled={isSelf || !!busy}
                         onClick={() => setClientFor(clientFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 lg:min-h-[36px]"
                       >
                         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Client
@@ -413,7 +428,7 @@ export function UsersManager({
                         disabled={!!busy}
                         aria-expanded={documentNameFor === user.id}
                         onClick={() => setDocumentNameFor(documentNameFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 lg:min-h-[36px]"
                       >
                         <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                         Dénomination
@@ -424,7 +439,7 @@ export function UsersManager({
                       type="button"
                       disabled={isSelf || !!busy}
                       onClick={() => setResetFor(resetFor === user.id ? null : user.id)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px]"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 lg:min-h-[36px]"
                     >
                       <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                       Mot de passe
@@ -436,7 +451,7 @@ export function UsersManager({
                       onClick={() =>
                         patch(user.id, { banned: !user.banned }, `ban-${user.id}`)
                       }
-                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:min-h-[36px] ${
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 lg:min-h-[36px] ${
                         user.banned
                           ? "text-emerald-700 hover:bg-emerald-50"
                           : "text-rose-600 hover:bg-rose-50"
@@ -466,7 +481,11 @@ export function UsersManager({
                   <HabilitationsPanel
                     user={user}
                     client={client}
-                    onCancel={() => setEditFor(null)}
+                    onCancel={() => {
+                      setEditFor(null);
+                      // Focus back on the row's « Modifier les habilitations ».
+                      requestAnimationFrame(() => document.getElementById(`habilitations-${user.id}`)?.focus());
+                    }}
                     onSaved={(data) => {
                       setEditFor(null);
                       setError("");
@@ -494,7 +513,7 @@ export function UsersManager({
                     <button
                       type="button"
                       onClick={() => setClientFor(null)}
-                      className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 sm:min-h-[36px]"
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 lg:min-h-[36px]"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       Annuler

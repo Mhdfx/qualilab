@@ -20,6 +20,8 @@ type Account = {
   name: string;
   username: string;
   role: string;
+  /** The stamp of the rows (§1.6): the role they were written for. */
+  habilitationsRole: string | null;
   homeRole: string | null;
   banned: boolean | null;
   clientId: string | null;
@@ -34,8 +36,6 @@ type Account = {
 
 const stubs = vi.hoisted(() => {
   const db = { accounts: new Map<string, Account>(), heldAtBench: 0 };
-  const holdsAdmin = (account: Account) =>
-    account.roleGrants.length > 0 ? account.roleGrants.some((row) => row.role === "ADMIN") : account.role === "ADMIN";
   const view = (account: Account) => ({ ...account, roleGrants: account.roleGrants.map((row) => ({ role: row.role })), client: null });
   const prisma = {
     user: {
@@ -50,10 +50,11 @@ const stubs = vi.hoisted(() => {
         }
         return null;
       }),
-      // The active administrators, one account left out (activeAdminCount).
-      count: vi.fn(async ({ where }: { where: { AND: { id?: { not: string } }[] } }) => {
+      // The candidate administrators, active, one account left out
+      // (activeAdminCount keeps those holding ADMIN, `readCasquettes`).
+      findMany: vi.fn(async ({ where }: { where: { AND: { id?: { not: string } }[] } }) => {
         const except = where.AND.find((part) => part.id)?.id?.not;
-        return [...db.accounts.values()].filter((a) => a.id !== except && a.banned !== true && holdsAdmin(a)).length;
+        return [...db.accounts.values()].filter((a) => a.id !== except && a.banned !== true).map(view);
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Account> }) => {
         const account = db.accounts.get(where.id);
@@ -82,14 +83,16 @@ const stubs = vi.hoisted(() => {
     session: { findMany: vi.fn(async () => [] as { token: string; expiresAt: Date }[]), deleteMany: vi.fn(async () => ({ count: 0 })) },
     verification: { createMany: vi.fn(async () => ({ count: 0 })), deleteMany: vi.fn(async () => ({ count: 0 })) },
     sample: { count: vi.fn(async () => db.heldAtBench) },
-    $transaction: vi.fn(async (arg: unknown): Promise<unknown> =>
+    // lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (arg: unknown, _options?: unknown): Promise<unknown> =>
       typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as unknown[])
     ),
   };
   return {
     db,
     prisma,
-    logAudit: vi.fn(async () => true),
+    logAudit: vi.fn(async (_entry: unknown) => true),
     createUser: vi.fn(),
     session: {
       id: "u-admin",
@@ -106,7 +109,11 @@ const stubs = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));
-vi.mock("@/lib/audit", () => ({ logAudit: stubs.logAudit }));
+// The entries written in the change's transaction land in the same list.
+vi.mock("@/lib/audit", () => ({
+  logAudit: stubs.logAudit,
+  logAuditInTx: (_tx: unknown, params: unknown) => stubs.logAudit(params),
+}));
 vi.mock("@/lib/auth-server", () => ({
   auth: {
     api: { createUser: stubs.createUser },
@@ -132,6 +139,7 @@ function account(id: string, role: string, extra: Partial<Account> = {}): Accoun
     name: `TEST UI L9 ${id}`,
     username: id,
     role,
+    habilitationsRole: extra.roleGrants && extra.roleGrants.length > 0 ? role : null,
     homeRole: null,
     banned: false,
     clientId: null,
@@ -190,6 +198,7 @@ beforeEach(() => {
       username: String(request.data.username),
       clientId: (request.data.clientId as string | undefined) ?? null,
       mustChangePassword: true,
+      banned: request.data.banned === true,
     });
     return { user: { id: created.id, mustChangePassword: true } };
   });
@@ -474,5 +483,74 @@ describe("PATCH /api/admin/users/[id] — the legacy `{ role }` and the new fiel
       expect((await response.json()).error).toContain("Modifier les habilitations");
     }
     expect(wroteNothing()).toBe(true);
+  });
+});
+
+describe("lot 9 closing — rollback, concurrency, creation (testers and reviewers of 08/12)", () => {
+  it("a role changed by the previous version (stale rows): the account is read and journalled as that role, `{ role }` rewrites and stamps it", async () => {
+    // Created Magasinier by lot 9, then made COMPTABLE by the previous version.
+    account("u-stale", "COMPTABLE", {
+      roleGrants: [{ role: "MAGASINIER" }, { role: "ACHATS" }],
+      habilitationsRole: "MAGASINIER",
+      privExports: true,
+    });
+    const response = await put("u-stale", { roles: ["COMPTABLE", "ACHATS"], privileges: "standard", homeRole: null });
+    expect(response.status).toBe(200);
+    expect(rolesOf("u-stale")).toEqual(["ACHATS", "COMPTABLE"]);
+    expect(stubs.db.accounts.get("u-stale")!.habilitationsRole).toBe("COMPTABLE");
+    const entry = journal().find((e) => e.action === "USER_ROLES_CHANGED");
+    // The « before » is what the account worked with: the Comptable's.
+    expect(entry?.metadata).toMatchObject({ before: { roles: ["COMPTABLE"] }, after: { roles: ["COMPTABLE", "ACHATS"] } });
+
+    vi.clearAllMocks();
+    account("u-stale2", "VALIDATEUR", { roleGrants: [{ role: "TECHNICIEN" }], habilitationsRole: "TECHNICIEN" });
+    expect((await patch("u-stale2", { role: "VALIDATEUR" })).status).toBe(200);
+    expect(rolesOf("u-stale2")).toEqual(["QUALITE", "VALIDATEUR"]);
+    expect(stubs.db.accounts.get("u-stale2")!.habilitationsRole).toBe("VALIDATEUR");
+  });
+
+  it("two saves at the same moment: the one that loses the race gets a French 409, never a raw 500", async () => {
+    stubs.prisma.$transaction.mockRejectedValueOnce(Object.assign(new Error("Transaction failed due to a write conflict or a deadlock"), { code: "P2034" }));
+    const response = await put("u-recep", { roles: ["RECEPTIONNISTE", "PRELEVEUR"], privileges: "standard", homeRole: null });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/Réessayez/);
+    stubs.prisma.$transaction.mockRejectedValueOnce(Object.assign(new Error("deadlock"), { code: "P2034" }));
+    expect((await patch("u-recep", { role: "PRELEVEUR" })).status).toBe(409);
+  });
+
+  it("every save takes the lock and runs READ COMMITTED; the ban of an administrator too", async () => {
+    await put("u-recep", { roles: ["RECEPTIONNISTE", "PRELEVEUR"], privileges: "standard", homeRole: null });
+    expect(stubs.prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(stubs.prisma.$transaction.mock.calls[0][1]).toMatchObject({ isolationLevel: "ReadCommitted" });
+
+    vi.clearAllMocks();
+    account("u-admin2", "ADMIN", { roleGrants: [{ role: "ADMIN" }] });
+    expect((await patch("u-admin2", { banned: true })).status).toBe(200);
+    expect(stubs.prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(stubs.prisma.$transaction.mock.calls[0][1]).toMatchObject({ isolationLevel: "ReadCommitted" });
+  });
+
+  it("a new account is created DISABLED and enabled in the transaction that writes its casquettes and USER_CREATED", async () => {
+    const response = await create({ roles: ["MAGASINIER"], privileges: "standard", homeRole: null });
+    expect(response.status).toBe(201);
+    expect(stubs.createUser.mock.calls[0][0].body.data).toMatchObject({ banned: true });
+    expect(stubs.db.accounts.get("u-new")!.banned).toBe(false);
+    expect(rolesOf("u-new")).toEqual(["MAGASINIER"]);
+    expect(stubs.db.accounts.get("u-new")!.habilitationsRole).toBe("MAGASINIER");
+  });
+
+  it("should writing the casquettes fail, the new account stays disabled (500), its creation journalled as incomplete", async () => {
+    stubs.prisma.userRole.createMany.mockRejectedValueOnce(new Error("down"));
+    const response = await create({ roles: ["MAGASINIER"], privileges: "standard", homeRole: null });
+    expect(response.status).toBe(500);
+    expect(stubs.db.accounts.get("u-new")!.banned).toBe(true);
+    expect(journal().map((e) => e.action)).toEqual(["USER_DISABLED"]);
+  });
+
+  it("GET /api/admin/users keeps `createdAt` (as before lot 9) and flags stale rows", async () => {
+    const { GET } = await import("../app/api/admin/users/route");
+    const { USER_ROW_SELECT } = await import("./habilitations-admin");
+    expect(USER_ROW_SELECT).toMatchObject({ createdAt: true, habilitationsRole: true });
+    expect(typeof GET).toBe("function");
   });
 });

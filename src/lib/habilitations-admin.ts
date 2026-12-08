@@ -5,7 +5,7 @@
  * rows of /admin/utilisateurs. Pure: the routes, the page and the tests
  * share it; the writes themselves are `writeHabilitations`.
  */
-import { casquettesFromRows, inPoleOrder } from "@/lib/casquettes";
+import { casquettesRead, inPoleOrder } from "@/lib/casquettes";
 import type { Habilitations } from "@/lib/habilitations-server";
 import {
   PRIVILEGES,
@@ -152,7 +152,8 @@ function privilegesText(value: unknown): string {
 
 /**
  * What the journal prints under an entry of the casquettes or privileges:
- * « Avant : … → Après : … », the accueil, the privileges added and removed.
+ * « Avant : … → Après : … » (casquettes, or the 4 privileges), the accueil,
+ * the privileges added and removed.
  * Empty for any other entry, or a metadata the journal does not recognise.
  */
 export function habilitationJournalLines(action: string, metadata: Record<string, unknown>): string[] {
@@ -170,6 +171,14 @@ export function habilitationJournalLines(action: string, metadata: Record<string
   }
   if (action === "USER_PRIVILEGES_CHANGED") {
     const lines: string[] = [];
+    // The whole list before → after (ISO e), then what moved.
+    const flagged = (value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? PRIVILEGES.filter((p) => (value as Record<string, unknown>)[p] === true)
+        : null;
+    const before = flagged(metadata.before);
+    const after = flagged(metadata.after);
+    if (before && after) lines.push(`Avant : ${privilegesText(before)} → Après : ${privilegesText(after)}`);
     if (Array.isArray(metadata.added) && metadata.added.length > 0) lines.push(`Ajoutés : ${privilegesText(metadata.added)}`);
     if (Array.isArray(metadata.removed) && metadata.removed.length > 0) lines.push(`Retirés : ${privilegesText(metadata.removed)}`);
     if (metadata.source === "standard") lines.push("Droits standards des casquettes");
@@ -205,7 +214,9 @@ export const USER_ROW_SELECT = {
   // what closes its portal (archived or merged).
   clientId: true,
   client: { select: { id: true, name: true, archived: true, mergedIntoId: true } },
-  // Lot 9: the casquettes, the accueil and the 4 privileges.
+  createdAt: true,
+  // Lot 9: the casquettes (with their stamp, §1.6), the accueil and the 4 privileges.
+  habilitationsRole: true,
   homeRole: true,
   privPrices: true,
   privClientRecords: true,
@@ -216,29 +227,42 @@ export const USER_ROW_SELECT = {
 
 type SelectedUser = {
   role: string;
+  habilitationsRole: string | null;
   homeRole: string | null;
   roleGrants: { role: string }[];
 } & PrivilegeColumns;
 
 /**
- * One account of the list: its casquettes (rows, else its role's legacy
- * bundle, §1.6) in pôle order, its effective privileges and its accueil —
- * the raw columns are not handed to the screen.
+ * One account of the list: its casquettes (`readCasquettes`: its rows in
+ * force, else its role's legacy bundle, §1.6) in pôle order, its effective
+ * privileges and its accueil — the raw columns are not handed to the
+ * screen. `stale`: rows written for another role than today's (the
+ * previous version changed it) — « désynchronisé » on the list until the
+ * habilitations are saved again.
  */
 export function userRowOf<T extends SelectedUser>(
   user: T
-): Omit<T, "roleGrants" | "privPrices" | "privClientRecords" | "privReportSend" | "privExports"> & {
+): Omit<
+  T,
+  "roleGrants" | "habilitationsRole" | "privPrices" | "privClientRecords" | "privReportSend" | "privExports"
+> & {
   roles: Role[];
   privileges: Privilege[];
   homeRole: Role | null;
+  stale: boolean;
 } {
-  const { roleGrants, privPrices, privClientRecords, privReportSend, privExports, ...rest } = user;
-  const roles = inPoleOrder(casquettesFromRows(user.role, roleGrants));
-  const privileges = effectivePrivileges(roles, { privPrices, privClientRecords, privReportSend, privExports });
+  const { roleGrants, habilitationsRole, privPrices, privClientRecords, privReportSend, privExports, ...rest } = user;
+  const read = casquettesRead({ role: user.role, habilitationsRole, roleGrants });
+  const roles = inPoleOrder(read.roles);
+  const privileges = effectivePrivileges(
+    roles,
+    read.rowsInForce ? { privPrices, privClientRecords, privReportSend, privExports } : null
+  );
   return {
     ...rest,
     roles,
     privileges: PRIVILEGES.filter((privilege) => privileges.has(privilege)),
-    homeRole: isRole(user.homeRole) && roles.includes(user.homeRole) ? user.homeRole : null,
+    homeRole: read.rowsInForce && isRole(user.homeRole) && roles.includes(user.homeRole) ? user.homeRole : null,
+    stale: read.stale,
   };
 }

@@ -34,15 +34,16 @@ export const metadata = { title: "Journal d'audit" };
  * Newest first, 50 per page with « Actions plus anciennes » (keyset cursor),
  * filtered by a plain GET form — the address is the search, so an
  * investigation can be shared and survives a reload. « Référence » finds the
- * record server-side (sample, série, client, invoice) and filters on its id:
- * only indexed columns are searched, never the metadata text.
+ * record server-side (sample, série, client, invoice, account) and filters
+ * on its id: only indexed columns are searched (an account's exact name
+ * aside — a few hundred rows), never the metadata text.
  */
 
 type Params = Record<string, string | string[] | undefined>;
 
 /** Finds what a typed reference designates — each lookup hits a unique or indexed column. */
 async function resolveReference(reference: string): Promise<ReferenceMatches> {
-  const [samples, series, clients, invoices] = await Promise.all([
+  const [samples, series, clients, invoices, users] = await Promise.all([
     prisma.sample.findMany({
       where: { OR: [{ code: reference }, { controlCode: reference }] },
       select: { id: true, report: { select: { id: true } } },
@@ -58,12 +59,20 @@ async function resolveReference(reference: string): Promise<ReferenceMatches> {
       take: 20,
     }),
     prisma.invoice.findMany({ where: { number: reference }, select: { id: true }, take: 1 }),
+    // Lot 9 (ISO e): an account by id, identifier (unique) or exact name —
+    // the accounts are a few hundred rows at most.
+    prisma.user.findMany({
+      where: { OR: [{ id: reference }, { username: reference.toLowerCase() }, { name: reference }] },
+      select: { id: true },
+      take: 20,
+    }),
   ]);
   return {
     samples: samples.map((sample) => ({ id: sample.id, reportId: sample.report?.id ?? null })),
     series,
     clients,
     invoices,
+    users,
   };
 }
 
@@ -81,6 +90,7 @@ function matchesSummary(matches: ReferenceMatches): string {
   if (matches.series.length) parts.push(plural(matches.series.length, "série", "séries"));
   if (matches.clients.length) parts.push(plural(matches.clients.length, "client", "clients"));
   if (matches.invoices.length) parts.push(plural(matches.invoices.length, "facture", "factures"));
+  if (matches.users.length) parts.push(plural(matches.users.length, "compte", "comptes"));
   return parts.join(", ");
 }
 
@@ -119,6 +129,8 @@ async function loadJournal(params: Params) {
         select: {
           id: true,
           action: true,
+          entity: true,
+          entityId: true,
           metadata: true,
           createdAt: true,
           // Lot 9 (§4 e): the actor's casquettes when the entry was written.
@@ -126,7 +138,14 @@ async function loadJournal(params: Params) {
           actor: { select: { name: true } },
         },
       });
-  return { filters, matches, unresolved, rows };
+  // Lot 9 (ISO e): the accounts the USER_* entries of the page changed, by name.
+  const accountIds = [...new Set(rows.filter((row) => row.entity === "User" && row.entityId).map((row) => row.entityId!))];
+  const accounts =
+    accountIds.length > 0
+      ? await prisma.user.findMany({ where: { id: { in: accountIds } }, select: { id: true, name: true, username: true } })
+      : [];
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  return { filters, matches, unresolved, rows, accountById };
 }
 
 export default async function JournalPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -136,7 +155,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   // The users of the form and the journal's page are read side by side
   // (Perf 3, P3-6). The « Utilisateur » filter is still checked against the
   // user table — one lookup of the id typed, the same answer as the list.
-  const [users, { filters, matches, unresolved, rows }] = await Promise.all([
+  const [users, { filters, matches, unresolved, rows, accountById }] = await Promise.all([
     // Banned accounts stay in the list: their past actions are still theirs.
     prisma.user.findMany({
       select: { id: true, name: true, username: true, role: true, banned: true },
@@ -200,7 +219,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
               name="ref"
               type="search"
               defaultValue={filters.reference ?? ""}
-              placeholder="N° de contrôle, code, N° de série, client, N° de facture…"
+              placeholder="N° de contrôle, code, N° de série, client, N° de facture, compte…"
               aria-describedby="ref-hint"
               className="input-field mt-1.5 px-3"
             />
@@ -238,10 +257,10 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <Card className="mt-4 overflow-hidden">
         {unresolved ? (
           <p role="status" className="p-8 text-center text-sm text-slate-600">
-            Aucun échantillon, série, client ou facture ne porte la référence{" "}
+            Aucun échantillon, série, client, facture ou compte ne porte la référence{" "}
             <span className="font-mono font-medium text-slate-800">{filters.reference}</span>. Vérifiez le
-            numéro exact (N° de contrôle, code de l&apos;échantillon, N° de série « 2780/26 », N° de facture)
-            ou le nom exact du client.
+            numéro exact (N° de contrôle, code de l&apos;échantillon, N° de série « 2780/26 », N° de facture),
+            le nom exact du client, ou l&apos;identifiant ou le nom exact du compte.
           </p>
         ) : entries.length === 0 ? (
           <p role="status" className="p-8 text-center text-sm text-slate-500">
@@ -255,7 +274,11 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
           <ul className="divide-y divide-slate-100">
             {entries.map((entry) => {
               const metadata = entryMetadata(entry.metadata);
-              const reference = entryReference(metadata);
+              // An entry about an account names the account changed (ISO e).
+              const account = entry.entity === "User" && entry.entityId ? accountById.get(entry.entityId) : undefined;
+              const reference = account
+                ? `Compte : ${account.name}${account.username ? ` (${account.username})` : ""}`
+                : entryReference(metadata, entry.entity);
               const details = habilitationJournalLines(entry.action, metadata);
               const actorRoles = actorRolesOf(entry.actorRoles);
               return (

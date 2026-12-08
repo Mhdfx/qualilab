@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Building2, Plus, RefreshCw, Search, X } from "lucide-react";
+import { espaceInit, type Espace } from "@/lib/capacity";
 import { pickerRows, type PickerRow } from "@/lib/client-search";
 import type { CreationOrigin } from "@/lib/quick-client";
 import { QuickClientDialog } from "@/components/clients/QuickClientDialog";
@@ -64,6 +65,7 @@ export function ClientPicker({
   labelClassName = DEFAULT_LABEL_CLASS,
   labelIcon,
   allowCreate,
+  espace,
 }: {
   label: string;
   excludeIds: string[];
@@ -82,6 +84,13 @@ export function ClientPicker({
    * invoice pickers).
    */
   allowCreate?: { origin: CreationOrigin };
+  /**
+   * Lot 9 — the space the screen works in, declared to the server
+   * (`ESPACE_HEADER`). An account holding Technicien with the screen's own
+   * casquette (Préleveur) would otherwise be read as at the blind bench and
+   * refused the clients list.
+   */
+  espace?: Espace;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -104,7 +113,8 @@ export function ClientPicker({
     const timer = setTimeout(() => {
       setLoading(true);
       setFailed(false);
-      fetch(`/api/clients?q=${encodeURIComponent(term)}`, { signal: controller.signal })
+      const init: RequestInit = { signal: controller.signal };
+      fetch(`/api/clients?q=${encodeURIComponent(term)}`, espace ? espaceInit(espace, init) : init)
         .then((response) => (response.ok ? response.json() : Promise.reject(new Error("liste"))))
         .then((data: unknown) => {
           const excluded = new Set(excludeKey.split("|"));
@@ -123,7 +133,7 @@ export function ClientPicker({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, excludeKey, siteRows]);
+  }, [query, excludeKey, siteRows, espace]);
 
   const showResults = query.trim().length >= 2;
   const found = siteRows

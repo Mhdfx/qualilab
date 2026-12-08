@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { getMariaDbConfig } from "../src/lib/database-url";
+import { CASQUETTES_SELECT, casquettesOf } from "../src/lib/casquettes";
 
 /**
  * GO-LIVE: retires the demonstration accounts.
@@ -27,15 +28,18 @@ const prisma = new PrismaClient({ adapter: new PrismaMariaDb(getMariaDbConfig())
 
 async function main() {
   // Lot 9 (ROLES-MULTI-CASQUETTES.md §4 d): an administrator is an account
-  // holding the ADMIN casquette — a `UserRole` row, or, for an account with
-  // no row at all, its role (the same rule as `holdsRoleWhere("ADMIN")`).
-  const realAdmins = await prisma.user.count({
+  // holding the ADMIN casquette — its `UserRole` rows while they are in
+  // force, else its role's legacy casquettes (§1.6, the same rule as
+  // `activeAdminCount`: `readCasquettes`).
+  const candidates = await prisma.user.findMany({
     where: {
       username: { notIn: DEMO_USERNAMES },
       banned: { not: true },
-      OR: [{ roleGrants: { some: { role: "ADMIN" } } }, { role: "ADMIN", roleGrants: { none: {} } }],
+      OR: [{ roleGrants: { some: { role: "ADMIN" } } }, { role: "ADMIN" }],
     },
+    select: CASQUETTES_SELECT,
   });
+  const realAdmins = candidates.filter((account) => casquettesOf(account).includes("ADMIN")).length;
   if (realAdmins === 0) {
     console.error(
       "REFUSÉ : aucun compte administrateur réel n'existe encore. Créez-en un dans /admin/utilisateurs avant de désactiver les comptes de démonstration."

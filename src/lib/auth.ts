@@ -40,7 +40,7 @@ export type SessionUser = {
   name: string;
   /**
    * The principal casquette (`User.role`, ROLES-MULTI-CASQUETTES.md §1.3):
-   * display and legacy only — never an access decision (role-reads.test.ts).
+   * display and legacy only — never an access decision (casquettes-compat.test.ts).
    */
   role: Role;
   /** Lot 9 — every casquette the account holds (`UserRole` rows, else `LEGACY_CASQUETTES[role]`). */
@@ -62,6 +62,23 @@ export type SessionUser = {
    */
   mustChangePassword: boolean;
 };
+
+/** The accounts already reported as stale by this process (one log line each). */
+const staleReported = new Set<string>();
+
+/**
+ * Rows written for another role than today's (§1.6): the account works with
+ * its role's legacy casquettes, and the administrators see « désynchronisé »
+ * on /admin/utilisateurs until its habilitations are saved again.
+ */
+function warnStaleOnce(userId: string, role: string) {
+  if (staleReported.has(userId)) return;
+  staleReported.add(userId);
+  console.warn("[auth] casquettes désynchronisées : rôle modifié hors de « Modifier les habilitations »", {
+    userId,
+    role,
+  });
+}
 
 /**
  * Current session, or null. Safe to call from any server component or route.
@@ -85,6 +102,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     banExpires?: Date | string | null;
     mustChangePassword?: boolean | null;
     homeRole?: string | null;
+    habilitationsRole?: string | null;
     privPrices?: boolean | null;
     privClientRecords?: boolean | null;
     privReportSend?: boolean | null;
@@ -96,15 +114,21 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   if (isBanActive(user.banned, user.banExpires)) return null;
 
   // Lot 9: the casquettes — one indexed query (`@@unique([userId, role])`),
-  // once per render thanks to `cache`.
+  // once per render thanks to `cache`. The stamp (`habilitationsRole`)
+  // travels with the session read: rows written for another role than
+  // today's are stale (a rollback changed it) and the account reads that
+  // role's legacy casquettes with their standard privileges (§1.6).
   // Imported on demand: the modules that import this one for its types or
   // guards (and their tests) do not open a database client.
   const { prisma } = await import("@/lib/prisma");
   const rows = await prisma.userRole.findMany({ where: { userId: user.id }, select: { role: true } });
-  const roles = sessionRolesOf(user.role, rows.map((row) => row.role));
-  if (!roles) return null;
+  const read = sessionRolesOf(user.role, user.habilitationsRole ?? null, rows.map((row) => row.role));
+  if (!read) return null;
+  const { roles, rowsInForce } = read;
+  if (read.stale) warnStaleOnce(user.id, user.role);
+  // The accueil and the privilege columns were written with the rows.
   const homeRole =
-    isRole(user.homeRole) && roles.includes(user.homeRole)
+    rowsInForce && isRole(user.homeRole) && roles.includes(user.homeRole)
       ? user.homeRole
       : roles.includes(user.role)
         ? user.role
@@ -121,7 +145,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     homeRole,
     // Read with the session, in the same query (Better Auth additional
     // fields, auth-server.ts): never stale, never an extra round trip.
-    privileges: effectivePrivileges(roles, user),
+    privileges: effectivePrivileges(roles, rowsInForce ? user : null),
     mustChangePassword: user.mustChangePassword === true,
   };
 });

@@ -18,7 +18,8 @@ import {
   NO_CASQUETTE_MESSAGE,
   PORTAL_EXCLUSIVE_MESSAGE,
   casquettesCaption,
-  casquettesFromRows,
+  casquettesOf,
+  readCasquettes,
   combinationRefusal,
   combinationWarnings,
   forbiddenWith,
@@ -151,27 +152,64 @@ describe("Espaces — narrowToEspace / espaceInit", () => {
   });
 });
 
-describe("the session's casquettes — sessionRolesOf / casquettesFromRows", () => {
-  it("no UserRole row: exactly the legacy bundle of the role (an account written before lot 9)", () => {
-    for (const role of PRE_LOT9_ROLES) expect(sessionRolesOf(role, []), role).toEqual(LEGACY_CASQUETTES[role]);
+describe("the session's casquettes — sessionRolesOf / readCasquettes (§1.6)", () => {
+  const roles = (role: Parameters<typeof sessionRolesOf>[0], stamp: string | null, rows: string[]) =>
+    sessionRolesOf(role, stamp, rows)?.roles ?? null;
+
+  it("no UserRole row: exactly the legacy bundle of the role (an account written before lot 9 or by it during a rollback)", () => {
+    for (const role of PRE_LOT9_ROLES) {
+      expect(roles(role, null, []), role).toEqual(LEGACY_CASQUETTES[role]);
+      expect(sessionRolesOf(role, null, []), role).toMatchObject({ rowsInForce: false, stale: false });
+    }
   });
 
-  it("rows are authoritative: the principal role is NOT added, unknown values dropped", () => {
-    expect(sessionRolesOf("VALIDATEUR", ["VALIDATEUR"])).toEqual(["VALIDATEUR"]);
-    expect(sessionRolesOf("RECEPTIONNISTE", ["PRELEVEUR", "INCONNU"])).toEqual(["PRELEVEUR"]);
+  it("rows stamped with the current role are authoritative: the principal role is NOT added, unknown values dropped", () => {
+    expect(roles("VALIDATEUR", "VALIDATEUR", ["VALIDATEUR"])).toEqual(["VALIDATEUR"]);
+    expect(roles("RECEPTIONNISTE", "RECEPTIONNISTE", ["PRELEVEUR", "RECEPTIONNISTE", "INCONNU"])).toEqual([
+      "PRELEVEUR",
+      "RECEPTIONNISTE",
+    ]);
+    expect(sessionRolesOf("VALIDATEUR", "VALIDATEUR", ["VALIDATEUR"])).toMatchObject({ rowsInForce: true, stale: false });
   });
 
-  it("fails closed: rows of unknown values only, or a portal mixed with anything, refuse the session", () => {
-    expect(sessionRolesOf("ADMIN", ["INCONNU"])).toBeNull();
-    expect(sessionRolesOf("CLIENT", ["CLIENT", "ADMIN"])).toBeNull();
-    expect(sessionRolesOf("ADMIN", ["CLIENT"])).toBeNull();
-    expect(sessionRolesOf("CLIENT", ["CLIENT"])).toEqual(["CLIENT"]);
+  it("a role changed by the previous version (rollback) makes the rows stale: the NEW role's legacy bundle, never the former role's rights", () => {
+    // Compat tester, defect 1: Magasinier → COMPTABLE by the old code.
+    expect(sessionRolesOf("COMPTABLE", "MAGASINIER", ["MAGASINIER", "ACHATS"])).toEqual({
+      roles: ["COMPTABLE"],
+      rowsInForce: false,
+      stale: true,
+    });
+    // Technicien → VALIDATEUR by the old code.
+    expect(roles("VALIDATEUR", "TECHNICIEN", ["TECHNICIEN"])).toEqual(["VALIDATEUR", "QUALITE"]);
+    // Direction → VALIDATEUR on a multi-casquette account holding both: the
+    // stamp tells, although VALIDATEUR is among the rows.
+    expect(roles("VALIDATEUR", "DIRECTION", ["VALIDATEUR", "DIRECTION", "QUALITE"])).toEqual(["VALIDATEUR", "QUALITE"]);
+    // Rows without a stamp (written by hand) are not trusted either.
+    expect(roles("RECEPTIONNISTE", null, ["RECEPTIONNISTE", "PRELEVEUR"])).toEqual(["RECEPTIONNISTE"]);
+    // Old code moving an account into or out of the portal: what it meant.
+    expect(roles("CLIENT", "TECHNICIEN", ["TECHNICIEN"])).toEqual(["CLIENT"]);
+    expect(roles("TECHNICIEN", "CLIENT", ["CLIENT"])).toEqual(["TECHNICIEN"]);
   });
 
-  it("casquettesFromRows reads another account the same way", () => {
-    expect(casquettesFromRows("MAGASINIER", [])).toEqual(["MAGASINIER", "ACHATS"]);
-    expect(casquettesFromRows("MAGASINIER", [{ role: "ACHATS" }])).toEqual(["ACHATS"]);
-    expect(casquettesFromRows("INCONNU", [])).toEqual([]);
+  it("fails closed: rows of unknown values only, a portal mixed with anything, a D2 pair, refuse the session", () => {
+    expect(roles("ADMIN", "ADMIN", ["ADMIN", "INCONNU"])).toEqual(["ADMIN"]);
+    // Stamped for its role but without it among the rows: broken by hand, refused.
+    expect(sessionRolesOf("ADMIN", "ADMIN", ["INCONNU"])).toBeNull();
+    expect(sessionRolesOf("ADMIN", "ADMIN", ["PRELEVEUR"])).toBeNull();
+    expect(sessionRolesOf("CLIENT", "CLIENT", ["CLIENT", "ADMIN"])).toBeNull();
+    expect(roles("CLIENT", "CLIENT", ["CLIENT"])).toEqual(["CLIENT"]);
+    // D2 backstop (a race or a hand-written row): never a blind bench lost.
+    expect(sessionRolesOf("RECEPTIONNISTE", "RECEPTIONNISTE", ["RECEPTIONNISTE", "TECHNICIEN"])).toBeNull();
+    expect(sessionRolesOf("GESTIONNAIRE", "GESTIONNAIRE", ["GESTIONNAIRE", "TECHNICIEN"])).toBeNull();
+    expect(readCasquettes("INCONNU", "INCONNU", ["INCONNU"]).roles).toEqual([]);
+  });
+
+  it("casquettesOf reads another account the same way", () => {
+    expect(casquettesOf({ role: "MAGASINIER", habilitationsRole: null, roleGrants: [] })).toEqual(["MAGASINIER", "ACHATS"]);
+    expect(casquettesOf({ role: "MAGASINIER", habilitationsRole: "MAGASINIER", roleGrants: [{ role: "MAGASINIER" }] })).toEqual([
+      "MAGASINIER",
+    ]);
+    expect(casquettesOf({ role: "INCONNU", habilitationsRole: null, roleGrants: [] })).toEqual([]);
   });
 
   it("the legacy bundles only add the two new casquettes, to the roles that did their work", () => {
@@ -204,6 +242,9 @@ describe("ISO (c) — the combinations an account may hold", () => {
     expect(combinationWarnings(["TECHNICIEN", "VALIDATEUR"]).join(" ")).toMatch(/Auto-validation bloquée/);
     expect(combinationWarnings(["PRELEVEUR", "RECEPTIONNISTE"]).join(" ")).toMatch(/30 minutes/);
     expect(combinationWarnings(["VALIDATEUR"])).toEqual([]);
+    // Security review 08/12 (finding 3): ADMIN opens /reception, /commercial
+    // and the clients list — Technicien + Administrateur is warned like the others.
+    expect(combinationWarnings(["TECHNICIEN", "ADMIN"]).join(" ")).toMatch(/voit les clients sur ses autres écrans/);
   });
 
   it("forbiddenWith: the portal greys everything, the technician its D2 partners", () => {
@@ -294,5 +335,16 @@ describe("privileges", () => {
     expect(inertPrivileges(["GESTIONNAIRE"], { commercialResendsReports: false }).has("ENVOI_RAPPORTS")).toBe(true);
     expect(inertPrivileges(["GESTIONNAIRE"], { commercialResendsReports: true }).has("ENVOI_RAPPORTS")).toBe(false);
     expect(inertPrivileges(["CLIENT"], { commercialResendsReports: true }).size).toBe(PRIVILEGES.length);
+  });
+});
+
+describe("lot 9 closing — the visit's client search declares its space (matrix tester, Technicien + Préleveur)", () => {
+  it("ClientPicker sends the space when given one, and « Nouvelle visite » gives « preleveur »", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    const picker = read("../components/commercial/ClientPicker.tsx");
+    expect(picker).toMatch(/espace \? espaceInit\(espace, init\) : init/);
+    const visit = read("../components/preleveur/VisitForm.tsx");
+    expect(visit).toMatch(/<ClientPicker\s+espace="preleveur"/);
   });
 });

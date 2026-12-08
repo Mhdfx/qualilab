@@ -39,7 +39,7 @@ export function Sidebar({ sections, roleLabel, filter, onNavigate, onClose }: Si
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-white/60 transition hover:bg-white/10 hover:text-white lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Fermer le menu"
           >
             <X className="h-5 w-5" />

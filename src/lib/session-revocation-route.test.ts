@@ -13,14 +13,16 @@ import { revocationMarkerIdentifier } from "./session-revocation-server";
 
 const stubs = vi.hoisted(() => {
   const prisma = {
-    // count: the active administrators left (lot 9, writeHabilitations).
-    user: { findUnique: vi.fn(), update: vi.fn(), count: vi.fn() },
+    // findMany: the active administrators left (lot 9, writeHabilitations).
+    user: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
     userRole: { deleteMany: vi.fn(), createMany: vi.fn() },
     client: { findUnique: vi.fn() },
     account: { updateMany: vi.fn() },
     session: { deleteMany: vi.fn(), findMany: vi.fn() },
     verification: { createMany: vi.fn(), deleteMany: vi.fn() },
     sample: { count: vi.fn() },
+    // Lot 9: lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
     $transaction: vi.fn(),
   };
   // Every write operation built, in order — handed to `$transaction` as an
@@ -32,7 +34,11 @@ const stubs = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));
-vi.mock("@/lib/audit", () => ({ logAudit: stubs.logAudit }));
+vi.mock("@/lib/audit", () => ({
+  logAudit: stubs.logAudit,
+  // Lot 9: the entries written in the change's own transaction.
+  logAuditInTx: (_tx: unknown, params: unknown) => stubs.logAudit(params),
+}));
 vi.mock("@/lib/auth-server", () => ({
   auth: { $context: Promise.resolve({ password: { hash: async (value: string) => `hash(${value})` } }) },
 }));
@@ -86,7 +92,7 @@ beforeEach(() => {
   stubs.ops.length = 0;
   account("TECHNICIEN");
   stubs.prisma.user.update.mockImplementation(recorded("user.update"));
-  stubs.prisma.user.count.mockResolvedValue(1);
+  stubs.prisma.user.findMany.mockResolvedValue([{ role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] }]);
   stubs.prisma.userRole.deleteMany.mockImplementation(recorded("userRole.deleteMany"));
   stubs.prisma.userRole.createMany.mockImplementation(recorded("userRole.createMany"));
   stubs.prisma.account.updateMany.mockImplementation(recorded("account.updateMany"));

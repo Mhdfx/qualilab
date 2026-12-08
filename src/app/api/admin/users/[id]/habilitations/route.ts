@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { logAuditInTx } from "@/lib/audit";
 import { benchQueueWhereFor } from "@/lib/bench-access";
 import { combinationRefusal } from "@/lib/casquettes";
 import {
@@ -10,7 +10,13 @@ import {
   readHabilitationsRequest,
   userRowOf,
 } from "@/lib/habilitations-admin";
-import { UNKNOWN_CASQUETTE_MESSAGE, writeHabilitations, type Habilitations } from "@/lib/habilitations-server";
+import {
+  CONCURRENT_CHANGE_MESSAGE,
+  HABILITATIONS_TX,
+  UNKNOWN_CASQUETTE_MESSAGE,
+  isConcurrentChange,
+  writeHabilitations,
+} from "@/lib/habilitations-server";
 import { portalScopeChanged, readClientId, userClientRefusal } from "@/lib/portal-access";
 import { prisma } from "@/lib/prisma";
 import { PORTAL_ROLE, isRole } from "@/lib/roles";
@@ -39,8 +45,11 @@ import { benchHoldWarning, leavesBench } from "@/lib/technician-load";
  * now (marker « Vos accès ont été modifiés »); a laboratory account keeps
  * its sessions and reads its new casquettes at its next request. The
  * journal gets the before → after (`USER_ROLES_CHANGED`,
- * `USER_PRIVILEGES_CHANGED`, ISO e). Leaving the bench with samples still
- * taken is never refused: the answer carries the warning.
+ * `USER_PRIVILEGES_CHANGED`, ISO e), written in the same transaction as the
+ * change: both land or neither. Leaving the bench with samples still taken
+ * is never refused: the answer carries the warning. Two saves at the same
+ * moment run one after the other (`lockHabilitations`); a lost race is a
+ * 409 « Réessayez », never a raw 500.
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await requireApiRole("ADMIN");
@@ -90,85 +99,94 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const clientRefusal = userClientRefusal(wanted.roles, nextClientId, client);
   if (clientRefusal) return NextResponse.json({ error: clientRefusal }, { status: 400 });
 
-  const written = await prisma.$transaction(async (tx) => {
-    const result = await writeHabilitations(tx, {
-      userId: id,
-      roles: wanted.roles,
-      privileges: wanted.privileges,
-      homeRole: wanted.homeRole,
-      clientId: nextClientId,
-      actorId: session.id,
-    });
-    if ("refusal" in result) return result;
-    // What a portal account sees changed: out now, with the reason.
-    const closes = portalScopeChanged(
-      { role: user.role, clientId: user.clientId },
-      { role: result.after.role, clientId: nextClientId }
-    );
-    const cause = revocationCauseOf({ closesSessions: closes, disabled: false, passwordReset: false });
-    if (cause) {
-      const markers = revocationMarkers(
-        await tx.session.findMany({ where: { userId: id }, select: { token: true, expiresAt: true } }),
-        cause,
-        id,
-        new Date()
-      );
-      if (markers.length > 0) await tx.verification.createMany({ data: markers });
-      await tx.session.deleteMany({ where: { userId: id } });
-    }
-    return result;
-  });
-  if ("refusal" in written) {
-    return NextResponse.json({ error: written.refusal }, { status: 400 });
-  }
-
-  const { before, after } = written as { before: Habilitations; after: Habilitations };
-
-  // Leaving the bench (the Technicien casquette removed) with samples still
-  // taken there: warned, never refused (prise en charge libre).
-  const heldAtBench = leavesBench(
-    { roles: before.roles, banned: user.banned },
-    { roles: after.roles, banned: user.banned }
-  )
-    ? await prisma.sample.count({ where: benchQueueWhereFor({ id, via: ["TECHNICIEN"] }) })
-    : 0;
-  const warning = benchHoldWarning(heldAtBench);
-
-  const audit = habilitationsAudit(user.username, before, after, wanted.source);
   const clientMoved = user.clientId !== nextClientId;
   const portalMeta = {
     ...(clientMoved ? { fromClientId: user.clientId, toClientId: nextClientId } : {}),
     ...(client && nextClientId ? { clientName: client.name } : {}),
   };
-  if (audit.roles) {
-    await logAudit({
-      actorId: session.id,
-      actorRoles: session.roles,
-      action: "USER_ROLES_CHANGED",
-      entity: "User",
-      entityId: id,
-      metadata: { ...audit.roles, ...portalMeta, ...(heldAtBench > 0 ? { heldAtBench } : {}) },
-    });
-  } else if (clientMoved) {
-    await logAudit({
-      actorId: session.id,
-      actorRoles: session.roles,
-      action: "USER_CLIENT_CHANGED",
-      entity: "User",
-      entityId: id,
-      metadata: { username: user.username, ...portalMeta },
-    });
+
+  let written: Awaited<ReturnType<typeof writeHabilitations>> & { heldAtBench?: number };
+  try {
+    written = await prisma.$transaction(async (tx) => {
+      const result = await writeHabilitations(tx, {
+        userId: id,
+        roles: wanted.roles,
+        privileges: wanted.privileges,
+        homeRole: wanted.homeRole,
+        clientId: nextClientId,
+        actorId: session.id,
+      });
+      if ("refusal" in result) return result;
+      const { before, after } = result;
+      // What a portal account sees changed: out now, with the reason.
+      const closes = portalScopeChanged(
+        { role: user.role, clientId: user.clientId },
+        { role: after.role, clientId: nextClientId }
+      );
+      const cause = revocationCauseOf({ closesSessions: closes, disabled: false, passwordReset: false });
+      if (cause) {
+        const markers = revocationMarkers(
+          await tx.session.findMany({ where: { userId: id }, select: { token: true, expiresAt: true } }),
+          cause,
+          id,
+          new Date()
+        );
+        if (markers.length > 0) await tx.verification.createMany({ data: markers });
+        await tx.session.deleteMany({ where: { userId: id } });
+      }
+
+      // Leaving the bench (the Technicien casquette removed) with samples
+      // still taken there: warned, never refused (prise en charge libre).
+      const heldAtBench = leavesBench(
+        { roles: before.roles, banned: user.banned },
+        { roles: after.roles, banned: user.banned }
+      )
+        ? await tx.sample.count({ where: benchQueueWhereFor({ id, via: ["TECHNICIEN"] }) })
+        : 0;
+
+      // ISO (e): the before → after, in the change's own transaction.
+      const audit = habilitationsAudit(user.username, before, after, wanted.source);
+      if (audit.roles) {
+        await logAuditInTx(tx, {
+          actorId: session.id,
+          actorRoles: session.roles,
+          action: "USER_ROLES_CHANGED",
+          entity: "User",
+          entityId: id,
+          metadata: { ...audit.roles, ...portalMeta, ...(heldAtBench > 0 ? { heldAtBench } : {}) },
+        });
+      } else if (clientMoved) {
+        await logAuditInTx(tx, {
+          actorId: session.id,
+          actorRoles: session.roles,
+          action: "USER_CLIENT_CHANGED",
+          entity: "User",
+          entityId: id,
+          metadata: { username: user.username, ...portalMeta },
+        });
+      }
+      if (audit.privileges) {
+        await logAuditInTx(tx, {
+          actorId: session.id,
+          actorRoles: session.roles,
+          action: "USER_PRIVILEGES_CHANGED",
+          entity: "User",
+          entityId: id,
+          metadata: audit.privileges,
+        });
+      }
+      return { ...result, heldAtBench };
+    }, HABILITATIONS_TX);
+  } catch (error) {
+    if (isConcurrentChange(error)) {
+      return NextResponse.json({ error: CONCURRENT_CHANGE_MESSAGE }, { status: 409 });
+    }
+    throw error;
   }
-  if (audit.privileges) {
-    await logAudit({
-      actorId: session.id,
-      actorRoles: session.roles,
-      action: "USER_PRIVILEGES_CHANGED",
-      entity: "User",
-      entityId: id,
-      metadata: audit.privileges,
-    });
+  if ("refusal" in written) {
+    return NextResponse.json({ error: written.refusal }, { status: 400 });
   }
+  const warning = benchHoldWarning(written.heldAtBench ?? 0);
 
   const updated = await prisma.user.findUnique({ where: { id }, select: USER_ROW_SELECT });
   const row = updated ? userRowOf(updated) : null;

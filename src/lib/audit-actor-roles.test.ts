@@ -55,21 +55,38 @@ describe("logAudit — fills actorRoles", () => {
     expect(stubs.prisma.userRole.findMany).not.toHaveBeenCalled();
   });
 
-  it("otherwise from the actor's UserRole rows (one indexed read), else its role's legacy bundle", async () => {
-    stubs.prisma.userRole.findMany.mockResolvedValueOnce([{ role: "DIRECTION" }, { role: "QUALITE" }]);
+  it("otherwise from the actor's rows in force (one read of the account with its rows), else its role's legacy bundle", async () => {
+    stubs.prisma.user.findUnique.mockResolvedValueOnce({
+      role: "DIRECTION",
+      habilitationsRole: "DIRECTION",
+      roleGrants: [{ role: "DIRECTION" }, { role: "QUALITE" }],
+    });
     await logAudit({ actorId: "u-2", action: "X", entity: "Sample" });
-    expect(stubs.prisma.userRole.findMany).toHaveBeenCalledWith({ where: { userId: "u-2" }, select: { role: true } });
+    expect(stubs.prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "u-2" },
+      select: { role: true, habilitationsRole: true, roleGrants: { select: { role: true } } },
+    });
     expect(written()[0].actorRoles).toBe("DIRECTION,QUALITE");
 
-    stubs.prisma.user.findUnique.mockResolvedValueOnce({ role: "MAGASINIER" });
+    stubs.prisma.user.findUnique.mockResolvedValueOnce({ role: "MAGASINIER", habilitationsRole: null, roleGrants: [] });
     await logAudit({ actorId: "u-3", action: "X", entity: "Sample" });
     expect(written()[1].actorRoles).toBe("ACHATS,MAGASINIER");
+
+    // Rows written for DIRECTION, role changed to VALIDATEUR by the previous version.
+    stubs.prisma.user.findUnique.mockResolvedValueOnce({
+      role: "VALIDATEUR",
+      habilitationsRole: "DIRECTION",
+      roleGrants: [{ role: "DIRECTION" }, { role: "QUALITE" }],
+    });
+    await logAudit({ actorId: "u-5", action: "X", entity: "Sample" });
+    expect(written()[2].actorRoles).toBe("VALIDATEUR,QUALITE");
+    expect(stubs.prisma.userRole.findMany).not.toHaveBeenCalled();
   });
 
   it("no actor (the system) or a failed read: the entry is still written, without casquettes", async () => {
     await logAudit({ actorId: null, action: "X", entity: "Sample" });
     expect(written()[0]).not.toHaveProperty("actorRoles");
-    stubs.prisma.userRole.findMany.mockRejectedValueOnce(new Error("down"));
+    stubs.prisma.user.findUnique.mockRejectedValueOnce(new Error("down"));
     expect(await logAudit({ actorId: "u-4", action: "X", entity: "Sample" })).toBe(true);
     expect(written()[1]).not.toHaveProperty("actorRoles");
     expect(await readActorRoles(null)).toBeNull();
@@ -126,6 +143,18 @@ describe("before → after of a change of habilitations", () => {
         after: { roles: ["RECEPTIONNISTE", "PROGRAMMATEUR"], homeRole: "PROGRAMMATEUR" },
       })
     ).toEqual(["Avant : Réceptionniste → Après : Réceptionniste, Responsable des paramètres", "Accueil principal : /programmation"]);
+    // Locks tester, defect 3: the whole list of the 4 privileges before → after.
+    expect(
+      habilitationJournalLines("USER_PRIVILEGES_CHANGED", {
+        before: { PRIX: false, FICHE_CLIENT: true, ENVOI_RAPPORTS: false, EXPORTS: true },
+        after: { PRIX: true, FICHE_CLIENT: true, ENVOI_RAPPORTS: false, EXPORTS: false },
+        added: ["PRIX"],
+        removed: ["EXPORTS"],
+        source: "manuel",
+      })[0]
+    ).toBe(
+      "Avant : Créer / modifier une fiche client ou un site, Exporter les journaux et récapitulatifs Excel → Après : Voir les prix et tarifs, Créer / modifier une fiche client ou un site"
+    );
     expect(habilitationJournalLines("USER_PRIVILEGES_CHANGED", { added: ["PRIX"], removed: ["EXPORTS"], source: "manuel" })).toEqual([
       "Ajoutés : Voir les prix et tarifs",
       "Retirés : Exporter les journaux et récapitulatifs Excel",

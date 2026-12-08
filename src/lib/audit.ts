@@ -1,4 +1,5 @@
-import { casquettesFromRows, inPoleOrder } from "@/lib/casquettes";
+import { CASQUETTES_SELECT, casquettesOf, inPoleOrder } from "@/lib/casquettes";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isRole, rolesOf, type RoleSet } from "@/lib/roles";
 
@@ -70,17 +71,16 @@ export function actorRolesOf(value: string | null | undefined): string[] | null 
 
 /**
  * The actor's casquettes for `logAudit` and the bulk writers without a
- * session at hand: one indexed read of its `UserRole` rows (the role's
- * legacy bundle for an account without rows, §1.6). A failure leaves the
+ * session at hand: one read of the account with its `UserRole` rows
+ * (`readCasquettes`: the role's legacy bundle when its rows are not in
+ * force, §1.6). A failure leaves the
  * field empty — the journal entry itself is what counts.
  */
 export async function readActorRoles(actorId: string | null): Promise<string | null> {
   if (!actorId) return null;
   try {
-    const rows = await prisma.userRole.findMany({ where: { userId: actorId }, select: { role: true } });
-    if (rows.length > 0) return actorRolesValue(casquettesFromRows("", rows));
-    const user = await prisma.user.findUnique({ where: { id: actorId }, select: { role: true } });
-    return user ? actorRolesValue(casquettesFromRows(user.role, [])) : null;
+    const user = await prisma.user.findUnique({ where: { id: actorId }, select: CASQUETTES_SELECT });
+    return user ? actorRolesValue(casquettesOf(user)) : null;
   } catch {
     return null;
   }
@@ -132,4 +132,34 @@ export async function logAudit(params: {
     });
     return false;
   }
+}
+
+/**
+ * A journal entry written in the caller's transaction (lot 9, ISO e): it
+ * lands with the change it records or not at all — never swallowed, so a
+ * change of habilitations cannot persist without its entry. The actor's
+ * casquettes come from its session.
+ */
+export async function logAuditInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    actorId: string | null;
+    action: string;
+    entity: string;
+    entityId?: string | null;
+    metadata?: Record<string, unknown>;
+    actorRoles: RoleSet;
+  }
+): Promise<void> {
+  const actorRoles = actorRolesValue(params.actorRoles);
+  await tx.auditLog.create({
+    data: {
+      actorId: params.actorId,
+      action: params.action,
+      entity: params.entity,
+      entityId: params.entityId ?? null,
+      metadata: params.metadata ? JSON.stringify(params.metadata) : null,
+      ...(actorRoles ? { actorRoles } : {}),
+    },
+  });
 }

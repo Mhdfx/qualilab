@@ -46,7 +46,9 @@ async function seedUsers() {
         displayUsername: user.username,
         role: user.role,
         // Lot 9 (ROLES-MULTI-CASQUETTES.md §1.5): the casquettes and the
-        // privileges of the role, as the migration gives existing accounts.
+        // privileges of the role, as the migration gives existing accounts,
+        // stamped with the role they were written for (§1.6).
+        habilitationsRole: user.role,
         ...privilegeColumnsOf(standardPrivileges(LEGACY_CASQUETTES[user.role])),
         roleGrants: { create: LEGACY_CASQUETTES[user.role].map((role) => ({ role })) },
       },

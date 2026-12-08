@@ -18,7 +18,9 @@ import {
   USER_NOT_FOUND_MESSAGE,
   adminRemainsAfter,
   chosenPrivileges,
-  holdsRoleWhere,
+  holdsRole,
+  holdsRoleCandidatesWhere,
+  isConcurrentChange,
   loadRoles,
   writeHabilitations,
   type HabilitationsInput,
@@ -28,6 +30,7 @@ import { NO_CASQUETTE_MESSAGE, PORTAL_EXCLUSIVE_MESSAGE } from "./casquettes";
 type Row = { role: string };
 type Current = {
   role: string;
+  habilitationsRole: string | null;
   homeRole: string | null;
   banned: boolean | null;
   clientId: string | null;
@@ -38,11 +41,22 @@ type Current = {
   roleGrants: Row[];
 };
 
+/** An active administrator whose rows are in force. */
+const OTHER_ADMIN = { role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] };
+
 function txWith(current: Current | null, otherAdmins = 1) {
   return {
+    // lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
     user: {
       findUnique: vi.fn(async () => current),
-      count: vi.fn(async () => otherAdmins),
+      // The candidates of activeAdminCount: `otherAdmins` real ones, plus a
+      // stale one (rows ADMIN, role changed to COMPTABLE by the previous
+      // version) that must NOT count.
+      findMany: vi.fn(async () => [
+        ...Array.from({ length: otherAdmins }, () => OTHER_ADMIN),
+        { role: "COMPTABLE", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] },
+      ]),
       update: vi.fn(async () => ({})),
     },
     userRole: {
@@ -54,6 +68,7 @@ function txWith(current: Current | null, otherAdmins = 1) {
 
 const RECEPTION: Current = {
   role: "RECEPTIONNISTE",
+  habilitationsRole: "RECEPTIONNISTE",
   homeRole: null,
   banned: false,
   clientId: null,
@@ -105,7 +120,7 @@ describe("writeHabilitations — the invariants, checked before anything is writ
 });
 
 describe("ISO (d) — the laboratory keeps an active administrator", () => {
-  const ADMIN: Current = { ...RECEPTION, role: "ADMIN", roleGrants: [{ role: "ADMIN" }] };
+  const ADMIN: Current = { ...RECEPTION, role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] };
 
   it("taking ADMIN from the last active administrator is refused", async () => {
     const tx = txWith(ADMIN, 0);
@@ -127,9 +142,34 @@ describe("ISO (d) — the laboratory keeps an active administrator", () => {
   it("counts the active holders of ADMIN, the account itself left out", async () => {
     const tx = txWith(null, 2);
     await adminRemainsAfter(tx as never, { userId: "u-1", holdsAdmin: false, active: true });
-    const where = (tx.user.count.mock.calls[0] as unknown as [{ where: { AND: unknown[] } }])[0].where;
-    expect(where.AND).toContainEqual(holdsRoleWhere("ADMIN"));
+    const where = (tx.user.findMany.mock.calls[0] as unknown as [{ where: { AND: unknown[] } }])[0].where;
+    expect(where.AND).toContainEqual(holdsRoleCandidatesWhere("ADMIN"));
     expect(where.AND).toContainEqual({ id: { not: "u-1" } });
+  });
+
+  it("an administrator demoted by the previous version (stale rows) is not counted", async () => {
+    // Only the stale candidate: no administrator left.
+    expect(await adminRemainsAfter(txWith(null, 0) as never, { userId: "u-1", holdsAdmin: false, active: true })).toBe(false);
+  });
+
+  it("takes the lock first, before reading the account (serialised saves, ISO c and d)", async () => {
+    const tx = txWith(RECEPTION);
+    await write(tx, input({ roles: ["RECEPTIONNISTE", "PRELEVEUR"] }));
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    const sql = (tx.$queryRaw.mock.calls[0] as unknown as [TemplateStringsArray, ...unknown[]]);
+    expect(sql[0].join("?")).toMatch(/FOR UPDATE/);
+    expect(sql.slice(1)).toEqual(["u-1"]);
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.user.findUnique.mock.invocationCallOrder[0]);
+  });
+
+  it("a lost race is recognised (P2034 deadlock / write conflict, P2028 timeout), nothing else", () => {
+    expect(isConcurrentChange({ code: "P2034" })).toBe(true);
+    expect(isConcurrentChange({ code: "P2028" })).toBe(true);
+    expect(isConcurrentChange(new Error("Deadlock found when trying to get lock"))).toBe(true);
+    expect(isConcurrentChange(new Error("Lock wait timeout exceeded"))).toBe(true);
+    expect(isConcurrentChange({ code: "P2002" })).toBe(false);
+    expect(isConcurrentChange(new Error("boom"))).toBe(false);
+    expect(isConcurrentChange(null)).toBe(false);
   });
 });
 
@@ -146,6 +186,7 @@ describe("writeHabilitations — what it writes", () => {
       where: { id: "u-1" },
       data: {
         role: "RECEPTIONNISTE",
+        habilitationsRole: "RECEPTIONNISTE",
         homeRole: "RECEPTIONNISTE",
         clientId: null,
         privPrices: false,
@@ -168,9 +209,32 @@ describe("writeHabilitations — what it writes", () => {
   });
 
   it("an account with no row yet (written before lot 9) gets all of its rows", async () => {
-    const tx = txWith({ ...RECEPTION, role: "VALIDATEUR", roleGrants: [] });
+    const tx = txWith({ ...RECEPTION, role: "VALIDATEUR", habilitationsRole: null, roleGrants: [] });
     await write(tx, input({ roles: ["VALIDATEUR", "QUALITE"] }));
     expect(tx.userRole.createMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ role: "VALIDATEUR" }), expect.objectContaining({ role: "QUALITE" })] }));
+  });
+
+  it("stale rows (role changed by the previous version): the « before » is what the account works with, the rows are rewritten and stamped", async () => {
+    // Created Magasinier (rows MAGASINIER + ACHATS, privileges of a magasinier
+    // + PRIX ticked by hand, accueil Achats), then made COMPTABLE by the
+    // previous version: it works as a Comptable.
+    const tx = txWith({
+      ...RECEPTION,
+      role: "COMPTABLE",
+      habilitationsRole: "MAGASINIER",
+      homeRole: "ACHATS",
+      privPrices: true,
+      privExports: true,
+      roleGrants: [{ role: "MAGASINIER" }, { role: "ACHATS" }],
+    });
+    const outcome = await write(tx, input({ roles: ["COMPTABLE"] }));
+    expect(outcome).toMatchObject({
+      before: { roles: ["COMPTABLE"], role: "COMPTABLE", homeRole: null, privileges: ["PRIX", "EXPORTS"] },
+      after: { roles: ["COMPTABLE"], role: "COMPTABLE" },
+    });
+    expect(tx.userRole.deleteMany).toHaveBeenCalledWith({ where: { userId: "u-1", role: { in: ["MAGASINIER", "ACHATS"] } } });
+    expect(tx.userRole.createMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ role: "COMPTABLE" })] }));
+    expect(tx.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ habilitationsRole: "COMPTABLE" }) }));
   });
 
   it("chosen privileges: the choice over the standard, the forced ones always", () => {
@@ -181,16 +245,25 @@ describe("writeHabilitations — what it writes", () => {
 });
 
 describe("reading another account's casquettes", () => {
-  it("loadRoles: its rows, else the legacy bundle of its role", async () => {
+  it("loadRoles: its rows while they are in force, else the legacy bundle of its role", async () => {
     const db = (user: unknown) => ({ user: { findUnique: async () => user } }) as never;
-    expect(await loadRoles("u-1", db({ role: "MAGASINIER", roleGrants: [] }))).toEqual(["MAGASINIER", "ACHATS"]);
-    expect(await loadRoles("u-1", db({ role: "MAGASINIER", roleGrants: [{ role: "ACHATS" }] }))).toEqual(["ACHATS"]);
+    expect(await loadRoles("u-1", db({ role: "MAGASINIER", habilitationsRole: null, roleGrants: [] }))).toEqual(["MAGASINIER", "ACHATS"]);
+    expect(
+      await loadRoles("u-1", db({ role: "MAGASINIER", habilitationsRole: "MAGASINIER", roleGrants: [{ role: "MAGASINIER" }] }))
+    ).toEqual(["MAGASINIER"]);
+    // Rows written for MAGASINIER, role changed to COMPTABLE since: the Comptable's.
+    expect(
+      await loadRoles("u-1", db({ role: "COMPTABLE", habilitationsRole: "MAGASINIER", roleGrants: [{ role: "MAGASINIER" }, { role: "ACHATS" }] }))
+    ).toEqual(["COMPTABLE"]);
     expect(await loadRoles("u-1", db(null))).toEqual([]);
   });
 
-  it("holdsRoleWhere: a row, or no row and a principal whose legacy bundle includes it", () => {
-    expect(holdsRoleWhere("QUALITE")).toEqual({
-      OR: [{ roleGrants: { some: { role: "QUALITE" } } }, { role: { in: ["VALIDATEUR", "DIRECTION", "QUALITE"] }, roleGrants: { none: {} } }],
+  it("holdsRoleCandidatesWhere is a superset (rows, or a principal whose legacy bundle includes it); holdsRole decides", () => {
+    expect(holdsRoleCandidatesWhere("QUALITE")).toEqual({
+      OR: [{ roleGrants: { some: { role: "QUALITE" } } }, { role: { in: ["VALIDATEUR", "DIRECTION", "QUALITE"] } }],
     });
+    expect(holdsRole({ role: "VALIDATEUR", habilitationsRole: null, roleGrants: [] }, "QUALITE")).toBe(true);
+    expect(holdsRole({ role: "VALIDATEUR", habilitationsRole: "VALIDATEUR", roleGrants: [{ role: "VALIDATEUR" }] }, "QUALITE")).toBe(false);
+    expect(holdsRole({ role: "COMPTABLE", habilitationsRole: "DIRECTION", roleGrants: [{ role: "DIRECTION" }, { role: "QUALITE" }] }, "QUALITE")).toBe(false);
   });
 });

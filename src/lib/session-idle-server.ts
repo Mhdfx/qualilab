@@ -5,14 +5,18 @@ import { serverIdleExpired, withoutCookie } from "./session-idle";
 import { revokedTokenCause } from "./session-revocation-server";
 
 /**
- * The casquettes of a préleveur principal (lot 9): its `UserRole` rows, or
- * its role alone when it has none (§1.6). Imported on demand: seed.ts loads
- * this file outside Next.js, and the tests stub the store.
+ * The casquettes of a préleveur principal (lot 9): its `UserRole` rows while
+ * they are in force, else its role's legacy casquettes (§1.6,
+ * `readCasquettes`). Imported on demand: seed.ts loads this file outside
+ * Next.js, and the tests stub the store.
  */
 async function casquettesOfPreleveur(userId: string): Promise<string[]> {
-  const { prisma } = await import("./prisma");
-  const rows = await prisma.userRole.findMany({ where: { userId }, select: { role: true } });
-  return rows.length > 0 ? rows.map((row) => row.role) : ["PRELEVEUR"];
+  const [{ prisma }, { CASQUETTES_SELECT, casquettesOf }] = await Promise.all([
+    import("./prisma"),
+    import("./casquettes"),
+  ]);
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: CASQUETTES_SELECT });
+  return account ? casquettesOf(account) : ["PRELEVEUR"];
 }
 
 /** What the idle check reads of a session, and how it closes one (Better Auth's adapter; a stub in the tests). */

@@ -852,6 +852,7 @@ export function VisitForm({
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <ClientPicker
+                  espace="preleveur"
                   label="Client"
                   labelClassName="section-title mb-2"
                   labelIcon={<Building2 className="h-4 w-4" aria-hidden="true" />}

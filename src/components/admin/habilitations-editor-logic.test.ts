@@ -126,10 +126,14 @@ describe("privileges — standard, manual, forced, inert", () => {
     expect([...shownPrivileges(without)]).toEqual([]);
   });
 
-  it("« Pré-cocher les droits standards »: privileges back to the standard, accueil on the first casquette in pôle order", () => {
+  // Behaviour changed after the mobile tester's defect 1 (08/12): the accueil
+  // the administrator chose is kept — it used to move to the first casquette.
+  it("« Pré-cocher les droits standards »: only the privileges go back to the standard, the chosen accueil stays", () => {
     const state = togglePrivilege(tick(EMPTY_EDITOR_STATE, "PROGRAMMATEUR", "RECEPTIONNISTE"), "PRIX", true, SWITCHES);
     const standard = applyStandard({ ...state, homeRole: "PROGRAMMATEUR" });
-    expect(standard).toEqual({ roles: ["RECEPTIONNISTE", "PROGRAMMATEUR"], privileges: [], mode: "standard", homeRole: "RECEPTIONNISTE" });
+    expect(standard).toEqual({ roles: ["RECEPTIONNISTE", "PROGRAMMATEUR"], privileges: [], mode: "standard", homeRole: "PROGRAMMATEUR" });
+    // No accueil chosen: none is invented (the principal's home applies).
+    expect(applyStandard({ ...state, homeRole: null }).homeRole).toBeNull();
   });
 });
 

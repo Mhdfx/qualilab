@@ -331,6 +331,14 @@ model User {
   privClientRecords  Boolean?
   privReportSend     Boolean?
   privExports        Boolean?
+  /// Lot 9 (ROLES-MULTI-CASQUETTES.md §1.6) — the `role` that
+  /// `writeHabilitations` wrote together with the `UserRole` rows, the
+  /// privileges and the accueil. The rows are in force only while it still
+  /// equals `role`: a role changed since by anything else (the previous
+  /// version during a rollback, a script) makes them stale, and the account
+  /// then reads exactly what that version meant — `LEGACY_CASQUETTES[role]`
+  /// with its standard privileges (`readCasquettes`, casquettes.ts).
+  habilitationsRole  String? @db.VarChar(32)
   /// Lot 9 — the casquettes this account holds (source of truth of the
   /// guards; `role` stays the principal casquette, always ONE valid role).
   roleGrants           UserRole[]           @relation("UserRoles")

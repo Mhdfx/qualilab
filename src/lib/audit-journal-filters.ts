@@ -133,6 +133,12 @@ export type ReferenceMatches = {
   clients: { id: string }[];
   /** Invoices and credit notes by number (« FAC-2026-0001 », « AV-… »). */
   invoices: { id: string }[];
+  /**
+   * Lot 9 (ISO e) — accounts by id, identifier or exact name: their
+   * creation, casquettes, privileges, ban, password and denomination
+   * entries (`entity` « User »), for the SEMAC audits.
+   */
+  users: { id: string }[];
 };
 
 /**
@@ -159,6 +165,7 @@ export function referenceTargets(matches: ReferenceMatches): AuditTarget[] {
   for (const serie of matches.series) add("Serie", serie.id);
   for (const client of matches.clients) add("Client", client.id);
   for (const invoice of matches.invoices) add("Invoice", invoice.id);
+  for (const user of matches.users) add("User", user.id);
   return targets;
 }
 
@@ -250,8 +257,11 @@ export function entryMetadata(metadata: string | null): Record<string, unknown> 
   }
 }
 
-export function entryReference(metadata: Record<string, unknown>): string | null {
-  for (const key of ["controlCode", "code", "number", "name"]) {
+export function entryReference(metadata: Record<string, unknown>, entity?: string | null): string | null {
+  // Lot 9 (ISO e): an entry about an account names the account changed — its
+  // identifier, recorded by every USER_* entry.
+  const keys = entity === "User" ? ["username", "name"] : ["controlCode", "code", "number", "name"];
+  for (const key of keys) {
     const value = metadata[key];
     if (typeof value === "string" && value.trim()) return value.trim();
   }

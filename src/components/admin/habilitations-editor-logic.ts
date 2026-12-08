@@ -194,12 +194,15 @@ export function togglePrivilege(
 }
 
 /**
- * « Pré-cocher les droits standards »: the privileges back to the
- * casquettes' standard, the accueil on the first casquette in pôle order.
+ * « Pré-cocher les droits standards »: only the privileges go back to the
+ * casquettes' standard. The accueil the administrator chose stays (it was
+ * silently moved to the first casquette before — a person could then land
+ * on the wrong home page).
  */
 export function applyStandard(state: EditorState): EditorState {
   const roles = inPoleOrder(state.roles);
-  return { roles, privileges: [], mode: "standard", homeRole: roles[0] ?? null };
+  const homeRole = state.homeRole && roles.includes(state.homeRole) ? state.homeRole : null;
+  return { roles, privileges: [], mode: "standard", homeRole };
 }
 
 /** A model (« Modèles ») replaces the casquettes, the privileges and the accueil. */
