@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { LogOut, Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
-import type { NavSection } from "./nav-types";
+import type { Espace } from "@/lib/capacity";
+import { EspaceFilter } from "./EspaceFilter";
+import { espaceCookie, filterMenu, type MenuGroup } from "./merged-nav";
 import { authClient } from "@/lib/auth-client";
 import { idleTimeoutFor } from "@/lib/idle-policy";
 import { PORTAL_ROLE, type Role } from "@/lib/roles";
@@ -21,7 +23,15 @@ type DashboardShellProps = {
    */
   roles: readonly Role[];
   roleLabel: string;
-  navSections: NavSection[];
+  /** The account's menu, in blocks per space (`accountMenu`, nav-for-role.ts). */
+  menu: MenuGroup[];
+  /**
+   * Lot 9: the spaces « Tous mes espaces ▾ » offers — empty for an account
+   * with one space, whose sidebar stays exactly today's.
+   */
+  espaces: readonly Espace[];
+  /** The filter remembered in the `qlb_espace` cookie, read on the server (shell-user.ts). */
+  initialEspace: Espace | null;
 };
 
 /**
@@ -44,10 +54,24 @@ export function DashboardShell({
   userName,
   roles,
   roleLabel,
-  navSections,
+  menu,
+  espaces,
+  initialEspace,
 }: DashboardShellProps) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // One filter for the desktop sidebar and the phone drawer.
+  const [espace, setEspace] = useState<Espace | null>(espaces.length > 0 ? initialEspace : null);
+  const navSections = useMemo(() => filterMenu(menu, espace), [menu, espace]);
+
+  function chooseEspace(next: Espace | null) {
+    setEspace(next);
+    // Remembered for the next page and the next visit (display only).
+    document.cookie = espaceCookie(next);
+  }
+
+  const filter =
+    espaces.length > 0 ? <EspaceFilter espaces={espaces} value={espace} onChange={chooseEspace} /> : undefined;
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -90,7 +114,7 @@ export function DashboardShell({
       </a>
       <div className="hidden lg:block">
         <div className="fixed inset-y-0 left-0 z-30">
-          <Sidebar sections={navSections} roleLabel={roleLabel} />
+          <Sidebar sections={navSections} roleLabel={roleLabel} filter={filter} />
         </div>
       </div>
 
@@ -105,6 +129,7 @@ export function DashboardShell({
             <Sidebar
               sections={navSections}
               roleLabel={roleLabel}
+              filter={filter}
               onNavigate={() => setMobileOpen(false)}
               onClose={() => setMobileOpen(false)}
             />
