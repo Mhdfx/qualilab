@@ -157,7 +157,7 @@ const WORK_STATUS_LABELS: Record<ResultWorkStatus, string> = {
 };
 
 const INPUT =
-  "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-500";
+  "mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm lg:min-h-0 text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-500";
 
 type Reading = {
   parsed: ParsedValue | null;
@@ -699,7 +699,7 @@ export function ResultEntryForm({
                         })
                       }
                       disabled={locked}
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 sm:w-36"
+                      className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 sm:w-36 lg:min-h-0"
                     >
                       {(
                         Object.keys(WORK_STATUS_LABELS) as ResultWorkStatus[]
@@ -989,7 +989,7 @@ function SurfaceUnitField({
               onChange={(event) => onChange(`UFC/${event.target.value}`)}
               disabled={disabled}
               placeholder="couteau"
-              className="w-36 rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-500"
+              className="min-h-[44px] w-36 rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm lg:min-h-0 text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-500"
             />
           </div>
         </>

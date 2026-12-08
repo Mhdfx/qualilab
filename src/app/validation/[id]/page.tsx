@@ -60,6 +60,15 @@ import { LinePhotoThumbs } from "@/components/photos/LinePhotoThumbs";
 /** The sends listed under « Envois » (newest first). */
 const SENDS_SHOWN = 20;
 
+/**
+ * A reading as the phone's narrow table may break it (review of lot 9): a
+ * soft hyphen between the syllables of « Indénombrable », the longest word
+ * a reading holds — « Indé-nombrable » rather than « Indénombra|ble ».
+ */
+function breakableReading(text: string): string {
+  return text.replace(/(ind[ée])(nombrable)/gi, "$1­$2");
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   // Metadata renders alongside the layout's redirect: the sample's blind
   // reference goes in the title only for a role that may open the page.
@@ -399,8 +408,8 @@ export default async function ValidationDetailPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-xs text-slate-900 break-words hyphens-auto sm:text-sm">
-                        {result.value ?? "—"}
+                      <td className="py-2.5 pr-3 font-mono text-xs text-slate-900 break-words sm:text-sm">
+                        {result.value ? breakableReading(result.value) : "—"}
                         {result.unit && (
                           <span className="text-xs text-slate-500"> {result.unit}</span>
                         )}
@@ -415,7 +424,7 @@ export default async function ValidationDetailPage({
                             {result.units.map((u) => (
                               <span key={u.unitIndex} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700">
                                 <b className="mr-1 text-slate-500">{repetitionLabel(u.unitIndex)}</b>
-                                {u.rawValue}
+                                {u.rawValue ? breakableReading(u.rawValue) : u.rawValue}
                               </span>
                             ))}
                           </span>
