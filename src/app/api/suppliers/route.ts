@@ -6,12 +6,14 @@ import { validateSupplier } from "@/lib/achat-validation";
 import { isoDayOf } from "@/lib/date-only";
 
 /**
- * Suppliers — Phase 6. Operated by the MAGASINIER (ADMIN keeps oversight,
- * as everywhere). Suppliers are archived, never deleted: their invoices are
+ * Suppliers — Phase 6. Operated by the « Achats Fournisseurs » casquette
+ * (lot 9, D3 of 07/12: ACHATS, decoupled from the stock's MAGASINIER;
+ * every account that was MAGASINIER holds both) — ADMIN keeps oversight,
+ * as everywhere. Suppliers are archived, never deleted: their invoices are
  * the lab's payment history.
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { searchParams } = new URL(request.url);
@@ -42,7 +44,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   let body: unknown;

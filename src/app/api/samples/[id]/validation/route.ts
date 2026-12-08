@@ -3,7 +3,8 @@ import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { canTransition } from "@/lib/sample-status";
-import { approvalDispatch } from "@/lib/report-actions";
+import { approvalDispatch, sendsReports } from "@/lib/report-actions";
+import { PRIVILEGE_REFUSALS } from "@/lib/privilege-gates";
 import { reportTechnicianNames } from "@/lib/report-programme";
 import {
   VALIDATION_SAMPLE_SELECT,
@@ -98,6 +99,12 @@ export async function POST(
     // « Valider » or « Valider et envoyer »: read before anything is written.
     const plan = approvalDispatch(body);
     if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
+    // Lot 9 (slice S3): « Valider et envoyer » needs the privilege « Envoyer /
+    // renvoyer les rapports »; without it the panel offers « Valider » only,
+    // and a request asking to send is refused before anything is signed.
+    if (plan.sendReport && !sendsReports(session)) {
+      return NextResponse.json({ error: PRIVILEGE_REFUSALS.ENVOI_RAPPORTS }, { status: 403 });
+    }
     return answer(await approveSample(sample, session, resolved.regulation, plan));
   }
 

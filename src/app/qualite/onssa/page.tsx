@@ -26,8 +26,8 @@ const n = (value: number) => formatDecimal(value, 0);
 /**
  * Lot 3E, N3 — « Rapport ONSSA » (RETOUR-LABO-28-10.md §3.2 and §5): a
  * month's figures as the canevas counts them, what is left out and why, and
- * the Excel in the canevas' layout. The Direction, the administrator and the
- * validateur. Rules: `onssa-report.ts` (hypothèses, à confirmer par R-22).
+ * the Excel in the canevas' layout. The « Qualité & Reporting ONSSA »
+ * casquette and the administrator (`ONSSA_REPORT_ROLES`, lot 9). Rules: `onssa-report.ts` (hypothèses, à confirmer par R-22).
  *
  * Lot 6C, N6: two downloads — the complete canevas of 2026 and the extract of
  * 28/10, the first one chosen by `ONSSA_EXPORT_LAYOUT` — and what section III
@@ -40,7 +40,7 @@ export default async function OnssaReportPage({
   searchParams: Promise<{ mois?: string | string[] }>;
 }) {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  const session = await requireRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireRole("QUALITE", "ADMIN");
   const asked = (await searchParams).mois;
   const requested = typeof asked === "string" ? asked : null;
   const month = onssaMonth(requested) ?? onssaMonth(previousOnssaMonth(new Date()));

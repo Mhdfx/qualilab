@@ -40,6 +40,7 @@ export function ReportActions({
   sent = true,
   sendHere = true,
   compact = false,
+  sendsReports,
 }: {
   sampleId: string;
   /** The report row, for the administrator's « Modifier la conclusion ». */
@@ -56,6 +57,12 @@ export function ReportActions({
   sendHere?: boolean;
   /** One line of small links, for a table row. */
   compact?: boolean;
+  /**
+   * Lot 9 (slice S3): whether this person holds the privilege « Envoyer /
+   * renvoyer les rapports validés par e-mail » — decided by the server from
+   * the session; `role` alone reads the casquettes' standard.
+   */
+  sendsReports: boolean;
 }) {
   const [open, setOpen] = useState<"versions" | "reopen" | "correct" | "conclusion" | null>(null);
   const reopenable = !amendmentPending && canReopen(status, role);
@@ -63,7 +70,7 @@ export function ReportActions({
   // before send — same number, no « annule et remplace » — not amended.
   const mode = reopenMode(sent);
   const pending = pendingReportChange(amendmentPending, sent);
-  const resendable = sendHere && canResendReport(role, status, amendmentPending, sent);
+  const resendable = sendHere && sendsReports && canResendReport(role, status, amendmentPending, sent);
   // Hidden while an amendment is pending: its approval recomputes the
   // conclusion and would drop the correction (the route refuses it too).
   const conclusionEditable = reportId !== undefined && canEditConclusion(role, amendmentPending);

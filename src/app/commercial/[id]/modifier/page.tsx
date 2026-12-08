@@ -1,7 +1,8 @@
 import Link from "@/components/ui/AppLink";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireRole } from "@/lib/auth";
+import { holdsClientRecords } from "@/lib/privilege-gates";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ClientForm } from "@/components/clients/ClientForm";
@@ -15,8 +16,10 @@ export default async function ModifierClientPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireRole("GESTIONNAIRE", "ADMIN");
+  const session = await requireRole("GESTIONNAIRE", "ADMIN");
   const { id } = await params;
+  // Lot 9 (slice S3): « Créer / modifier une fiche client ou un site » (PATCH /api/clients/[id] refuses it too).
+  if (!holdsClientRecords(session)) redirect(`/commercial/${id}`);
 
   const client = await prisma.client.findUnique({
     where: { id },

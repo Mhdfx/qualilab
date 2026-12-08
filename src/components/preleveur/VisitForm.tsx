@@ -200,7 +200,14 @@ const CHIP =
  * give two samples at the laboratory —, and the analyses are optional (V6):
  * the programme sheet fixes them.
  */
-export function VisitForm({ me }: { me: Preleveur }) {
+export function VisitForm({
+  me,
+  canCreateClients = true,
+}: {
+  me: Preleveur;
+  /** Lot 9 (slice S3): « + Nouveau client » / « + Nouveau site » — the privilege « Créer / modifier une fiche client ou un site ». */
+  canCreateClients?: boolean;
+}) {
   const router = useRouter();
   const isMounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
@@ -852,7 +859,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                   excludeIds={NO_EXCLUDED_CLIENTS}
                   selected={client}
                   siteRows
-                  allowCreate={CREATE_IN_THE_FIELD}
+                  allowCreate={canCreateClients ? CREATE_IN_THE_FIELD : undefined}
                   onSelect={(next) => {
                     setClient(next);
                     // « Client — Site » chosen: that site; otherwise the siège.
@@ -864,6 +871,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
                 <SitePicker
                   id="visit-site"
                   client={client}
+                  canCreate={canCreateClients}
                   value={siteId}
                   onChange={setSiteId}
                   onDraftChange={setSitePending}

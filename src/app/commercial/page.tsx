@@ -1,5 +1,6 @@
 import { holdsAny } from "@/lib/capacity";
 import { requireRole } from "@/lib/auth";
+import { holdsClientRecords } from "@/lib/privilege-gates";
 import { Building2, FlaskConical, Send, FileText } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -95,7 +96,7 @@ export default async function CommercialPage() {
         <h2 className="mb-3 text-lg font-semibold text-slate-900">
           Base clients
         </h2>
-        <ClientList clients={clients} />
+        <ClientList clients={clients} canCreate={holdsClientRecords(session)} />
       </section>
     </div>
   );

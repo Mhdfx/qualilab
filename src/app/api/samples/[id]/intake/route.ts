@@ -315,6 +315,6 @@ export async function PATCH(
   return NextResponse.json({
     ...updated,
     parameterIds: updated.parameters.map((p) => p.parameterId),
-    ...(held ? { billing: billingAnswer(held, session.via) } : {}),
+    ...(held ? { billing: billingAnswer(held, session) } : {}),
   });
 }

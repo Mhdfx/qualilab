@@ -122,9 +122,11 @@ describe("POST /api/purchase-invoices/import — « Lignes non reprises » (form
     expect(stubs.audit).not.toHaveBeenCalled();
   });
 
-  it("pins the guard: MAGASINIER and ADMIN, the only one of the route, first in the handler", () => {
+  it("pins the guard: ACHATS and ADMIN, the only one of the route, first in the handler", () => {
+    // Lot 9, D3 of 07/12 (flagged): the purchase journal is the « Achats
+    // Fournisseurs » casquette's — every former magasinier holds it.
     const source = readFileSync(fileURLToPath(new URL("../app/api/purchase-invoices/import/route.ts", import.meta.url)), "utf8");
-    expect(source.match(/requireApiRole\(([^)]*)\)/g)).toEqual(['requireApiRole("MAGASINIER", "ADMIN")']);
+    expect(source.match(/requireApiRole\(([^)]*)\)/g)).toEqual(['requireApiRole("ACHATS", "ADMIN")']);
     const handler = source.slice(source.indexOf("export async function POST"));
     expect(handler.indexOf("requireApiRole")).toBeLessThan(handler.indexOf("format"));
   });

@@ -284,8 +284,11 @@ function depositLine(natures: readonly NatureOption[], previous?: LineDraft): Li
 export function DepositForm({
   thresholds,
   consultationRequired = false,
+  canCreateClients = true,
 }: {
   thresholds: ReceptionThresholds;
+  /** Lot 9 (slice S3): « + Nouveau client » / « + Nouveau site » — the privilege « Créer / modifier une fiche client ou un site ». */
+  canCreateClients?: boolean;
   /** LabSettings.consultationRequired: analysing a non-conform line needs the client's agreement (A9). */
   consultationRequired?: boolean;
 }) {
@@ -955,7 +958,7 @@ export function DepositForm({
                     excludeIds={[]}
                     selected={client}
                     siteRows
-                    allowCreate={CREATE_AT_THE_COUNTER}
+                    allowCreate={canCreateClients ? CREATE_AT_THE_COUNTER : undefined}
                     onSelect={(picked) => {
                       setClient(picked);
                       // « Client — Site » chosen: that site; otherwise the siège.
@@ -972,6 +975,7 @@ export function DepositForm({
                 <SitePicker
                   id="deposit-site"
                   client={client}
+                  canCreate={canCreateClients}
                   value={siteId}
                   onChange={setSiteId}
                   onDraftChange={setSitePending}

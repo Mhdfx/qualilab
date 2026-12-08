@@ -1,6 +1,7 @@
 import { restrictedAs } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { Download, FileText, Search } from "lucide-react";
+import { holdsExports, holdsReportSend } from "@/lib/privilege-gates";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SAMPLE_STATUS_LABELS, SAMPLE_TYPE_LABELS, formatDate } from "@/lib/labels";
@@ -85,7 +86,9 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
   ]);
   const clients = clientRows.map((c) => ({ id: c.id, name: c.archived ? `${c.name} (archivé)` : c.name }));
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-  const canExport = !restrictedAs(session.via, "TECHNICIEN");
+  // Never the bench's; and, lot 9 (slice S3), the person's privilege
+  // « Exporter les journaux et récapitulatifs Excel » (the routes decide again).
+  const canExport = !restrictedAs(session.via, "TECHNICIEN") && holdsExports(session);
   // The roles the report route admits (`REPORT_READ_ROLES`).
   const canReport = canReadReports(session.via);
   // The N° opens the sample where this person works on it (`sampleLinkFor`):
@@ -323,6 +326,7 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
                                 number={number}
                                 amendmentPending={report.amendmentPending}
                                 sent={reportVersionSent(report)}
+                                sendsReports={holdsReportSend(session)}
                               />
                             </>
                           );

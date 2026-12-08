@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { formatDecimal } from "@/lib/labels";
@@ -29,6 +30,9 @@ const DAY = "dd/mm/yyyy";
 export async function GET(request: Request) {
   const session = await requireApiRole("MAGASINIER", "ADMIN");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel ».
+  const notAllowed = privilegeRefusal(session, "EXPORTS");
+  if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
 
   const params = new URL(request.url).searchParams;
   const parsed = stockJournalFilters({

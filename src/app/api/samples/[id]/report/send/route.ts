@@ -23,12 +23,14 @@ export async function POST(
   if (session instanceof NextResponse) return session;
 
   const { id } = await params;
-  if (!sendsReports(session.via)) {
+  // Lot 9 (slice S3): the casquette AND the privilege « Envoyer / renvoyer
+  // les rapports » — the session carries both (`sendsReports`).
+  if (!sendsReports(session)) {
     const report = await prisma.report.findUnique({
       where: { sampleId: id },
       select: { sentAt: true, amendedAt: true, amendmentPending: true },
     });
-    const refusal = reportSendRefusal(session.via, report);
+    const refusal = reportSendRefusal(session, report);
     if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   }
   // The alerts ride along: any batch that failed (or was skipped for lack of

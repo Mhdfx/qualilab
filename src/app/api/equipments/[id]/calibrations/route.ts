@@ -13,7 +13,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireApiRole("QUALITE", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { id } = await params;
@@ -31,7 +31,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireApiRole("QUALITE", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { id } = await params;

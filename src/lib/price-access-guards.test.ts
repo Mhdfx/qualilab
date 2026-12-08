@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { navFor } from "@/components/layout/nav-for-role";
 import { ADVANCE_ROLES, BILLING_ROLES, seesBilling } from "./price-access";
-import { LAB_ROLES, roleAllowed, type Role } from "./roles";
+import { LAB_ROLES, LEGACY_CASQUETTES, roleAllowed, type Role } from "./roles";
 
 /**
  * « Les prix des analyses et les factures : la comptabilité, l'administrateur,
@@ -139,16 +139,16 @@ function isReader(rel: string): boolean {
 const REDACTED_PER_ROLE: Record<string, string[]> = {
   // The responsable des paramètres: no catalogue price in his referential, no invoice number.
   "programmation/[id]/page.tsx": [
-    "loadProgrammeReferential(row, { withPrices: seesBilling(session.via) })",
-    "const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null;",
+    "loadProgrammeReferential(row, { withPrices: seesBilling(session) })",
+    "const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session) : null;",
   ],
-  "api/samples/[id]/programme/route.ts": ["withPrices: seesBilling(session.via),", "...(held ? { billing: billingAnswer(held, session.via) } : {}),"],
+  "api/samples/[id]/programme/route.ts": ["withPrices: seesBilling(session),", "...(held ? { billing: billingAnswer(held, session) } : {}),"],
   // « Corriger la fiche / les analyses »: the réception, the validation desks, the responsable des paramètres.
-  "api/samples/[id]/intake/route.ts": ["...(held ? { billing: billingAnswer(held, session.via) } : {}),"],
+  "api/samples/[id]/intake/route.ts": ["...(held ? { billing: billingAnswer(held, session) } : {}),"],
   // The validateur's « Annuler »: « Déjà facturé : la comptabilité établira un avoir. »
-  "validation/[id]/page.tsx": ["invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null,"],
+  "validation/[id]/page.tsx": ["invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session) : null,"],
   // The réception's « Annuler »: the invoice is read for the administrator's verbs only, then told through `heldInvoiceFor`.
-  "reception/series/[id]/page.tsx": ["heldInvoices(invoiceReadIds(serie.samples, session.via))", "withVerbFacts(serie.samples, held, session.via)"],
+  "reception/series/[id]/page.tsx": ["heldInvoices(invoiceReadIds(serie.samples, session.via))", "withVerbFacts(serie.samples, held, session.via, session)"],
   // A new série: the counter's advance is written on a deposit only (`createSerie`), which the préleveur never makes —
   // his série is always a visit; the answer's select (`serieSelectFor`) carries no advance.
   "api/series/route.ts": [
@@ -157,8 +157,8 @@ const REDACTED_PER_ROLE: Record<string, string[]> = {
   ],
   // The bon de réception: « Avance » for the réception and the billing roles (`ADVANCE_ROLES`), empty for the validateur.
   "api/series/[id]/document/route.ts": [
-    "advanceAmount: seesAdvance(session.via) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,",
-    "advanceMode: seesAdvance(session.via) ? serie.advanceMode : null,",
+    "advanceAmount: seesAdvance(session) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,",
+    "advanceMode: seesAdvance(session) ? serie.advanceMode : null,",
   ],
 };
 
@@ -254,16 +254,32 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
   it("keeps the stock module's supplier invoices to the magasinier and the administrator, pending the owner's decision", () => {
     const stock = handlers.filter((handler) => STOCK_MODULE.some((space) => handler.rel.startsWith(space)) && handler.name !== "metadata");
     expect(stock.length).toBeGreaterThan(5);
+    // Lot 9, D3 of 07/12 — behaviour change by the casquette split, flagged:
+    // the supplier side (suppliers, purchase invoices, échéances, payments)
+    // is the « Achats Fournisseurs » casquette's (ACHATS), the stock the
+    // « Magasinier (Stock) » one's; the shared dashboard, import and
+    // settings admit both. Every former magasinier holds both
+    // (`LEGACY_CASQUETTES.MAGASINIER`): nobody loses anything.
+    const PURCHASES = ["api/purchase-invoices/", "api/suppliers/", "api/purchase-payments/", "magasin/factures", "magasin/fournisseurs", "magasin/paiements"];
+    const STOCK = ["api/stock/", "magasin/stock"];
+    const expected = (rel: string): string[] =>
+      PURCHASES.some((space) => rel.startsWith(space))
+        ? ["ACHATS", "ADMIN"]
+        : STOCK.some((space) => rel.startsWith(space))
+          ? ["MAGASINIER", "ADMIN"]
+          : ["MAGASINIER", "ACHATS", "ADMIN"];
     for (const handler of stock) {
       expect(handler.guards.length, handler.at).toBeGreaterThan(0);
-      // The two roles — or the administrator alone (lot 3D: the settings of
-      // the retenue à la source are the administrator's, `PUT api/stock/settings`).
+      // Its casquette(s) and the administrator — or the administrator alone
+      // (lot 3D: the settings of the retenue à la source are the
+      // administrator's, `PUT api/stock/settings`).
       for (const roles of handler.guards) {
         expect(roles.length, handler.at).toBeGreaterThan(0);
-        expect(roles.every((role) => role === "ADMIN" || role === "MAGASINIER"), handler.at).toBe(true);
-        expect(roles, handler.at).toContain("ADMIN");
+        if (roles.length === 1) expect(roles, handler.at).toEqual(["ADMIN"]);
+        else expect(roles, handler.at).toEqual(expected(handler.rel));
       }
     }
+    expect(LEGACY_CASQUETTES.MAGASINIER).toEqual(["MAGASINIER", "ACHATS"]);
     // Lot 3D — the stock's prices (M5), the purchase journal (M2), the payments and the imports stay inside
     // (lot 6B, M16: the import of the journal's invoices too).
     for (const rel of [
@@ -316,12 +332,13 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       expect(source, rel).toMatch(/(?:clientForRole|siteForRole)\(/);
     }
     const clients = sourceOf("api/clients/route.ts");
-    expect(clients).toContain("clients.map((client) => clientForRole(client, session.via))");
-    expect(clients).toMatch(/clientSearchRows\([^)]*\)\.map\(\(row\) =>\s*clientForRole\(row, session\.via\)/);
-    expect(clients).toContain("clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session.via)");
+    // Lot 9 (slice S3): the helpers take the session — its PRIX privilege.
+    expect(clients).toContain("clients.map((client) => clientForRole(client, session))");
+    expect(clients).toMatch(/clientSearchRows\([^)]*\)\.map\(\(row\) =>\s*clientForRole\(row, session\)/);
+    expect(clients).toContain("clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session)");
     const sites = sourceOf("api/clients/[id]/sites/route.ts");
-    expect(sites).toContain("sites.map((site) => siteForRole(site, session.via))");
-    expect(sites).toContain("NextResponse.json(siteForRole(site, session.via), { status: 201 })");
+    expect(sites).toContain("sites.map((site) => siteForRole(site, session))");
+    expect(sites).toContain("NextResponse.json(siteForRole(site, session), { status: 201 })");
   });
 });
 

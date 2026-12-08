@@ -65,6 +65,7 @@ import { analysesChangedWhileHeld } from "@/lib/billing-hold";
 import { amendedNumber } from "@/lib/report-amendment";
 import { resolveRecipients } from "@/lib/email-recipients";
 import { canResendReport, reportVersionSent } from "@/lib/report-actions";
+import { holdsClientRecords, holdsExports } from "@/lib/privilege-gates";
 import { ResendReportButton } from "@/components/validation/ResendReportButton";
 import { searchConclusions } from "@/lib/sample-search-server";
 import { billingFigures } from "@/components/invoices/invoice-queries";
@@ -89,6 +90,9 @@ export default async function ClientDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireRole("GESTIONNAIRE", "ADMIN");
+  // Lot 9 (slice S3): « Créer / modifier une fiche client ou un site » —
+  // without it the fiche is read-only (the routes refuse it too).
+  const recordsEditable = holdsClientRecords(session);
   // The invoice screen lives in the admin space; the gestionnaire gets the
   // PDF itself (its endpoint admits the role) instead of a silent bounce —
   // and, next to it, the same PDF one line per parameter (Q30).
@@ -266,6 +270,7 @@ export default async function ClientDetailPage({
         title={client.name}
         subtitle={client.contact ?? "Vue d'ensemble de l'activité de ce client."}
         action={
+          recordsEditable && (
           <Link
             href={`/commercial/${client.id}/modifier`}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -273,6 +278,7 @@ export default async function ClientDetailPage({
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Modifier
           </Link>
+          )
         }
       />
 
@@ -427,20 +433,20 @@ export default async function ClientDetailPage({
         </Card>
 
         <div className="space-y-5">
-          <ClientSummary search={summarySearch} rows={summary.rows} total={summary.total} />
+          <ClientSummary search={summarySearch} rows={summary.rows} total={summary.total} canExport={holdsExports(session)} />
 
           <SitesManager
             clientId={client.id}
             clientName={client.name}
             initial={client.sites}
-            canEdit={!client.archived}
+            canEdit={!client.archived && recordsEditable}
             billingClients={activeBillingClients.map(({ id, name }) => ({ id, name }))}
           />
 
           <BillingClientsCard
             clientId={client.id}
             clientName={client.name}
-            canEdit={!client.archived}
+            canEdit={!client.archived && recordsEditable}
             billedFor={client.billedFor}
             billingClients={client.billingClients.map((row) => ({
               ...row,
@@ -532,7 +538,7 @@ export default async function ClientDetailPage({
                             `canResendReport` decides). Its first send is the
                             validation's (28/10, K2). */}
                         {canResendReport(
-                          session.via,
+                          session,
                           sample.status,
                           sample.report.amendmentPending,
                           reportVersionSent(sample.report)
@@ -646,7 +652,7 @@ export default async function ClientDetailPage({
             </Card>
           </section>
 
-          {canMergeClients(session.via) && !client.archived && (
+          {canMergeClients(session.via) && recordsEditable && !client.archived && (
             <ClientMergeActions
               clientId={client.id}
               clientName={client.name}

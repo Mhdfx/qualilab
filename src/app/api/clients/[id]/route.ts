@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import {
@@ -79,6 +80,9 @@ export async function PATCH(
 ) {
   const session = await requireApiRole("GESTIONNAIRE", "ADMIN");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Créer / modifier une fiche client ou un site ».
+  const notAllowed = privilegeRefusal(session, "FICHE_CLIENT");
+  if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
 
   const { id } = await params;
 

@@ -6,12 +6,13 @@ import { calibrationDue } from "@/lib/quality";
 import { validateEquipment } from "@/lib/quality-validation";
 
 /**
- * The equipment register — Phase 7. Quality is the VALIDATEUR's domain;
- * ADMIN keeps oversight as everywhere. Each row is served with its computed
+ * The equipment register — Phase 7. Quality is the « Qualité & Reporting
+ * ONSSA » casquette's domain (QUALITE, lot 9 — every former validateur and
+ * Direction holds it); ADMIN keeps oversight as everywhere. Each row is served with its computed
  * calibration state so every screen judges the schedule identically.
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireApiRole("QUALITE", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { searchParams } = new URL(request.url);
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
+  const session = await requireApiRole("QUALITE", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   let body: unknown;

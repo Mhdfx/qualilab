@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { SERIES_VALIDATION } from "@/lib/lab-proposals";
-import { readSerieSendRequest, serieBatchSummary } from "@/lib/serie-validation";
+import { readSerieSendRequest, serieActionRefusal, serieBatchSummary } from "@/lib/serie-validation";
 import { runSerieSend, serieHeader } from "@/lib/validation-server";
 
 /**
@@ -24,6 +24,9 @@ export async function POST(
 ) {
   const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Envoyer / renvoyer les rapports » too.
+  const refusal = serieActionRefusal("send", session);
+  if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   if (!SERIES_VALIDATION) {
     return NextResponse.json({ error: "L'envoi par série n'est pas activé." }, { status: 404 });
   }
