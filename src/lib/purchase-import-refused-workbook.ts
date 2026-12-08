@@ -40,6 +40,7 @@ export const NON_IMPORTED_ACTIONS: Record<RefusalKind, string> = {
   "a-trancher": "Choisir la ligne à garder (ou confirmer deux factures distinctes)",
   fournisseur: "Corriger le fichier : indiquer le fournisseur",
   date: "Corriger le fichier : indiquer la date de la facture",
+  "date-futur": "Corriger le fichier : la date de la facture est postérieure à aujourd'hui",
   montant: "Corriger le fichier : indiquer le montant",
   "ht-tva-ttc": "Corriger le fichier : HT + TVA doit égaler le TTC",
   "sans-numero": "Corriger le fichier : indiquer le numéro de facture",
