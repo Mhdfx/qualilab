@@ -321,3 +321,65 @@ the same préleveur could both pass the null check (last write wins, both journa
 hit the connection-pool timeout twice while browser crawls ran in parallel. Re-run alone three
 times at the integration (08/12, nothing else on the DB): **7/7, 7/7, 7/7** (≈ 6.5 s each) — green
 and stable; the timeouts were load, not a defect.
+
+## 9. Integration with the multi-casquettes system (08/12, after the outage)
+
+Both workflows were cut by the internet outage (~10:21–11:00) during their last agent; everything
+they had committed was intact. Before the merge:
+
+- **This branch:** the recheck's docs (DEPLOY « Lot 9 », HANDOFF, §6–§8 here) completed and
+  committed in `efc3469`; `report-number.race.test.ts` re-run alone 3 times, 7/7 each.
+- **`lot9-roles`** (worktree `qualilab-lot9-roles`): the closing's docs (ROLES-MULTI-CASQUETTES.md
+  §10 « as built », HANDOFF, DEPLOY « Lot 9 — multi-casquettes ») committed in `e85d151`. Every
+  BLOCKING / MAJOR finding of its 4 testers and 2 hostile reviewers was already fixed in `0ca4285`
+  (stale rows after a rollback → stamp `habilitationsRole`; journal naming the account; Technicien
+  + Préleveur client search; lock + journal inside the transaction; Better Auth admin endpoints
+  closed), `4acbefb` and `6f87210`; nothing open above minor.
+- Leftover servers stopped: 3305 (roles build, PID 43716) and 3308 (the compat tester's reference
+  copy of master in `C:\laragon\www\qualilab-l9-compat-base`, PID 44344). 3290 had already been
+  stopped by the recheck.
+
+**Merge `74e99a2`** « Lot 9 : intégration du système Multi-casquettes » (`--no-ff`). 17 files in
+conflict, each resolved keeping both intents:
+
+| File | Resolution |
+|---|---|
+| `sample-select.ts`, `serie-select.ts` | the selects take `via`; field view when the préleveur restricts, **office view while every admitting casquette is COMPTABLE, GESTIONNAIRE or PRELEVEUR** (`OFFICE_VIEW_ROLES`, `holdsOnly`), lab view otherwise — single roles exactly as before; 10 multi-casquette cases added to `sample-select-office.test.ts` |
+| `audit-journal-filters.ts`, `admin/journal/page.tsx` | roles' « Compte : nom (identifiant) » and lookup by id / identifier / exact name + `USER_ROLES_CHANGED` / `USER_PRIVILEGES_CHANGED` lines; the sweep's before → after of a one-field change (`entryChange`: a pre-lot-9 `USER_ROLE_CHANGED`, the denomination) and `username` as last reference |
+| `UsersManager.tsx` | roles' « Modifier les habilitations » editor replaces the role list (the sweep's « Appliquer le rôle » panel became an amber line before « Enregistrer » when Administrateur or Direction is newly ticked); the sweep's « Désactiver » confirmation, error shown in the account's row, name `maxLength` 191 kept |
+| `api/admin/users/route.ts` | roles' creation (casquettes, disabled until written) + the sweep's name length and `passwordRuleError` |
+| `DashboardShell.tsx`, `Sidebar.tsx` | the sweep's focus trap (`useModalFocus`) + roles' « Tous mes espaces » filter; close button 44 px with focus ring |
+| `VisitForm.tsx`, `ClientPicker.tsx`, `preleveur/visites/[id]/page.tsx` | the sweep's `visitPayload()` and `id="visit-client"` + roles' space header and `espace="preleveur"`; paper-protocol count + photos read by `via` |
+| `magasin/page.tsx`, `magasin/paiements/page.tsx`, `ClientSummary.tsx`, `commercial/[id]/page.tsx` | roles' Achats / Stock split and EXPORTS privilege + the sweep's 44 px targets up to `lg` |
+| `DEPLOY.md`, `HANDOFF.md` | both entries kept; DEPLOY « Lot 9 » rewritten as **one ordered procedure** (checks, restore point `v1.14-avant-lot9` + `qualilab_avant-lot9.sql.gz`, the 2 migrations, the roles data-check SQL before / after, recette per demo account, rollback) |
+
+Two tests adapted to the merge (no behaviour change): the lot 9 route tests' sessions carry
+`roles` / `via`; the source check of `<ClientPicker … espace="preleveur">` allows the `id` prop.
+
+### Gates (merge `74e99a2`)
+
+| Gate | Result |
+|---|---|
+| `npx prisma generate` + `prisma migrate deploy` (local DB) | OK, **63 migrations**, none pending (the 2 lot 9 ones were applied by the roles build) |
+| `npx tsc --noEmit -p .` | 0 errors |
+| `npx eslint .` | **0 problems in tracked code** (`src`, `prisma`, `scripts`, configs); the 446 reported (15 errors, 431 warnings) are all in the git-ignored `.ui-tests/` (436) and `backups/` (10) |
+| `npx vitest run` | **270 files, 4 755 tests passed**, 0 failed |
+| `npm run build` | OK (next 16.4.6) |
+| `npm run scan:labo -- --range 2419a65..HEAD` | 0 lab values (571 texts, 588 numbers compared) |
+
+### Local state for the regression run and the review
+
+- Server **running**: http://localhost:3290, production build of `74e99a2` (the docs commit after it
+  changes no code), PID in `.ui-tests/l9-final-server.json` (stop: `taskkill /PID <parentCmdPid> /T /F`).
+  Smoke: `/login` 200, `/api/health` ok; admin `/api/admin/users` 389 rows with `roles` and
+  `createdAt`; `commercial1` `/api/samples` without `technician`, admin and `tech1` with it.
+- 2 local accounts read « désynchronisé » (role COMPTABLE, rows ACHATS + MAGASINIER, disabled):
+  written by the old-code server that shared this database during the roles build — expected
+  locally, none on production.
+- The regression run must include the interrupted Android / iPhone compat re-run:
+  `l9-roles-compat-{0..6}`, plus `l9-roles-locks-*`, `l9-roles-matrix-*`, `l9-roles-mobile-*`, the
+  sweep's `l9-*` scripts and TESTPLAN §0. `l9-roles-compat-*` compare with a reference master
+  server on **3308** (`C:\laragon\www\qualilab-l9-compat-base`, `next start -p 3308`, see its tester
+  notes) — stopped here, to be restarted for that run. Expected differences vs master now include
+  the sweep's (GESTIONNAIRE without bench fields, 44 px targets, confirmations), not only the
+  casquettes'.
