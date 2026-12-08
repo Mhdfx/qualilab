@@ -134,7 +134,20 @@ export function SampleTable({
                     } ${selectedId === sample.id ? "bg-brand-light/60" : ""}`}
                   >
                     <td className="px-5 py-4">
-                      <span className="font-mono font-semibold text-brand">{sample.code}</span>
+                      {onSelect ? (
+                        // The row opens with the mouse; this button opens it
+                        // with the keyboard (Tab, Entrée) — its click reaches
+                        // the row's (lot 9).
+                        <button
+                          type="button"
+                          aria-label={`Ouvrir le détail du prélèvement ${sample.code}`}
+                          className="rounded font-mono font-semibold text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                        >
+                          {sample.code}
+                        </button>
+                      ) : (
+                        <span className="font-mono font-semibold text-brand">{sample.code}</span>
+                      )}
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-800">
                       {sample.client.name}

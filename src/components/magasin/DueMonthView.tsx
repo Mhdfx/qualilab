@@ -178,7 +178,7 @@ export function DueMonthView({
                               setPaying(paying === invoice.id ? null : invoice.id);
                             }}
                             aria-expanded={paying === invoice.id}
-                            className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[36px]"
+                            className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[36px]"
                           >
                             <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                             Enregistrer un paiement

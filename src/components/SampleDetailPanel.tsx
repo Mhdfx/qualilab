@@ -1,4 +1,8 @@
+"use client";
+
+import { useId, useRef } from "react";
 import type { SampleRow } from "./SampleTable";
+import { useModalFocus } from "@/components/ui/modal-focus";
 import { formatDateTime } from "@/lib/labels";
 import { UNDECLARED_SAMPLING, declaredSampledAt } from "@/lib/sample-search";
 import { SampleStatusTimeline } from "./SampleStatusTimeline";
@@ -11,6 +15,11 @@ type SampleDetailPanelProps = {
 };
 
 export function SampleDetailPanel({ sample, onClose }: SampleDetailPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  // Lot 9: the focus enters the panel, Échap closes it and the focus goes
+  // back to the row that opened it.
+  useModalFocus(panelRef, sample !== null, onClose);
   if (!sample) return null;
   // « Non déclarée » for a deposit without a declared sampling time: its
   // `sampledAt` is the instant it was entered, no sampling (R6 / C5).
@@ -19,18 +28,21 @@ export function SampleDetailPanel({ sample, onClose }: SampleDetailPanelProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:justify-end sm:p-6">
       <div
+        ref={panelRef}
+        aria-labelledby={titleId}
         className="safe-bottom max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-2xl ring-1 ring-slate-200/60 sm:max-h-full sm:h-full sm:max-w-md sm:rounded-2xl"
         role="dialog"
         aria-modal="true"
       >
         <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-brand-light/50 to-white px-4 py-4 sm:px-6">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+          <h2 id={titleId}>
+            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">
               Détail prélèvement
-            </p>
-            <p className="font-mono text-lg font-bold text-brand">{sample.code}</p>
-          </div>
+            </span>{" "}
+            <span className="block font-mono text-lg font-bold text-brand">{sample.code}</span>
+          </h2>
           <button
+            type="button"
             onClick={onClose}
             className="min-h-[44px] min-w-[44px] rounded-xl px-3 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-100"
           >

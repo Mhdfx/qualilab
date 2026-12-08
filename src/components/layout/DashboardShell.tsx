@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
 import { LogOut, Menu } from "lucide-react";
@@ -10,6 +10,10 @@ import { authClient } from "@/lib/auth-client";
 import { idleTimeoutFor } from "@/lib/idle-policy";
 import { PORTAL_ROLE, type Role } from "@/lib/roles";
 import { IdleLogout } from "./IdleLogout";
+import { useModalFocus } from "@/components/ui/modal-focus";
+
+/** The phone menu's drawer: `aria-controls` of the button that opens it. */
+const DRAWER_ID = "menu-mobile";
 
 type DashboardShellProps = {
   children: React.ReactNode;
@@ -44,6 +48,12 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMobileOpen(false), []);
+  // Lot 9: the focus goes into the drawer, Tab stays there, Échap closes it
+  // and the focus comes back to « Ouvrir le menu » — the page behind the
+  // veil is out of reach, the keyboard's too.
+  useModalFocus(drawerRef, mobileOpen, closeMenu);
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -51,13 +61,8 @@ export function DashboardShell({
       return;
     }
     document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
-      window.removeEventListener("keydown", onKey);
     };
   }, [mobileOpen]);
 
@@ -97,12 +102,19 @@ export function DashboardShell({
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="absolute inset-y-0 left-0 z-50 w-[min(100vw-2rem,16rem)] shadow-2xl">
+          <div
+            ref={drawerRef}
+            id={DRAWER_ID}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            className="absolute inset-y-0 left-0 z-50 w-[min(100vw-2rem,16rem)] shadow-2xl"
+          >
             <Sidebar
               sections={navSections}
               roleLabel={roleLabel}
-              onNavigate={() => setMobileOpen(false)}
-              onClose={() => setMobileOpen(false)}
+              onNavigate={closeMenu}
+              onClose={closeMenu}
             />
           </div>
         </div>
@@ -114,10 +126,12 @@ export function DashboardShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="shrink-0 rounded-xl p-2.5 text-slate-600 transition hover:bg-slate-100 lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 lg:hidden"
               aria-label="Ouvrir le menu"
+              aria-expanded={mobileOpen}
+              aria-controls={DRAWER_ID}
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <AccountLink
               href={accountHref}

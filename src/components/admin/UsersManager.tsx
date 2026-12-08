@@ -21,6 +21,14 @@ import { Card } from "@/components/ui/Card";
 import { ASSIGNABLE_ROLES, PORTAL_ROLE, ROLE_LABELS, roleFunction, roleHint, type Role } from "@/lib/roles";
 import { viewHref } from "@/lib/dashboard-view";
 import { DOCUMENT_NAME_MAX, defaultDocumentName, userDocumentName } from "@/lib/document-name";
+import {
+  disableConfirmation,
+  elevatedRoleWarning,
+  grantsElevatedRole,
+  roleChangeSummary,
+} from "@/lib/account-confirmations";
+import { USER_NAME_MAX_LENGTH } from "@/lib/portal-access";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 
 /** The client of a « Client (portail) » account (PORTAIL.md §1). */
 export type UserClient = {
@@ -110,7 +118,16 @@ export function UsersManager({
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  // A refusal of the creation (shown above the list, beside its form) or of
+  // one account's action (`rowId`: shown in that account's row, where the
+  // form that was sent is — lot 9: the list holds 200 accounts and a message
+  // above it was off-screen).
+  const [error, setErrorState] = useState<{ message: string; rowId: string | null }>({ message: "", rowId: null });
+  const setError = (message: string, rowId: string | null = null) => setErrorState({ message, rowId });
+  // The role chosen in a row's list, not applied yet: a role changes the
+  // person's rights and closes their sessions, so it waits for « Appliquer »
+  // (lot 9 — an arrow key on the closed list used to save a new role).
+  const [pendingRole, setPendingRole] = useState<{ id: string; role: string } | null>(null);
   // The account just taken off the bench with samples still taken there.
   const [benchWarning, setBenchWarning] = useState<{ name: string; message: string } | null>(null);
   const [resetFor, setResetFor] = useState<string | null>(null);
@@ -124,7 +141,7 @@ export function UsersManager({
   async function patch(id: string, body: Record<string, unknown>, tag: string) {
     if (busy) return;
     setBusy(tag);
-    setError("");
+    setError("", id);
     setBenchWarning(null);
     try {
       const response = await fetch(`/api/admin/users/${id}`, {
@@ -134,7 +151,7 @@ export function UsersManager({
       });
       const data = await response.json();
       if (!response.ok) {
-        setError(data.error ?? "Action impossible.");
+        setError(data.error ?? "Action impossible.", id);
         return false;
       }
       // Saved — but the account still holds samples at the bench.
@@ -145,11 +162,20 @@ export function UsersManager({
       router.refresh();
       return true;
     } catch {
-      setError("Une erreur réseau est survenue. Réessayez.");
+      setError("Une erreur réseau est survenue. Réessayez.", id);
       return false;
     } finally {
       setBusy(null);
     }
+  }
+
+  /**
+   * « Désactiver » closes the person's sessions at once: asked first, with
+   * the account named (lot 9). « Réactiver » gives access back: not asked.
+   */
+  function toggleBan(user: UserRow) {
+    if (!user.banned && !window.confirm(disableConfirmation(user))) return;
+    void patch(user.id, { banned: !user.banned }, `ban-${user.id}`);
   }
 
   return (
@@ -169,9 +195,9 @@ export function UsersManager({
         </button>
       </div>
 
-      {error && (
+      {error.message && error.rowId === null && (
         <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
+          {error.message}
         </p>
       )}
 
@@ -211,7 +237,7 @@ export function UsersManager({
             setCreating(false);
             router.refresh();
           }}
-          onError={setError}
+          onError={(message) => setError(message)}
         />
       )}
 
@@ -228,6 +254,8 @@ export function UsersManager({
             // préleveur's — and any one typed — is read under the name.
             const customDocumentName = user.documentName?.trim() || null;
             const showDocumentName = !isPortal && (user.role === "PRELEVEUR" || customDocumentName !== null);
+            const pending = pendingRole?.id === user.id ? pendingRole.role : null;
+            const rowError = error.rowId === user.id ? error.message : "";
             return (
               <li key={user.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -297,20 +325,29 @@ export function UsersManager({
                     </label>
                     <select
                       id={`role-${user.id}`}
-                      value={user.role ?? ""}
+                      value={pending ?? user.role ?? ""}
                       aria-describedby={duty ? `role-duty-${user.id}` : undefined}
                       disabled={isSelf || !!busy}
                       onChange={(event) => {
                         const next = event.target.value;
-                        // A portal account needs its client first (PORTAIL.md §1).
+                        // Back on the current role: nothing to apply.
+                        if (next === user.role) {
+                          setPendingRole(null);
+                          if (clientFor === user.id && !isPortal) setClientFor(null);
+                          return;
+                        }
+                        // A portal account needs its client first (PORTAIL.md §1):
+                        // choosing it is the confirmation.
                         if (next === PORTAL_ROLE) {
+                          setPendingRole({ id: user.id, role: next });
                           setClientFor(user.id);
                           return;
                         }
-                        setClientFor(null);
-                        patch(user.id, { role: next }, `role-${user.id}`);
+                        if (clientFor === user.id) setClientFor(null);
+                        // Nothing is saved yet: « Appliquer » below does it.
+                        setPendingRole({ id: user.id, role: next });
                       }}
-                      className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-400"
+                      className="min-h-[44px] lg:min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-700 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50 disabled:text-slate-400"
                     >
                       {ASSIGNABLE_ROLES.map((role) => (
                         <option key={role} value={role}>
@@ -324,7 +361,7 @@ export function UsersManager({
                         type="button"
                         disabled={isSelf || !!busy}
                         onClick={() => setClientFor(clientFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                        className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
                       >
                         <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Client
@@ -338,7 +375,7 @@ export function UsersManager({
                         disabled={!!busy}
                         aria-expanded={documentNameFor === user.id}
                         onClick={() => setDocumentNameFor(documentNameFor === user.id ? null : user.id)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                        className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
                       >
                         <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                         Dénomination
@@ -349,7 +386,7 @@ export function UsersManager({
                       type="button"
                       disabled={isSelf || !!busy}
                       onClick={() => setResetFor(resetFor === user.id ? null : user.id)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                      className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
                     >
                       <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                       Mot de passe
@@ -358,10 +395,8 @@ export function UsersManager({
                     <button
                       type="button"
                       disabled={isSelf || !!busy}
-                      onClick={() =>
-                        patch(user.id, { banned: !user.banned }, `ban-${user.id}`)
-                      }
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 ${
+                      onClick={() => toggleBan(user)}
+                      className={`inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 ${
                         user.banned
                           ? "text-emerald-700 hover:bg-emerald-50"
                           : "text-rose-600 hover:bg-rose-50"
@@ -382,6 +417,19 @@ export function UsersManager({
                   </div>
                 </div>
 
+                {pending && pending !== PORTAL_ROLE && (
+                  <RoleChangeConfirm
+                    user={user}
+                    next={pending}
+                    saving={busy === `role-${user.id}`}
+                    onApply={async () => {
+                      const ok = await patch(user.id, { role: pending }, `role-${user.id}`);
+                      if (ok) setPendingRole(null);
+                    }}
+                    onCancel={() => setPendingRole(null)}
+                  />
+                )}
+
                 {clientFor === user.id && (
                   <div className="mt-3 rounded-xl bg-slate-50 p-3">
                     <p className="mb-2 text-xs text-slate-600">
@@ -399,13 +447,19 @@ export function UsersManager({
                           isPortal ? { clientId: picked.id } : { role: PORTAL_ROLE, clientId: picked.id },
                           `client-${user.id}`
                         );
-                        if (ok) setClientFor(null);
+                        if (ok) {
+                          setClientFor(null);
+                          setPendingRole(null);
+                        }
                       }}
                     />
                     <button
                       type="button"
-                      onClick={() => setClientFor(null)}
-                      className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+                      onClick={() => {
+                        setClientFor(null);
+                        if (pending === PORTAL_ROLE) setPendingRole(null);
+                      }}
+                      className="mt-2 inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                       Annuler
@@ -436,11 +490,69 @@ export function UsersManager({
                     onCancel={() => setResetFor(null)}
                   />
                 )}
+
+                <InlineAlert message={rowError} className="mt-3" />
               </li>
             );
           })}
         </ul>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * The role chosen in a row's list, waiting for « Appliquer » (lot 9): the
+ * old and the new role named, the sessions said to close, and a second line
+ * when the change grants the administration or the Direction.
+ */
+function RoleChangeConfirm({
+  user,
+  next,
+  saving,
+  onApply,
+  onCancel,
+}: {
+  user: UserRow;
+  next: string;
+  saving: boolean;
+  onApply: () => void;
+  onCancel: () => void;
+}) {
+  const elevated = grantsElevatedRole(user.role, next);
+  return (
+    <div
+      role="group"
+      aria-label={`Changer le rôle de ${user.name}`}
+      className={`mt-3 flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm ${
+        elevated ? "border-amber-300 bg-amber-50 text-amber-900" : "border-slate-200 bg-slate-50 text-slate-700"
+      }`}
+    >
+      <div className="min-w-[220px] flex-1">
+        <p className="font-medium">{roleChangeSummary(user, user.role, next)}</p>
+        <p className="mt-0.5 text-xs">
+          Ses droits changent et ses sessions ouvertes seront fermées.
+          {elevated && <> {elevatedRoleWarning(next)}</>}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onApply}
+        disabled={saving}
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+      >
+        <Check className="h-4 w-4" aria-hidden="true" />
+        {saving ? "Application…" : "Appliquer le rôle"}
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={saving}
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+        Annuler
+      </button>
     </div>
   );
 }
@@ -503,7 +615,7 @@ function CreateUserForm({
         Nouveau compte
       </h2>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="u-name" label="Nom complet" value={name} onChange={setName} />
+        <Field id="u-name" label="Nom complet" value={name} onChange={setName} maxLength={USER_NAME_MAX_LENGTH} />
         <Field
           id="u-username"
           label="Identifiant"
@@ -528,7 +640,7 @@ function CreateUserForm({
             value={role}
             onChange={(event) => setRole(event.target.value)}
             aria-describedby={describedBy || undefined}
-            className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            className="mt-1 min-h-[44px] lg:min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           >
             {ASSIGNABLE_ROLES.map((r) => (
               <option key={r} value={r}>
@@ -564,7 +676,7 @@ function CreateUserForm({
           type="button"
           onClick={save}
           disabled={saving}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+          className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
         >
           <Check className="h-4 w-4" aria-hidden="true" />
           {saving ? "Création…" : "Créer le compte"}
@@ -617,7 +729,7 @@ function DocumentNameForm({
           onChange={(event) => setValue(event.target.value)}
           aria-describedby={`${id}-hint`}
           autoComplete="off"
-          className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          className="mt-1 min-h-[44px] lg:min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
         />
         <p id={`${id}-hint`} className="mt-0.5 text-[11px] text-slate-500">
           Imprimée sur le rapport (« Préleveur ») et le protocole de prélèvement. Laissez vide pour la
@@ -627,7 +739,7 @@ function DocumentNameForm({
       <button
         type="submit"
         disabled={saving}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         {saving ? "Enregistrement…" : "Enregistrer"}
@@ -635,7 +747,7 @@ function DocumentNameForm({
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         Annuler
@@ -668,7 +780,7 @@ function ResetPasswordForm({
       <button
         type="button"
         onClick={() => onSubmit(password)}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg bg-brand px-3.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         Réinitialiser
@@ -676,7 +788,7 @@ function ResetPasswordForm({
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+        className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         Annuler
@@ -692,6 +804,7 @@ function Field({
   onChange,
   type = "text",
   hint,
+  maxLength,
 }: {
   id: string;
   label: string;
@@ -699,6 +812,7 @@ function Field({
   onChange: (value: string) => void;
   type?: string;
   hint?: string;
+  maxLength?: number;
 }) {
   return (
     <div>
@@ -710,8 +824,9 @@ function Field({
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        maxLength={maxLength}
         autoComplete="new-password"
-        className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+        className="mt-1 min-h-[44px] lg:min-h-[38px] w-full rounded-lg border border-slate-300 px-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
       {hint && <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p>}
     </div>
@@ -796,7 +911,7 @@ function ClientPicker({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Rechercher un client (nom ou ICE)…"
           autoComplete="off"
-          className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+          className="min-h-[44px] lg:min-h-[38px] w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
         />
       </div>
       <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white" aria-live="polite">

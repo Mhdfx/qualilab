@@ -4,6 +4,7 @@ import {
   isBanActive,
   PORTAL_REFUSAL_MESSAGES,
   checkPasswordChange,
+  passwordRuleError,
   isClientClosed,
   portalAccess,
   passwordErrorMessage,
@@ -129,6 +130,22 @@ describe("checkPasswordChange", () => {
     });
     expect(checkPasswordChange(null)).toMatchObject({ ok: false });
   });
+  it("refuses a password made of spaces only, or short once its edge spaces are removed (lot 9)", () => {
+    expect(checkPasswordChange({ currentPassword: "ancien-mdp", newPassword: " ".repeat(8), confirmPassword: " ".repeat(8) })).toEqual({
+      ok: false,
+      error: "Le nouveau mot de passe ne peut pas être composé uniquement d'espaces.",
+    });
+    expect(checkPasswordChange({ currentPassword: "ancien-mdp", newPassword: "a       " })).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/8 caractères/),
+    });
+    // Spaces inside a passphrase are kept, and so is the value as typed.
+    expect(checkPasswordChange({ currentPassword: "ancien-mdp", newPassword: " mon chat " })).toEqual({
+      ok: true,
+      currentPassword: "ancien-mdp",
+      newPassword: " mon chat ",
+    });
+  });
   it("translates Better Auth's codes", () => {
     expect(passwordErrorMessage("INVALID_PASSWORD")).toBe("Le mot de passe actuel est incorrect.");
     expect(passwordErrorMessage(undefined)).toMatch(/Réessayez/);
@@ -179,5 +196,20 @@ describe("accountChangeClosesSessions — PATCH /api/admin/users/[id]", () => {
     expect(accountChangeClosesSessions(lab, lab, { banned: false, passwordReset: false })).toBe(false);
     expect(accountChangeClosesSessions(lab, { role: "VALIDATEUR", clientId: null }, { passwordReset: false })).toBe(false);
     expect(accountChangeClosesSessions(portal, portal, { passwordReset: false })).toBe(false);
+  });
+});
+
+describe("passwordRuleError (administrator's creation and reset, lot 9)", () => {
+  it("accepts 8 characters and more", () => {
+    expect(passwordRuleError("nouveau-mdp")).toBeNull();
+    expect(passwordRuleError("x".repeat(128))).toBeNull();
+  });
+  it("refuses empty, spaces only, too short without the edge spaces, too long, not a string", () => {
+    expect(passwordRuleError("")).toBe("Le mot de passe doit faire au moins 8 caractères.");
+    expect(passwordRuleError(" ".repeat(8))).toBe("Le mot de passe ne peut pas être composé uniquement d'espaces.");
+    expect(passwordRuleError("								")).toMatch(/uniquement d'espaces/);
+    expect(passwordRuleError("  abc   ")).toMatch(/au moins 8 caractères/);
+    expect(passwordRuleError("x".repeat(129))).toMatch(/128 caractères/);
+    expect(passwordRuleError(12345678)).toMatch(/au moins 8 caractères/);
   });
 });

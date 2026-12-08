@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { History, Thermometer } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatDayTime, formatDecimal } from "@/lib/labels";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 /**
  * The daily readings board: one card per monitored equipment, quick entry,
  * immediate in/out-of-range verdict. The verdict comes from the server —
@@ -51,16 +52,12 @@ export function TemperatureBoard({ equipments }: { equipments: MonitoredEquipmen
 /**
  * Each card says its own refusal under its own field (lot 9): a board-wide
  * message at the top of the page stayed out of sight on a phone, the card
- * typed in being several screens below it.
+ * typed in being several screens below it. InlineAlert brings it into view.
  */
 function EquipmentTempCard({ equipment }: { equipment: MonitoredEquipment }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const errorId = `temperature-error-${equipment.id}`;
-  // The refusal renders under the field, possibly below the fold: bring it in.
-  useEffect(() => {
-    if (error) document.getElementById(errorId)?.scrollIntoView({ block: "nearest" });
-  }, [error, errorId]);
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -172,11 +169,7 @@ function EquipmentTempCard({ equipment }: { equipment: MonitoredEquipment }) {
         </button>
       </div>
 
-      {error && (
-        <p id={errorId} role="alert" className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
-      )}
+      <InlineAlert message={error} id={errorId} className="mt-2" />
 
       {showHistory && <ReadingHistory equipmentId={equipment.id} refreshKey={historyTick} />}
     </Card>

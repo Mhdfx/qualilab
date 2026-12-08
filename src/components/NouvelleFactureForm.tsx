@@ -384,10 +384,10 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
         <Card className="p-5 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="section-title">
-                <FileText className="h-4 w-4" />
+              <h2 className="section-title">
+                <FileText className="h-4 w-4" aria-hidden="true" />
                 Prestations
-              </h3>
+              </h2>
               {/* Always once a client is chosen (audit 06/12): the first own price was reachable by its address only. */}
               {clientId && (
                 <Link

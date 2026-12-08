@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Award, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { EIL_STATUSES, type EilStatusValue } from "@/lib/quality-validation";
+import { EIL_STATUSES, eilVerdictAllowed, type EilStatusValue } from "@/lib/quality-validation";
 import { formatDayShort } from "@/lib/labels";
 import { withStatuses } from "@/lib/management-views";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 
 /** EIL campaigns — the proficiency-testing register an auditor asks for. */
 
@@ -53,7 +54,6 @@ export function EilManager({
   const [campaigns, setCampaigns] = useState(initialCampaigns);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   const reload = useCallback(async () => {
     const response = await fetch("/api/eil");
@@ -84,14 +84,7 @@ export function EilManager({
             setCreating(false);
             reload();
           }}
-          onError={setError}
         />
-      )}
-
-      {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
       )}
 
       {visible.length === 0 ? (
@@ -135,7 +128,7 @@ export function EilManager({
                   <button
                     type="button"
                     onClick={() => setEditing(editing === campaign.id ? null : campaign.id)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-[44px] lg:min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Mettre à jour
@@ -149,7 +142,6 @@ export function EilManager({
                         setEditing(null);
                         reload();
                       }}
-                      onError={setError}
                     />
                   </div>
                 )}
@@ -162,15 +154,19 @@ export function EilManager({
   );
 }
 
+/**
+ * One campaign's form. Its refusal is shown under its own button (lot 9: in
+ * a long register, a message above the list was off-screen). The verdict
+ * opens only once the results are in (`eilVerdictAllowed`, the server's rule).
+ */
 function EilForm({
   campaign,
   onDone,
-  onError,
 }: {
   campaign?: EilRow;
   onDone: () => void;
-  onError: (message: string) => void;
 }) {
+  const [error, onError] = useState("");
   const [values, setValues] = useState({
     name: campaign?.name ?? "",
     organizer: campaign?.organizer ?? "",
@@ -185,12 +181,14 @@ function EilForm({
     campaign?.satisfactory ?? null
   );
   const [saving, setSaving] = useState(false);
+  const formId = useId();
 
   function set(field: keyof typeof values) {
     return (
       event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
     ) => setValues((current) => ({ ...current, [field]: event.target.value }));
   }
+  const verdictOpen = eilVerdictAllowed(values.status);
 
   async function save() {
     if (saving) return;
@@ -202,7 +200,8 @@ function EilForm({
         {
           method: campaign ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...values, satisfactory }),
+          // No results yet, no verdict: what the list showed is not sent.
+          body: JSON.stringify({ ...values, satisfactory: verdictOpen ? satisfactory : null }),
         }
       );
       const data = await response.json();
@@ -258,7 +257,9 @@ function EilForm({
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Verdict</span>
           <select
-            value={satisfactory === null ? "" : satisfactory ? "oui" : "non"}
+            value={!verdictOpen || satisfactory === null ? "" : satisfactory ? "oui" : "non"}
+            disabled={!verdictOpen}
+            aria-describedby={verdictOpen ? undefined : `${formId}-verdict-hint`}
             onChange={(event) =>
               setSatisfactory(
                 event.target.value === "" ? null : event.target.value === "oui"
@@ -270,16 +271,22 @@ function EilForm({
             <option value="oui">Satisfaisant</option>
             <option value="non">Non satisfaisant</option>
           </select>
+          {!verdictOpen && (
+            <span id={`${formId}-verdict-hint`} className="mt-1 block text-xs text-slate-500">
+              Une fois les résultats reçus.
+            </span>
+          )}
         </label>
       </div>
       <button
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
       >
         {saving ? "Enregistrement…" : campaign ? "Enregistrer" : "Créer la campagne"}
       </button>
+      <InlineAlert message={error} className="mt-3" />
     </Card>
   );
 }

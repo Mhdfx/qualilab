@@ -54,6 +54,16 @@ function text(v: unknown, max = 191) {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+/** A family's name (`ProductType.name`, VARCHAR(191)). */
+export const PRODUCT_TYPE_NAME_MAX = 191;
+/** A criterion's unit (« ufc/g », « /25g »): short by nature. */
+export const CRITERION_UNIT_MAX = 40;
+
+/** A typed text, trimmed — without cutting it: a value over its column is refused, never shortened (lot 9). */
+function fullText(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
 /**
  * A product family as typed in the catalogue screens. With a type d'analyse
  * (`natureId`, one of `natures`, active), the domain is the nature's — the
@@ -63,8 +73,13 @@ function text(v: unknown, max = 191) {
  */
 export function validateProductType(raw: unknown, natures: readonly ProductTypeNature[] = []): Ok<CleanProductType> | Fail {
   const input = (raw ?? {}) as Record<string, unknown>;
-  const name = text(input.name).replace(/\s+/g, " ");
+  const name = fullText(input.name).replace(/\s+/g, " ");
   if (!name) return { ok: false, error: "Le nom de la famille est obligatoire." };
+  // Lot 9: a longer name was cut at 191 characters without a word, and the
+  // duplicate check then ran on the cut name.
+  if (name.length > PRODUCT_TYPE_NAME_MAX) {
+    return { ok: false, error: `Le nom de la famille est trop long (${PRODUCT_TYPE_NAME_MAX} caractères max).` };
+  }
 
   let natureId: string | null = null;
   let family: Family = FAMILIES.includes(input.family as Family) ? (input.family as Family) : "MICRO";
@@ -184,6 +199,10 @@ export function validateCriterion(raw: unknown, row = 0): Ok<CleanCriterion> | F
     if (!Number.isInteger(c) || c < 0 || c > cMax) return fail(n === 1 ? `c doit être un entier entre 0 et ${cMax}.` : "c doit être un entier entre 0 et n − 1.");
   }
 
+  // Lot 9: refused, no longer cut at 40 characters without a word.
+  const unit = fullText(input.unit);
+  if (unit.length > CRITERION_UNIT_MAX) return fail(`l'unité est trop longue (${CRITERION_UNIT_MAX} caractères max).`);
+
   const mKind = KINDS.includes(input.mKind as LimitKind) ? (input.mKind as LimitKind) : "VALUE";
   const m = limit(input.m);
   const bigM = limit(input.bigM);
@@ -207,7 +226,7 @@ export function validateCriterion(raw: unknown, row = 0): Ok<CleanCriterion> | F
       id: text(input.id) || null,
       parameterId,
       normVersionId: text(input.normVersionId) || null,
-      unit: text(input.unit, 40) || null,
+      unit: unit || null,
       n,
       c,
       mKind,

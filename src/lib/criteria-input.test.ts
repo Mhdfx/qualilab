@@ -263,3 +263,26 @@ describe("a limitless criterion in the interpretation engine", () => {
     expect(judgeUnits({ ...plan, n: 2 }, [parseUnitReading("12"), parseUnitReading("")]).official?.verdict).toBe("INCOMPLET");
   });
 });
+
+describe("over-long texts are refused, never cut (lot 9)", () => {
+  it("refuses a family name over 191 characters, accepts 191", () => {
+    expect(validateProductType({ name: `TEST ${"x".repeat(200)}` })).toEqual({
+      ok: false,
+      error: "Le nom de la famille est trop long (191 caractères max).",
+    });
+    const exact = validateProductType({ name: "y".repeat(191) });
+    expect(exact.ok).toBe(true);
+    if (exact.ok) expect(exact.value.name).toHaveLength(191);
+  });
+  it("refuses a criterion unit over 40 characters, with the row number", () => {
+    const row = { parameterId: "p1", n: 5, c: 2, mKind: "VALUE", m: "10", bigM: "100" };
+    expect(validateCriterion({ ...row, unit: "u".repeat(41) }, 3)).toEqual({
+      ok: false,
+      error: "Ligne 3 : l'unité est trop longue (40 caractères max).",
+      row: 3,
+    });
+    const ok = validateCriterion({ ...row, unit: ` ${"u".repeat(40)} ` });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.value.unit).toBe("u".repeat(40));
+  });
+});

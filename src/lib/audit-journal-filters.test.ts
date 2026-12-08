@@ -4,6 +4,7 @@ import {
   SYSTEM_ACTOR,
   decodeJournalCursor,
   encodeJournalCursor,
+  entryChange,
   entryMetadata,
   entryReference,
   isFiltered,
@@ -199,5 +200,32 @@ describe("entry metadata", () => {
     expect(entryReference({ name: "Client", number: "FAC-2026-0001" })).toBe("FAC-2026-0001");
     expect(entryReference({ name: "  " })).toBeNull();
     expect(entryReference({ code: 12 })).toBeNull();
+  });
+});
+
+describe("account entries (lot 9)", () => {
+  const label = (role: string) => ({ RECEPTIONNISTE: "Réceptionniste", ADMIN: "Administrateur" })[role] ?? role;
+
+  it("prints the identifiant of the account an administrator acted on", () => {
+    expect(entryReference({ username: "test.l9" })).toBe("test.l9");
+    expect(entryReference({ username: "test.l9", reason: "RESET" })).toBe("test.l9");
+    // A record's own number still comes first.
+    expect(entryReference({ number: "FAC-2026-0001", username: "test.l9" })).toBe("FAC-2026-0001");
+  });
+
+  it("prints the roles of a role change, and the denominations of a denomination change", () => {
+    expect(entryChange("USER_ROLE_CHANGED", { username: "t", from: "RECEPTIONNISTE", to: "ADMIN" }, label)).toBe(
+      "Réceptionniste → Administrateur"
+    );
+    expect(entryChange("USER_ROLE_CHANGED", { from: null, to: "ADMIN" }, label)).toBe("aucun rôle → Administrateur");
+    expect(entryChange("USER_DOCUMENT_NAME_CHANGED", { from: null, to: "Technicien X" }, label)).toBe("par défaut → Technicien X");
+    expect(entryChange("USER_ROLE_CHANGED", { username: "t" }, label)).toBeNull();
+    expect(entryChange("USER_DISABLED", { username: "t", from: "A", to: "B" }, label)).toBeNull();
+  });
+
+  it("finds an account's entries by its identifiant", () => {
+    expect(referenceTargets({ samples: [], series: [], clients: [], invoices: [], users: [{ id: "u1" }] })).toEqual([
+      { entity: "User", entityId: "u1" },
+    ]);
   });
 });

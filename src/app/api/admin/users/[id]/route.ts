@@ -5,8 +5,8 @@ import { logAudit } from "@/lib/audit";
 import type { PasswordChangeCause } from "@/lib/password-change";
 import { prisma } from "@/lib/prisma";
 import {
-  PASSWORD_MAX_LENGTH,
   accountChangeClosesSessions,
+  passwordRuleError,
   readClientId,
   userClientRefusal,
 } from "@/lib/portal-access";
@@ -96,17 +96,10 @@ export async function PATCH(
   if (role !== undefined && (typeof role !== "string" || !ASSIGNABLE_ROLES.includes(role as Role))) {
     return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });
   }
-  if (typeof password === "string" && password.length < 8) {
-    return NextResponse.json(
-      { error: "Le mot de passe doit faire au moins 8 caractères." },
-      { status: 400 }
-    );
-  }
-  if (typeof password === "string" && password.length > PASSWORD_MAX_LENGTH) {
-    return NextResponse.json(
-      { error: `Le mot de passe ne peut pas dépasser ${PASSWORD_MAX_LENGTH} caractères.` },
-      { status: 400 }
-    );
+  // Lot 9: the reset follows the same rule as the creation — no « ········ ».
+  const passwordRefusal = typeof password === "string" ? passwordRuleError(password) : null;
+  if (passwordRefusal) {
+    return NextResponse.json({ error: passwordRefusal }, { status: 400 });
   }
   const documentName = documentNameGiven ? readDocumentName(fields.documentName) : null;
   if (documentName && !documentName.ok) {

@@ -126,7 +126,7 @@ export function CatalogueManager({ services }: { services: ServiceRow[] }) {
                               setEditing(service.id);
                               setError("");
                             }}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                            className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             Modifier
@@ -134,10 +134,12 @@ export function CatalogueManager({ services }: { services: ServiceRow[] }) {
                           <button
                             type="button"
                             disabled={!!busy}
-                            onClick={() =>
-                              patch(service.id, { active: !service.active }, `toggle-${service.id}`)
-                            }
-                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                            onClick={() => {
+                              // Lot 9: no longer offered once disabled — asked first, named.
+                              if (service.active && !window.confirm(`Désactiver « ${service.name} » ? Il ne sera plus proposé ; « Réactiver » le remet.`)) return;
+                              patch(service.id, { active: !service.active }, `toggle-${service.id}`);
+                            }}
+                            className={`inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                               service.active
                                 ? "text-slate-600 hover:bg-slate-100"
                                 : "text-emerald-700 hover:bg-emerald-50"

@@ -12,6 +12,7 @@ import {
   JOURNAL_PAGE_SIZE,
   JOURNAL_PATH,
   SYSTEM_ACTOR,
+  entryChange,
   entryMetadata,
   entryReference,
   isFiltered,
@@ -40,7 +41,7 @@ type Params = Record<string, string | string[] | undefined>;
 
 /** Finds what a typed reference designates — each lookup hits a unique or indexed column. */
 async function resolveReference(reference: string): Promise<ReferenceMatches> {
-  const [samples, series, clients, invoices] = await Promise.all([
+  const [samples, series, clients, invoices, users] = await Promise.all([
     prisma.sample.findMany({
       where: { OR: [{ code: reference }, { controlCode: reference }] },
       select: { id: true, report: { select: { id: true } } },
@@ -56,12 +57,15 @@ async function resolveReference(reference: string): Promise<ReferenceMatches> {
       take: 20,
     }),
     prisma.invoice.findMany({ where: { number: reference }, select: { id: true }, take: 1 }),
+    // An account by its identifiant (unique, stored lower-case) — lot 9.
+    prisma.user.findMany({ where: { username: reference.toLowerCase() }, select: { id: true }, take: 1 }),
   ]);
   return {
     samples: samples.map((sample) => ({ id: sample.id, reportId: sample.report?.id ?? null })),
     series,
     clients,
     invoices,
+    users,
   };
 }
 
@@ -79,6 +83,7 @@ function matchesSummary(matches: ReferenceMatches): string {
   if (matches.series.length) parts.push(plural(matches.series.length, "série", "séries"));
   if (matches.clients.length) parts.push(plural(matches.clients.length, "client", "clients"));
   if (matches.invoices.length) parts.push(plural(matches.invoices.length, "facture", "factures"));
+  if (matches.users?.length) parts.push(plural(matches.users.length, "compte", "comptes"));
   return parts.join(", ");
 }
 
@@ -196,12 +201,12 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
               name="ref"
               type="search"
               defaultValue={filters.reference ?? ""}
-              placeholder="N° de contrôle, code, N° de série, client, N° de facture…"
+              placeholder="N° de contrôle, code, N° de série, client, N° de facture, identifiant…"
               aria-describedby="ref-hint"
               className="input-field mt-1.5 px-3"
             />
             <p id="ref-hint" className="mt-1 text-xs text-slate-500">
-              Le numéro exact, ou le nom exact du client.
+              Le numéro exact, le nom exact du client, ou l&apos;identifiant d&apos;un compte.
             </p>
           </div>
           <div className="flex flex-wrap items-start gap-2 sm:col-span-2 lg:col-span-3 lg:pt-7">
@@ -234,10 +239,10 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <Card className="mt-4 overflow-hidden">
         {unresolved ? (
           <p role="status" className="p-8 text-center text-sm text-slate-600">
-            Aucun échantillon, série, client ou facture ne porte la référence{" "}
+            Aucun échantillon, série, client, facture ou compte ne porte la référence{" "}
             <span className="font-mono font-medium text-slate-800">{filters.reference}</span>. Vérifiez le
-            numéro exact (N° de contrôle, code de l&apos;échantillon, N° de série « 2780/26 », N° de facture)
-            ou le nom exact du client.
+            numéro exact (N° de contrôle, code de l&apos;échantillon, N° de série « 2780/26 », N° de facture),
+            le nom exact du client ou l&apos;identifiant du compte.
           </p>
         ) : entries.length === 0 ? (
           <p role="status" className="p-8 text-center text-sm text-slate-500">
@@ -252,6 +257,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
             {entries.map((entry) => {
               const metadata = entryMetadata(entry.metadata);
               const reference = entryReference(metadata);
+              const change = entryChange(entry.action, metadata, (role) => (isRole(role) ? ROLE_LABELS[role] : role));
               return (
                 <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5">
                   <div className="min-w-0">
@@ -261,6 +267,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
                       {reference && (
                         <span className="ml-2 break-all font-mono text-xs text-slate-500">{reference}</span>
                       )}
+                      {change && <span className="ml-2 break-words text-xs font-normal text-slate-600">{change}</span>}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {entry.actor?.name ?? "Système"}

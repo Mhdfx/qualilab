@@ -31,10 +31,10 @@ export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarPro
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-white/60 transition hover:bg-white/10 hover:text-white lg:hidden"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 lg:hidden"
             aria-label="Fermer le menu"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -43,7 +43,7 @@ export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarPro
         {sections.map((section, idx) => (
           <div key={section.title ?? idx} className={idx > 0 ? "mt-5" : ""}>
             {section.title && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-white/35">
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-white/60">
                 {section.title}
               </p>
             )}
@@ -115,7 +115,7 @@ export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarPro
         <p className="text-xs font-medium leading-relaxed text-white/50">
           Qualilab International
         </p>
-        <p className="mt-0.5 text-[11px] text-white/30">Version démo — LIMS</p>
+        <p className="mt-0.5 text-[11px] text-white/60">Version démo — LIMS</p>
       </div>
     </aside>
   );

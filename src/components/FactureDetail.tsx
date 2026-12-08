@@ -69,6 +69,11 @@ export function FactureDetail({
 
   return (
     <div className="mx-auto max-w-[210mm]">
+      {/* The page's name for a screen reader (lot 9): the sheet below prints
+          « Facture N° » as a label, not a heading. */}
+      <h1 className="sr-only">
+        {isCreditNote ? "Avoir" : "Facture"} {label}
+      </h1>
       <div className="no-print mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           href={base}
@@ -225,9 +230,10 @@ export function FactureDetail({
           <p>{company.email}</p>
         </div>
 
-        {/* Métadonnées facture */}
+        {/* Métadonnées facture — the labels at full white on screen
+            (lot 9, WCAG AA: 3,9:1 at 85 %). */}
         <div
-          className="mx-6 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3 text-[11px] text-white sm:grid-cols-5"
+          className="mx-6 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3 text-[11px] text-white sm:grid-cols-5 [&_p]:opacity-100"
           style={{ backgroundColor: INVOICE_BLUE }}
         >
           <div>
@@ -366,26 +372,26 @@ export function FactureDetail({
             <table className="w-full border-collapse">
               <tbody>
                 <tr>
-                  <td className="py-0.5 opacity-90">Total HT</td>
+                  <td className="py-0.5">Total HT</td>
                   <td className="py-0.5 text-right font-semibold tabular-nums">
                     {formatCurrency(subtotal)}
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-0.5 opacity-90">Total TVA</td>
+                  <td className="py-0.5">Total TVA</td>
                   <td className="py-0.5 text-right font-semibold tabular-nums">
                     {formatCurrency(taxAmount)}
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-0.5 opacity-90">Total TTC</td>
+                  <td className="py-0.5">Total TTC</td>
                   <td className="py-0.5 text-right font-semibold tabular-nums">
                     {formatCurrency(total)}
                   </td>
                 </tr>
                 {showBalance && invoice.creditedAmount > 0 && (
                   <tr>
-                    <td className="py-0.5 opacity-90">Avoirs</td>
+                    <td className="py-0.5">Avoirs</td>
                     <td className="py-0.5 text-right font-semibold tabular-nums">
                       − {formatCurrency(invoice.creditedAmount)}
                     </td>
@@ -393,7 +399,7 @@ export function FactureDetail({
                 )}
                 {showBalance && invoice.paidAmount > 0 && (
                   <tr>
-                    <td className="py-0.5 opacity-90">Réglé</td>
+                    <td className="py-0.5">Réglé</td>
                     <td className="py-0.5 text-right font-semibold tabular-nums">
                       − {formatCurrency(invoice.paidAmount)}
                     </td>

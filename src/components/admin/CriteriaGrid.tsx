@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Plus, Save, Trash2 } from "lucide-react";
 import type { Family, LimitKind, SampleType } from "@/generated/prisma/enums";
 import { Card } from "@/components/ui/Card";
 import { WrappingSelect } from "@/components/ui/WrappingSelect";
 import { PrimaryButton, SecondaryButton } from "@/components/PrimaryButton";
-import { LIMITLESS_HINT, bigMChange, criteriaGridVersion, kindChange, toleranceApplies, wideToleranceNote } from "@/lib/criteria-input";
+import { CRITERION_UNIT_MAX, LIMITLESS_HINT, PRODUCT_TYPE_NAME_MAX, bigMChange, criteriaGridVersion, kindChange, toleranceApplies, wideToleranceNote } from "@/lib/criteria-input";
+import { useUnsavedChanges } from "@/components/ui/unsaved-changes";
 import { criteriaGridCountLabel, criteriaGridSavedNotice } from "@/lib/family-list";
 import { fmt } from "@/lib/interpretation";
 import { parseLabValue } from "@/lib/result-value";
@@ -130,6 +131,42 @@ function NormCode({ text }: { text: string }) {
   ));
 }
 
+/**
+ * The rows as they would be saved, without their React keys: what the grid
+ * compares with the rows it loaded to know whether something is not saved.
+ */
+function rowsSignature(rows: Draft[]): string {
+  // Every field but the React key, in a fixed order.
+  return JSON.stringify(rows.map((r) => [r.id, r.parameterId, r.normVersionId, r.unit, r.n, r.c, r.mKind, r.m, r.bigM, r.active]));
+}
+
+/**
+ * A row's select whose full list is put in the page only when it is about
+ * to be used (lot 9): the largest family (≈ 300 rows) carried its ≈ 850
+ * germs and 115 norm versions once per row — 22.9 MB of HTML, 9 to 17 s
+ * before the grid answered. Closed, the select holds its chosen option only
+ * (`chosen`); the pointer pressing it or the keyboard's focus — both before
+ * the list opens or an arrow key moves — put the whole list in.
+ */
+function LazyWrappingSelect({
+  options,
+  chosen,
+  ...props
+}: Omit<ComponentProps<typeof WrappingSelect>, "children" | "onFocus" | "onPointerDown"> & {
+  options: () => ReactNode;
+  chosen: ReactNode;
+}) {
+  const [armed, setArmed] = useState(false);
+  const arm = () => {
+    if (!armed) setArmed(true);
+  };
+  return (
+    <WrappingSelect {...props} onFocus={arm} onPointerDown={arm} onMouseDown={arm} onTouchStart={arm}>
+      {armed ? options() : chosen}
+    </WrappingSelect>
+  );
+}
+
 const CELL = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm text-slate-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50";
 
 /**
@@ -174,6 +211,20 @@ export function CriteriaGrid({
   const nature = natures.find((n) => n.id === header.natureId) ?? null;
   const natureOptions = natures.filter((n) => n.active || n.id === type.natureId);
   const [rows, setRows] = useState<Draft[]>(() => criteria.map(toDraft));
+  // The rows as last loaded or saved: anything else on screen is not saved
+  // yet, and a reload or a closed tab asks first (lot 9 — a grid holds up
+  // to ≈ 300 rows of typing).
+  const [savedSignature, setSavedSignature] = useState(() => rowsSignature(rows));
+  const signature = useMemo(() => rowsSignature(rows), [rows]);
+  const headerDirty =
+    header.name !== type.name ||
+    header.natureId !== (type.natureId ?? "") ||
+    header.clientId !== (type.clientId ?? "") ||
+    header.active !== type.active ||
+    (!header.natureId && header.family !== type.family);
+  useUnsavedChanges(signature !== savedSignature || headerDirty);
+  const parameterById = useMemo(() => new Map(parameters.map((p) => [p.id, p])), [parameters]);
+  const versionById = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
   // Row keys come from Date.now(): fine for React, not for an id the server renders too.
   const hintId = useId();
   const [busy, setBusy] = useState<"header" | "grid" | null>(null);
@@ -193,7 +244,9 @@ export function CriteriaGrid({
   if (serverVersion !== seenVersion) {
     setSeenVersion(serverVersion);
     if (serverVersion !== loadedVersion) {
-      setRows(criteria.map(toDraft));
+      const fresh = criteria.map(toDraft);
+      setRows(fresh);
+      setSavedSignature(rowsSignature(fresh));
       setLoadedVersion(serverVersion);
       setError("");
     }
@@ -273,7 +326,9 @@ export function CriteriaGrid({
         return;
       }
       const saved = data.criteria as CriterionRow[];
-      setRows(saved.map(toDraft));
+      const savedRows = saved.map(toDraft);
+      setRows(savedRows);
+      setSavedSignature(rowsSignature(savedRows));
       // What the refresh below brings back: the grid keeps these rows.
       setLoadedVersion(criteriaGridVersion(saved));
       // The list's count, then the rows (D-17): « 5 critères · 6 lignes » — or, saved empty, no verdict.
@@ -293,7 +348,7 @@ export function CriteriaGrid({
         <form onSubmit={saveHeader} noValidate className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           <div className="sm:col-span-2 lg:col-span-7">
             <label htmlFor="type-name" className="block text-xs font-medium text-slate-600">Nom</label>
-            <input id="type-name" type="text" value={header.name} onChange={(e) => setHeader((h) => ({ ...h, name: e.target.value }))} className="input-field mt-1 px-3" />
+            <input id="type-name" type="text" maxLength={PRODUCT_TYPE_NAME_MAX} value={header.name} onChange={(e) => setHeader((h) => ({ ...h, name: e.target.value }))} className="input-field mt-1 px-3" />
           </div>
           <div className="lg:col-span-5">
             <label htmlFor="type-nature" className="block text-xs font-medium text-slate-600">Type d&apos;analyse</label>
@@ -372,7 +427,7 @@ export function CriteriaGrid({
             Critères d&apos;interprétation
             <span className="ml-2 font-normal normal-case tracking-normal">{criteriaGridCountLabel(rows)}</span>
           </h2>
-          <button type="button" onClick={addRow} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          <button type="button" onClick={addRow} className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
             <Plus className="h-4 w-4" aria-hidden="true" />
             Ajouter un critère
           </button>
@@ -390,8 +445,8 @@ export function CriteriaGrid({
                 <th className="min-w-[180px] px-3 py-2 font-medium">Germe</th>
                 <th className="min-w-[140px] px-2 py-2 font-medium">Norme (version)</th>
                 {/* The plan's letters keep their case: uppercase, m and M would both read « M ». */}
-                <th className="w-14 px-2 py-2 font-medium normal-case">n</th>
-                <th className="w-14 px-2 py-2 font-medium normal-case">c</th>
+                <th className="w-16 px-2 py-2 font-medium normal-case">n</th>
+                <th className="w-16 px-2 py-2 font-medium normal-case">c</th>
                 <th className="w-44 px-2 py-2 font-medium">Type de limite</th>
                 <th className="w-24 px-2 py-2 font-medium normal-case">m</th>
                 <th className="w-24 px-2 py-2 font-medium normal-case">M</th>
@@ -410,36 +465,45 @@ export function CriteriaGrid({
               )}
               {rows.map((row, index) => {
                 const note = draftNote(row);
-                const germ = parameters.find((p) => p.id === row.parameterId);
-                const version = versions.find((v) => v.id === row.normVersionId);
+                const germ = parameterById.get(row.parameterId);
+                const version = versionById.get(row.normVersionId);
                 return (
                   <Fragment key={row.key}>
                     <tr className={`${note ? "" : "border-b border-slate-100 "}align-middle`}>
                       <td className="px-3 py-1.5">
-                        <WrappingSelect
+                        <LazyWrappingSelect
                           aria-label={`Germe ligne ${index + 1}`}
                           variant="cell"
                           value={row.parameterId}
                           onChange={(e) => update(row.key, { parameterId: e.target.value })}
                           display={germ ? germ.name : <span className="text-slate-500">Choisir…</span>}
-                        >
-                          <option value="">Choisir…</option>
-                          <optgroup label="Microbiologie alimentaire">
-                            {food.map((p) => (
-                              <option key={p.id} value={p.id}>{p.name}</option>
-                            ))}
-                          </optgroup>
-                          {others.length > 0 && (
-                            <optgroup label="Autres paramètres">
-                              {others.map((p) => (
-                                <option key={p.id} value={p.id}>{p.name}</option>
-                              ))}
-                            </optgroup>
+                          chosen={
+                            <>
+                              <option value="">Choisir…</option>
+                              {germ && <option value={germ.id}>{germ.name}</option>}
+                            </>
+                          }
+                          options={() => (
+                            <>
+                              <option value="">Choisir…</option>
+                              <optgroup label="Microbiologie alimentaire">
+                                {food.map((p) => (
+                                  <option key={p.id} value={p.id}>{p.name}</option>
+                                ))}
+                              </optgroup>
+                              {others.length > 0 && (
+                                <optgroup label="Autres paramètres">
+                                  {others.map((p) => (
+                                    <option key={p.id} value={p.id}>{p.name}</option>
+                                  ))}
+                                </optgroup>
+                              )}
+                            </>
                           )}
-                        </WrappingSelect>
+                        />
                       </td>
                       <td className="px-2 py-1.5">
-                        <WrappingSelect
+                        <LazyWrappingSelect
                           aria-label={`Norme ligne ${index + 1}`}
                           variant="cell"
                           value={row.normVersionId}
@@ -454,12 +518,21 @@ export function CriteriaGrid({
                               "— sans norme —"
                             )
                           }
-                        >
-                          <option value="">— sans norme —</option>
-                          {versions.map((v) => (
-                            <option key={v.id} value={v.id}>{versionText(v)}</option>
-                          ))}
-                        </WrappingSelect>
+                          chosen={
+                            <>
+                              <option value="">— sans norme —</option>
+                              {version && <option value={version.id}>{versionText(version)}</option>}
+                            </>
+                          }
+                          options={() => (
+                            <>
+                              <option value="">— sans norme —</option>
+                              {versions.map((v) => (
+                                <option key={v.id} value={v.id}>{versionText(v)}</option>
+                              ))}
+                            </>
+                          )}
+                        />
                       </td>
                       <td className="px-2 py-1.5">
                         <input aria-label={`n ligne ${index + 1}`} type="number" min={1} max={MAX_UNITS} value={row.n} onChange={(e) => update(row.key, { n: e.target.value })} className={CELL} />
@@ -490,13 +563,16 @@ export function CriteriaGrid({
                         )}
                       </td>
                       <td className="px-2 py-1.5">
-                        <input aria-label={`Unité ligne ${index + 1}`} type="text" value={row.unit} onChange={(e) => update(row.key, { unit: e.target.value })} placeholder="ufc/g" className={CELL} />
+                        <input aria-label={`Unité ligne ${index + 1}`} type="text" maxLength={CRITERION_UNIT_MAX} value={row.unit} onChange={(e) => update(row.key, { unit: e.target.value })} placeholder="ufc/g" className={CELL} />
                       </td>
-                      <td className="px-2 py-1.5 text-center">
-                        <input aria-label={`Actif ligne ${index + 1}`} type="checkbox" checked={row.active} onChange={(e) => update(row.key, { active: e.target.checked })} className="h-4 w-4 accent-brand" />
+                      <td className="px-1 py-1 text-center">
+                        {/* The label is the touch target (40 × 40, lot 9), the box stays 16 px. */}
+                        <label className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md hover:bg-slate-50">
+                          <input aria-label={`Actif ligne ${index + 1}`} type="checkbox" checked={row.active} onChange={(e) => update(row.key, { active: e.target.checked })} className="h-4 w-4 accent-brand" />
+                        </label>
                       </td>
-                      <td className="px-2 py-1.5">
-                        <button type="button" onClick={() => setRows((c) => c.filter((r) => r.key !== row.key))} aria-label={`Supprimer la ligne ${index + 1}`} title="Supprimer" className="rounded-md p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                      <td className="px-1 py-1">
+                        <button type="button" onClick={() => setRows((c) => c.filter((r) => r.key !== row.key))} aria-label={`Supprimer la ligne ${index + 1}`} title="Supprimer" className="inline-flex h-10 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </td>
