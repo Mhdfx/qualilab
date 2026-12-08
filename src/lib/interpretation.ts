@@ -1,6 +1,6 @@
 import type { Interpretation, LimitKind } from "@/generated/prisma/enums";
 import { SINGLE_UNIT_NO_TOLERANCE } from "./lab-proposals";
-import { isUncountableText, parseLabValue } from "./result-value";
+import { isUncountableText, parseLabValue, type ReadingSign } from "./result-value";
 
 /**
  * The interpretation engine of chantier 2 (CRITERES.md §4) — pure.
@@ -64,6 +64,16 @@ const PRESENCE = /^(pr[ée]sence|pr[ée]sent|d[ée]tect[ée]e?|positif|positive|
  * detected, no value — above any limit, as a presence is).
  */
 export function parseUnitReading(raw: string): UnitReading {
+  return parseUnitReadingOf(raw, {});
+}
+
+/**
+ * `parseUnitReading` for a given parameter. `signed`: the parameter is read
+ * in °C, where « -17 » is a figure (`signedReadingUnit`, review of lot 9).
+ * A separate function so that `.map(parseUnitReading)` never hands an index
+ * over as the options.
+ */
+export function parseUnitReadingOf(raw: string, options: ReadingSign): UnitReading {
   const text = (raw ?? "").trim();
   if (!text) return { raw: text, value: null, detected: null, kind: "empty" };
   if (PRESENCE.test(text)) return { raw: text, value: null, detected: true, kind: "presence" };
@@ -78,7 +88,7 @@ export function parseUnitReading(raw: string): UnitReading {
       : { raw: text, value: colonies * factor, detected: null, kind: "count" };
   }
 
-  const parsed = parseLabValue(text);
+  const parsed = parseLabValue(text, options);
   if (parsed.kind === "absence") return { raw: text, value: null, detected: false, kind: "absence" };
   if (parsed.kind === "below") return { raw: text, value: 0, detected: null, kind: "below" };
   if (parsed.kind === "number") return { raw: text, value: parsed.numeric, detected: null, kind: "count" };

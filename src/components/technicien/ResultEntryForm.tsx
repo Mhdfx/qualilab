@@ -42,6 +42,11 @@ export type ParameterLine = {
   threshold: string | null;
   limitValue: number | null;
   /**
+   * The parameter is read in °C (`signedReadingUnit`): a reading below zero
+   * is a figure there, refused everywhere else (lot 9 and its review).
+   */
+  signed?: boolean;
+  /**
    * The multiplier the programme applies to the raw reading (its dilution,
    * else the catalogue's factor) — 1 means none. The technician's own
    * dilution (`dilution`) replaces it when typed (J4).
@@ -187,8 +192,12 @@ function lineFactor(line: ParameterLine): number | null {
   return typed ?? line.calcFactor;
 }
 
-/** A reading typed below zero (lot 9): refused by the save, never judged. */
+/**
+ * A reading typed below zero where none can be (lot 9): refused by the save,
+ * never judged. A line read in °C (`signed`) may go below zero.
+ */
 function negativeLine(line: ParameterLine): boolean {
+  if (line.signed) return false;
   return isNegativeReading(line.value) || line.units.some((u) => isNegativeReading(u));
 }
 
@@ -280,7 +289,7 @@ export function ResultEntryForm({
           // The same engine and the same dilution the server will apply, so
           // the verdict shown while typing is the verdict stored.
           if (line.plan) {
-            const { readings: units, typedUnits, unreadable } = benchUnits(line.units, factor);
+            const { readings: units, typedUnits, unreadable } = benchUnits(line.units, factor, { signed: line.signed });
             const judged = typedUnits > 0 ? judgeUnits(line.plan, units) : null;
             const verdict = judged ? judged.official ?? judged.informal : null;
             return { parsed: null, conform: null, needsManual: false, verdict, indicative: !!judged && !judged.official, typedUnits, unreadable, undecided: null, stored: null };
@@ -289,7 +298,7 @@ export function ResultEntryForm({
           // technician only decides when the reading is meaningful but not a
           // number (« Présence »), or a « > x » below the limit — the rule the
           // submission checks again (`awaitsManualConformity`).
-          const read = unitsAgainstLimit(line.units, factor, line.limitValue);
+          const read = unitsAgainstLimit(line.units, factor, line.limitValue, undefined, { signed: line.signed });
           return {
             parsed: read.parsed,
             conform: read.suggested ?? (read.needsManual ? line.manualConform : null),
@@ -305,8 +314,8 @@ export function ResultEntryForm({
         // The suggestion compares the FINAL value — raw reading × factor —
         // and the line shows the text the report will print, both exactly as
         // the server will store them.
-        const read = valueAgainstLimit(line.value, factor, line.limitValue);
-        const entry = singleValueEntry(line.value, factor);
+        const read = valueAgainstLimit(line.value, factor, line.limitValue, undefined, { signed: line.signed });
+        const entry = singleValueEntry(line.value, factor, { signed: line.signed });
         return {
           parsed: read.parsed,
           conform: read.suggested ?? (read.needsManual ? line.manualConform : null),

@@ -12,14 +12,14 @@ import { benchUnit, limitConformity, unitsAgainstLimit, valueAgainstLimit } from
 import {
   applyUnitFactor,
   judgeUnits,
-  parseUnitReading,
+  parseUnitReadingOf,
   summariseReadings,
   verdictToConform,
   type UnitReading,
 } from "@/lib/interpretation";
 import { readingsShowGerm, suggestConformityOf, suggestUnitsConformityOf, valueShowsGerm } from "@/lib/contamination-alert";
 import { judgingLimit, judgingThreshold, resultUnit, surfaceUnitChoice } from "@/lib/result-unit";
-import { NEGATIVE_READING_MESSAGE, NOT_DONE_MESSAGE, isNegativeReading, isNotDoneText, singleValueEntry } from "@/lib/result-value";
+import { NEGATIVE_READING_MESSAGE, NOT_DONE_MESSAGE, isNegativeReading, isNotDoneText, signedReadingUnit, singleValueEntry } from "@/lib/result-value";
 import { resultAuthor, storedReading, typedUnits } from "@/lib/result-author";
 import { savedSince, sheetLoadedAt, sheetSavedRefusal } from "@/lib/take-over-sheet";
 import type { Interpretation, ResultWorkStatus } from "@/generated/prisma/enums";
@@ -270,6 +270,9 @@ export async function PUT(
     }
     const unit = unitChoice.unit;
     computedUnits.set(parameterId, resultUnit(bench.context, baseUnit));
+    // A parameter read in °C may go below zero (« -17 »); every other one
+    // starts at 0 (lot 9 and its review, `signedReadingUnit`).
+    const sign = { signed: signedReadingUnit(parameter.unit) };
     // The sheet reads a line per unit or as one value exactly as the
     // programme does; a line sent the other way comes from a sheet opened
     // before the programme changed (units, product type) — nothing it holds
@@ -290,13 +293,13 @@ export async function PUT(
           );
         }
         if (isNotDoneText(text)) return notDone(parameter.name, text);
-        if (isNegativeReading(text)) {
+        if (isNegativeReading(text, parameter.unit)) {
           return NextResponse.json({ error: `${parameter.name}, R${i + 1} : ${NEGATIVE_READING_MESSAGE}`, parameterId }, { status: 400 });
         }
         units.push(text);
       }
       // A dilution factor applies to a unit exactly as to a single value.
-      const readings = units.map((u) => applyUnitFactor(parseUnitReading(u), factor));
+      const readings = units.map((u) => applyUnitFactor(parseUnitReadingOf(u, sign), factor));
       const summary = summariseReadings(readings);
       const typedAny = readings.some((r) => r.kind !== "empty");
       if (plan) {
@@ -344,7 +347,7 @@ export async function PUT(
           detected: readingsShowGerm(readings),
           dilutionUsed,
           units: readings,
-          conformChosen: unitsAgainstLimit(units, factor, parameter.limitValue).needsManual,
+          conformChosen: unitsAgainstLimit(units, factor, parameter.limitValue, undefined, sign).needsManual,
         });
       }
       continue;
@@ -369,10 +372,10 @@ export async function PUT(
       );
     }
     if (isNotDoneText(value)) return notDone(parameter.name, value);
-    if (isNegativeReading(value)) {
+    if (isNegativeReading(value, parameter.unit)) {
       return NextResponse.json({ error: `${parameter.name} : ${NEGATIVE_READING_MESSAGE}`, parameterId }, { status: 400 });
     }
-    const entry = singleValueEntry(value, factor);
+    const entry = singleValueEntry(value, factor, sign);
     const parsed = entry.parsed;
 
     entries.push({
@@ -397,7 +400,7 @@ export async function PUT(
       detected: valueShowsGerm(value),
       dilutionUsed,
       units: null,
-      conformChosen: valueAgainstLimit(value, factor, parameter.limitValue).needsManual,
+      conformChosen: valueAgainstLimit(value, factor, parameter.limitValue, undefined, sign).needsManual,
     });
   }
 

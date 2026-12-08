@@ -97,17 +97,40 @@ export function isDilutionShorthand(text: string): boolean {
  * 300, and « 0(-1) » — no colony at 10⁻¹ — is below the detection limit
  * (« < 10 »). The shorthand stands alone: « > 3(-2) » is not a notation.
  */
-export function parseLabValue(raw: string): ParsedValue {
+export function parseLabValue(raw: string, options: ReadingSign = {}): ParsedValue {
   const shorthand = dilutionShorthand(raw ?? "");
   if (shorthand) {
     return shorthand.colonies === 0
       ? { numeric: 0, kind: "below" }
       : { numeric: shorthand.colonies * 10 ** shorthand.exponent, kind: "number" };
   }
-  return parseNotation(raw);
+  return parseNotation(raw, options.signed === true);
 }
 
-function parseNotation(raw: string): ParsedValue {
+/**
+ * How a parameter's readings are read. `signed`: the parameter is read in
+ * degrees Celsius (`signedReadingUnit`) — a temperature, a melting point —
+ * where « -17 » is a genuine figure, not a slip (review of lot 9).
+ */
+export type ReadingSign = { signed?: boolean };
+
+/**
+ * A unit whose readings may fall below zero: degrees Celsius only (« °C »,
+ * « ° C », « degré Celsius »). Every other unit of the catalogue is a count,
+ * a content, a ratio or a French degree of hardness (« °F »), all starting
+ * at 0 — there « -5 » stays refused (`isNegativeReading`).
+ */
+export function signedReadingUnit(unit: string | null | undefined): boolean {
+  const folded = (unit ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[\s.]/g, "")
+    .replace(/º/g, "°");
+  return folded === "°c" || folded === "degc" || folded === "degrecelsius" || folded === "degrescelsius" || folded === "celsius";
+}
+
+function parseNotation(raw: string, signed = false): ParsedValue {
   const input = raw?.trim();
   if (!input) return { numeric: null, kind: "unreadable" };
 
@@ -165,18 +188,24 @@ function parseNotation(raw: string): ParsedValue {
 
   // Never below 0 (lot 9): a count or a content starts at 0 — « -5 » is a
   // slip, unreadable like « abc », never a figure under the limit (« Conforme »).
-  const plain = text.match(/^[0-9]+(?:\.[0-9]+)?$/);
+  // A reading in °C is the exception (`signedReadingUnit`): « -17 » is read.
+  if (signed) text = text.replace(/^[−–]/, "-");
+  const plain = text.match(signed ? /^-?[0-9]+(?:\.[0-9]+)?$/ : /^[0-9]+(?:\.[0-9]+)?$/);
   if (plain) return { numeric: Number(text), kind: "number" };
 
   return { numeric: null, kind: "unreadable" };
 }
 
 /**
- * A reading typed below zero (« -5 », « − 3 »): no bench reading is (lot 9).
- * The engine reads it as unreadable (`parseLabValue`); the bench says why,
- * the save refuses it and the submission never lets it through.
+ * A reading typed below zero (« -5 », « − 3 ») on a parameter that cannot go
+ * below zero (lot 9): every unit but degrees Celsius (`signedReadingUnit` —
+ * review of lot 9: a melting point of -17 °C is a genuine reading). The
+ * engine reads it as unreadable (`parseLabValue`); the bench says why, the
+ * save refuses it and the submission never lets it through. `unit` is the
+ * parameter's unit from the catalogue.
  */
-export function isNegativeReading(raw: string | null | undefined): boolean {
+export function isNegativeReading(raw: string | null | undefined, unit?: string | null): boolean {
+  if (signedReadingUnit(unit)) return false;
   return /^[-−–]\s*\d/.test((raw ?? "").trim());
 }
 
@@ -262,11 +291,12 @@ export function factoredText(parsed: ParsedValue): string | null {
  */
 export function singleValueEntry(
   typed: string,
-  factor: number
+  factor: number,
+  options: ReadingSign = {}
 ): { parsed: ParsedValue; value: string | null; rawValue: string | null } {
   const text = typed.trim();
   if (!text) return { parsed: { numeric: null, kind: "unreadable" }, value: null, rawValue: null };
-  const parsed = applyCalcFactor(parseLabValue(text), factor);
+  const parsed = applyCalcFactor(parseLabValue(text, options), factor);
   const factored = factor !== 1 ? factoredText(parsed) : null;
   const shorthand = dilutionShorthand(text);
   const rewritten =

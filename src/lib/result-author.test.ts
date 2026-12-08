@@ -245,8 +245,8 @@ describe("PUT …/results writes the author through resultAuthor", () => {
     const chosen = source.match(/conformChosen: .+,/g) ?? [];
     expect(chosen).toHaveLength(3);
     expect(chosen).toContain("conformChosen: false,");
-    expect(chosen).toContain("conformChosen: unitsAgainstLimit(units, factor, parameter.limitValue).needsManual,");
-    expect(chosen).toContain("conformChosen: valueAgainstLimit(value, factor, parameter.limitValue).needsManual,");
+    expect(chosen).toContain("conformChosen: unitsAgainstLimit(units, factor, parameter.limitValue, undefined, sign).needsManual,");
+    expect(chosen).toContain("conformChosen: valueAgainstLimit(value, factor, parameter.limitValue, undefined, sign).needsManual,");
   });
 
   it("journals whom each retyped line was taken from", () => {

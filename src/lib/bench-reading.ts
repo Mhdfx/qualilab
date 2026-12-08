@@ -1,8 +1,8 @@
-import { applyCalcFactor, parseLabValue, type ParsedValue } from "./result-value";
+import { applyCalcFactor, parseLabValue, type ParsedValue, type ReadingSign } from "./result-value";
 import {
   aboveBelowLimit,
   applyUnitFactor,
-  parseUnitReading,
+  parseUnitReadingOf,
   summariseReadings,
   type UnitReading,
 } from "./interpretation";
@@ -82,8 +82,8 @@ export type UnitsRead = {
   unreadable: string[];
 };
 
-export function benchUnits(units: string[], factor: number): UnitsRead {
-  const readings = units.map((unit) => applyUnitFactor(parseUnitReading(unit), factor));
+export function benchUnits(units: string[], factor: number, options: ReadingSign = {}): UnitsRead {
+  const readings = units.map((unit) => applyUnitFactor(parseUnitReadingOf(unit, options), factor));
   return {
     readings,
     typedUnits: readings.filter((reading) => reading.kind !== "empty").length,
@@ -102,16 +102,17 @@ export function valueAgainstLimit(
   value: string,
   factor: number,
   limitValue: number | null | undefined,
-  noCriterionNoInterpretation: boolean = NO_CRITERION_NO_INTERPRETATION
+  noCriterionNoInterpretation: boolean = NO_CRITERION_NO_INTERPRETATION,
+  options: ReadingSign = {}
 ): LimitReading {
   const text = value.trim();
   if (!text) return { parsed: null, suggested: null, undecided: null, needsManual: false };
-  const parsed = applyCalcFactor(parseLabValue(text), factor);
+  const parsed = applyCalcFactor(parseLabValue(text, options), factor);
   // A germ shown against a limit ≤ 0 is non conforme on its own (J6 review, 21/11).
   const suggested = suggestConformityOf(text, parsed, limitValue);
   const undecided =
     parsed.kind === "above" && suggested === null
-      ? aboveBelowLimit([applyUnitFactor(parseUnitReading(text), factor)], limitValue)
+      ? aboveBelowLimit([applyUnitFactor(parseUnitReadingOf(text, options), factor)], limitValue)
       : null;
   return {
     parsed,
@@ -133,11 +134,12 @@ export function unitsAgainstLimit(
   units: string[],
   factor: number,
   limitValue: number | null | undefined,
-  noCriterionNoInterpretation: boolean = NO_CRITERION_NO_INTERPRETATION
+  noCriterionNoInterpretation: boolean = NO_CRITERION_NO_INTERPRETATION,
+  options: ReadingSign = {}
 ): UnitsRead & LimitReading {
-  const read = benchUnits(units, factor);
+  const read = benchUnits(units, factor, options);
   const summary = summariseReadings(read.readings);
-  const parsed = summary.value ? { ...parseLabValue(summary.value), numeric: summary.numeric } : null;
+  const parsed = summary.value ? { ...parseLabValue(summary.value, options), numeric: summary.numeric } : null;
   const suggested = suggestUnitsConformityOf(read.readings, limitValue);
   const undecided = suggested === null ? aboveBelowLimit(read.readings, limitValue) : null;
   return {
@@ -216,17 +218,18 @@ export function benchStartingReadings(
  */
 export function awaitsManualConformity(
   result: StoredResult,
-  line: { unitCount: number; factor: number; limitValue: number | null }
+  line: { unitCount: number; factor: number; limitValue: number | null; signed?: boolean }
 ): boolean {
   if (result.criterion !== null || result.conform !== null) return false;
+  const options = { signed: line.signed === true };
   if (line.unitCount > 1) {
     const typed = Array.from(
       { length: line.unitCount },
       (_, index) => result.units.find((unit) => unit.unitIndex === index + 1)?.rawValue ?? ""
     );
-    return unitsAgainstLimit(typed, line.factor, line.limitValue).needsManual;
+    return unitsAgainstLimit(typed, line.factor, line.limitValue, undefined, options).needsManual;
   }
-  return valueAgainstLimit(result.rawValue ?? result.value ?? "", line.factor, line.limitValue).needsManual;
+  return valueAgainstLimit(result.rawValue ?? result.value ?? "", line.factor, line.limitValue, undefined, options).needsManual;
 }
 
 /**
@@ -249,10 +252,10 @@ export function awaitsManualConformity(
  */
 export function unreadableSensitiveReading(
   value: string | null | undefined,
-  line: { limitValue: number | null | undefined; sensitive: boolean },
+  line: { limitValue: number | null | undefined; sensitive: boolean; signed?: boolean },
   noCriterionNoInterpretation: boolean = NO_CRITERION_NO_INTERPRETATION
 ): boolean {
   const text = (value ?? "").trim();
   if (!text || !line.sensitive || manualChoiceOffered(line.limitValue, noCriterionNoInterpretation)) return false;
-  return parseUnitReading(text).kind === "unreadable";
+  return parseUnitReadingOf(text, { signed: line.signed === true }).kind === "unreadable";
 }

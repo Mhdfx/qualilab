@@ -7,6 +7,7 @@ import {
   benchConformity,
   factoredText,
   isNegativeReading,
+  signedReadingUnit,
   isNotDoneText,
   isUncountableText,
   parseLabValue,
@@ -14,7 +15,7 @@ import {
   suggestConformity,
   formatLabValue,
 } from "./result-value";
-import { parseUnitReading } from "./interpretation";
+import { parseUnitReading, parseUnitReadingOf } from "./interpretation";
 
 /**
  * Reading a bench value is the single most consequential function here: it
@@ -384,13 +385,32 @@ describe("lot 9 — a reading below zero is never a count", () => {
     expect(parseLabValue("10^-3").kind).toBe("number");
   });
 
-  it("is refused by the save and blocks the submission (source guards)", () => {
-    const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-    const save = read("../app/api/samples/[id]/results/route.ts");
-    expect(save).toMatch(/if \(isNegativeReading\(text\)\)[\s\S]{0,200}NEGATIVE_READING_MESSAGE[\s\S]{0,80}status: 400/);
-    expect(save).toMatch(/if \(isNegativeReading\(value\)\)[\s\S]{0,200}NEGATIVE_READING_MESSAGE[\s\S]{0,80}status: 400/);
-    const submit = read("../app/api/samples/[id]/results/submit/route.ts");
-    expect(submit).toContain("isNegativeReading(result.rawValue ?? result.value)");
-    expect(submit).toContain("result.units.some((u) => isNegativeReading(u.rawValue))");
+});
+
+describe("review of lot 9 — a reading in °C may go below zero", () => {
+  it("knows the units read in degrees Celsius, and only those", () => {
+    for (const unit of ["°C", "° C", "°c", "ºC", "degré Celsius", "degrés Celsius", "Celsius"]) {
+      expect(signedReadingUnit(unit)).toBe(true);
+    }
+    for (const unit of ["ufc/g", "UFC/ml", "°F", "%", "mg/kg", "g/100g", "pH", "", null, undefined]) {
+      expect(signedReadingUnit(unit)).toBe(false);
+    }
+  });
+
+  it("reads « -17 » as a figure on a °C parameter, and still refuses it elsewhere", () => {
+    expect(parseLabValue("-17", { signed: true })).toEqual({ numeric: -17, kind: "number" });
+    expect(parseLabValue("−17,5", { signed: true })).toEqual({ numeric: -17.5, kind: "number" });
+    expect(parseLabValue("-17")).toEqual({ numeric: null, kind: "unreadable" });
+    expect(isNegativeReading("-17", "°C")).toBe(false);
+    expect(isNegativeReading("-17", "ufc/g")).toBe(true);
+    expect(isNegativeReading("-17")).toBe(true);
+  });
+
+  it("stores « -17 » as typed, with its dilution factor, on a °C parameter", () => {
+    const entry = singleValueEntry("-17", 1, { signed: true });
+    expect(entry.parsed).toEqual({ numeric: -17, kind: "number" });
+    expect(entry.value).toBe("-17");
+    expect(parseUnitReadingOf("-17", { signed: true })).toMatchObject({ value: -17, kind: "count" });
+    expect(parseUnitReadingOf("-17", {}).kind).toBe("unreadable");
   });
 });

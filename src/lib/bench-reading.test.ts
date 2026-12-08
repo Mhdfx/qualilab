@@ -203,8 +203,8 @@ describe("one rule for the screen and the server", () => {
 
   it("the entry screen asks with the helpers the submission checks with", () => {
     const form = read("../components/technicien/ResultEntryForm.tsx");
-    expect(form).toContain("valueAgainstLimit(line.value, factor, line.limitValue)");
-    expect(form).toContain("unitsAgainstLimit(line.units, factor, line.limitValue)");
+    expect(form).toContain("valueAgainstLimit(line.value, factor, line.limitValue, undefined, { signed: line.signed })");
+    expect(form).toContain("unitsAgainstLimit(line.units, factor, line.limitValue, undefined, { signed: line.signed })");
     // The factor the save applies: the dilution typed (J4), else the programme's.
     expect(form).toContain("const factor = lineFactor(line) ?? line.calcFactor;");
     const submit = read("../app/api/samples/[id]/results/submit/route.ts");
@@ -317,5 +317,23 @@ describe("O-12 × J3 — a sensitive germ without criterion must be read in a no
     // The screen tells a technician in anomaly how to leave the line.
     const form = read("../components/technicien/ResultEntryForm.tsx");
     expect(form).toContain("Ligne en anomalie : décrivez l’anomalie dans la remarque et tranchez la lecture");
+  });
+});
+
+describe("review of lot 9 — a parameter read in °C", () => {
+  it("reads « -17 » as a figure on the bench and on the unit grid, judged like any figure", () => {
+    const single = valueAgainstLimit("-17", 1, 5, undefined, { signed: true });
+    expect(single.parsed).toEqual({ numeric: -17, kind: "number" });
+    expect(single.needsManual).toBe(false);
+    const units = benchUnits(["-17", "-16,5"], 1, { signed: true });
+    expect(units.unreadable).toEqual([]);
+    expect(units.readings.map((reading) => reading.value)).toEqual([-17, -16.5]);
+    // The summary of the units is the highest reading, as for a count.
+    expect(unitsAgainstLimit(["-17", "-16"], 1, 5, undefined, { signed: true }).parsed?.numeric).toBe(-16);
+  });
+
+  it("still reads « -5 » as unreadable on a count", () => {
+    expect(valueAgainstLimit("-5", 1, 100).parsed?.kind).toBe("unreadable");
+    expect(benchUnits(["-5"], 1).unreadable).toHaveLength(1);
   });
 });

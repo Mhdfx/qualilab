@@ -53,6 +53,7 @@ import { SerieNeighbourLinks } from "@/components/ui/SerieNeighbourLinks";
 import { serieNeighbours } from "@/lib/serie-neighbours";
 import { RefreshWhenRestored } from "@/components/ui/RefreshWhenRestored";
 import { newRenderId } from "@/lib/restored-render";
+import { signedReadingUnit } from "@/lib/result-value";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   // Metadata renders alongside the layout's redirect: the sample's blind
@@ -314,6 +315,8 @@ export default async function AnalysePage({
       workStatus: existing?.workStatus ?? "EN_COURS",
       manualConform: existing?.conform ?? null,
       sensitive: parameter.alertOnExceed,
+      // Read in °C: « -17 » is a figure, not a slip (`signedReadingUnit`).
+      signed: signedReadingUnit(parameter.unit),
       // Mine, or any of a free sample (the first save takes it) — the rule
       // the save applies (`canEnterParameter`); the admin stands in for anyone.
       editable: !isTechnician || canEnterParameter(sample, line, session.id),

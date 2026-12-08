@@ -9,7 +9,7 @@ import { TAKE_MESSAGES, canEnterParameter, colleagueNamed } from "@/lib/bench-ac
 import { lockTakeState } from "@/lib/bench-take-server";
 import { awaitsManualConformity, unreadableSensitiveReading } from "@/lib/bench-reading";
 import { readingFactor } from "@/lib/dilution";
-import { isNegativeReading, isNotDoneText } from "@/lib/result-value";
+import { isNegativeReading, isNotDoneText, signedReadingUnit } from "@/lib/result-value";
 import { judgingLimit } from "@/lib/result-unit";
 
 /**
@@ -136,10 +136,11 @@ export async function POST(
         (perUnit && result.units.length < locked.unitCount) ||
         result.units.some((u) => u.value === null && u.detected === null) ||
         // A reading below zero saved before lot 9: to be retyped, never judged.
-        isNegativeReading(result.rawValue ?? result.value) ||
-        result.units.some((u) => isNegativeReading(u.rawValue)) ||
+        isNegativeReading(result.rawValue ?? result.value, parameter.unit) ||
+        result.units.some((u) => isNegativeReading(u.rawValue, parameter.unit)) ||
         awaitsManualConformity(result, {
           unitCount: locked.unitCount,
+          signed: signedReadingUnit(parameter.unit),
           factor: readingFactor(result?.dilutionUsed, line.dilutionFactor, parameter.calcFactor),
           limitValue: context ? judgingLimit(context, parameter.limitValue, parameter.unit) : parameter.limitValue,
         }) ||
@@ -150,6 +151,7 @@ export async function POST(
           unreadableSensitiveReading(result.rawValue ?? result.value, {
             limitValue: context ? judgingLimit(context, parameter.limitValue, parameter.unit) : parameter.limitValue,
             sensitive: parameter.alertOnExceed,
+            signed: signedReadingUnit(parameter.unit),
           }))
       ) {
         if (session.role === "TECHNICIEN" && !canEnterParameter(bench, line, session.id)) {
