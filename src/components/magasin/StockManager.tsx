@@ -127,7 +127,7 @@ export function StockManager({
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[42px]"
         >
           <PackagePlus className="h-4 w-4" aria-hidden="true" />
           {creating ? "Fermer" : "Nouvel article"}
@@ -241,7 +241,7 @@ function ItemForm({
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:min-h-[40px]"
       >
         {saving ? "Enregistrement…" : item ? "Enregistrer" : "Créer l'article"}
       </button>
@@ -372,7 +372,7 @@ function RowButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[38px] ${
         active
           ? "border-brand bg-brand/5 text-brand"
           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"

@@ -749,3 +749,80 @@ describe("lot 8 — a row whose prices settle nothing, with no package size (A1)
     expect(unpackagedMismatchMessage(1_251, 800, 1_600, null)).not.toContain("s'agit-il");
   });
 });
+
+/**
+ * Lot 9 (cluster C) — an entry refused for its DATE (none, unreadable, in the
+ * future, or before the article's last movement) leaves the sheet's « Stock »
+ * counting goods the import did not take in, as a price refusal does (lot 8):
+ * no adjustment to it, or the refused quantity enters unpriced — and twice
+ * once typed by hand. Invented figures.
+ */
+describe("lot 9 — an entry refused for its date does not let the sheet's « Stock » set the level", () => {
+  const withEntry = (date: string | null) =>
+    parse(
+      sheet("Réactif L9", [
+        header("Entrée"),
+        PRICE_SUB(true, 0),
+        row(0, ["2026-11-02", "1/26", null, null, 10, null, 10, 2, 20]),
+        row(0, [date, "2/26", null, null, 5, null, 15, 2, 10]),
+        row(0, ["2026-11-20", null, null, null, null, 2, 13, null, null]),
+      ])
+    );
+
+  it.each([
+    ["sans date", null, "Ligne sans date — ignorée."],
+    ["illisible", "le 5 novembre", "Date illisible (« le 5 novembre ») — ligne ignorée."],
+    ["dans le futur", "2027-11-05", "Date dans le futur (2027-11-05) — ligne ignorée."],
+  ])("entry %s: refused, level stays at the imported rows (8), no adjustment", (_, date, message) => {
+    const parsed = withEntry(date);
+    expect(parsed.refused).toEqual([{ sheet: "Réactif L9", line: 4, message }]);
+    expect(parsed.articles[0]).toMatchObject({ levelUnreliable: true, lastStock: 13 });
+    const [plan] = planStockWorkbook(parsed, new Map(), new Set(), TODAY).articles;
+    expect(plan.movements.map((movement) => [movement.type, movement.quantity])).toEqual([
+      ["ENTREE", 10],
+      ["SORTIE", 2],
+    ]);
+    expect(plan).toMatchObject({ adjustment: null, levelAfter: 8 });
+    expect(plan.refused).toEqual([expect.objectContaining({ message: expect.stringContaining("Niveau de la fiche (« Stock » 13) non repris") })]);
+  });
+
+  it("a date-less row without an entry (exit or stock check) keeps the sheet's level in use", () => {
+    const parsed = parse(
+      sheet("Réactif L9", [
+        header("Entrée"),
+        PRICE_SUB(true, 0),
+        row(0, ["2026-11-02", "1/26", null, null, 10, null, 10, 2, 20]),
+        row(0, [null, null, null, null, null, null, 9, null, null]),
+        row(0, ["2026-11-20", null, null, null, null, 2, 7, null, null]),
+      ])
+    );
+    expect(parsed.articles[0].levelUnreliable).toBe(false);
+    expect(planStockWorkbook(parsed, new Map(), new Set(), TODAY).articles[0].adjustment).toMatchObject({ from: 8, to: 7 });
+  });
+
+  it("an entry dated before the article's last movement (planner refusal) blocks the adjustment too", () => {
+    const parsed = parse(
+      sheet("Réactif L9", [
+        header("Entrée"),
+        PRICE_SUB(true, 0),
+        row(0, ["2026-11-10", "1/26", null, null, 10, null, 10, 2, 20]),
+        row(0, ["2026-11-05", "2/26", null, null, 5, null, 15, 2, 10]),
+        row(0, ["2026-11-25", null, null, null, null, 1, 14, null, null]),
+      ])
+    );
+    expect(parsed.articles[0].levelUnreliable).toBe(false);
+    // The 10/11 entry is already imported (level 10, last movement 10/11).
+    const imported = new Set([parsed.articles[0].movements.find((movement) => movement.day === "2026-11-10")!.importKey]);
+    const existing = new Map<string, ExistingArticle>([
+      [parsed.articles[0].key, { id: "r", name: "Réactif L9", quantity: 10, archived: false, handMovements: 0, lastDay: "2026-11-10" }],
+    ]);
+    const [plan] = planStockWorkbook(parsed, existing, imported, TODAY).articles;
+    expect(plan.status).toBe("reprise");
+    expect(plan.movements.map((movement) => [movement.type, movement.quantity, movement.levelAfter])).toEqual([["SORTIE", 1, 9]]);
+    expect(plan).toMatchObject({ adjustment: null, levelAfter: 9 });
+    expect(plan.refused.map((note) => note.message)).toEqual([
+      "Datée du 2026-11-05, avant le dernier mouvement de l'article (2026-11-10) — à saisir à la main.",
+      expect.stringContaining("Niveau de la fiche (« Stock » 14) non repris"),
+    ]);
+  });
+});

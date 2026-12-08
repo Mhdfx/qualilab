@@ -158,7 +158,7 @@ export function SuppliersManager({
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[42px]"
         >
           <Truck className="h-4 w-4" aria-hidden="true" />
           {creating ? "Fermer" : "Nouveau fournisseur"}
@@ -210,7 +210,7 @@ export function SuppliersManager({
                 <button
                   type="button"
                   onClick={() => markInternational(row)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 text-xs font-semibold text-sky-800 transition hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 text-xs font-semibold text-sky-800 transition hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[36px]"
                 >
                   <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Marquer international
@@ -269,7 +269,7 @@ export function SuppliersManager({
                     <button
                       type="button"
                       onClick={() => setEditing(editing === supplier.id ? null : supplier.id)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[38px]"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Modifier
@@ -277,7 +277,7 @@ export function SuppliersManager({
                     <button
                       type="button"
                       onClick={() => toggleArchive(supplier)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[38px]"
                     >
                       <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                       Archiver
@@ -305,7 +305,7 @@ export function SuppliersManager({
 
       {archived.length > 0 && (
         <details className="mt-6">
-          <summary className="cursor-pointer text-sm font-medium text-slate-500">
+          <summary className="cursor-pointer py-3 text-sm font-medium text-slate-500 sm:py-0">
             Fournisseurs archivés ({archived.length})
           </summary>
           <ul className="mt-3 space-y-2">
@@ -318,7 +318,7 @@ export function SuppliersManager({
                 <button
                   type="button"
                   onClick={() => toggleArchive(supplier)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-brand transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-brand transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[36px]"
                 >
                   <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
                   Restaurer
@@ -480,7 +480,7 @@ function SupplierForm({
       <fieldset className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
         <legend className="px-1 text-sm font-semibold text-slate-700">Retenue à la source et attestation de régularité fiscale</legend>
         <div className="flex flex-wrap items-end gap-4">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+          <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-slate-700 sm:min-h-0">
             <input
               type="checkbox"
               checked={kind === "INTERNATIONAL" ? false : withholdingSubject}
@@ -520,7 +520,7 @@ function SupplierForm({
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
+        className="mt-3 inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50 sm:min-h-[40px]"
       >
         {saving ? "Enregistrement…" : supplier ? "Enregistrer" : "Créer le fournisseur"}
       </button>

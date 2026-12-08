@@ -21,7 +21,7 @@ export const metadata = { title: "Paiements fournisseurs" };
 
 const inputClass = "input-field px-3 text-sm";
 const primaryButton =
-  "inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
+  "inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[40px]";
 const day = (iso: string) => formatDateOnly(parseIsoDay(iso) as Date);
 
 /**
@@ -129,7 +129,7 @@ export default async function PaiementsFournisseursPage({
               Afficher
             </button>
             {list && (
-              <a href={exportHref} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" download>
+              <a href={exportHref} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-[40px]" download>
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Exporter (Excel)
               </a>
@@ -223,7 +223,7 @@ export default async function PaiementsFournisseursPage({
                         <td className="px-3 py-2.5 font-medium text-slate-800">{row.supplier}</td>
                         <td className="px-3 py-2.5 text-slate-600">{row.kindLabel}</td>
                         <td className="px-3 py-2.5 font-mono text-xs">
-                          <Link href={`/magasin/factures?fournisseur=${encodeURIComponent(row.supplierId)}&q=${encodeURIComponent(row.invoiceNumber)}`} className="text-brand hover:underline">
+                          <Link href={`/magasin/factures?fournisseur=${encodeURIComponent(row.supplierId)}&q=${encodeURIComponent(row.invoiceNumber)}`} className="inline-flex min-h-[44px] min-w-[44px] items-center text-brand hover:underline sm:min-h-0">
                             {row.invoiceNumber}
                           </Link>
                         </td>

@@ -254,7 +254,7 @@ export function PurchaseInvoicesManager({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/magasin/factures/echeances"
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand/30 bg-white px-4 text-sm font-semibold text-brand transition hover:border-brand hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand/30 bg-white px-4 text-sm font-semibold text-brand transition hover:border-brand hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:min-h-[40px]"
           >
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
             Échéances du mois
@@ -446,7 +446,7 @@ function ExportPanel({ today, labLayout }: { today: string; labLayout: boolean }
   if (labLayout) {
     return (
       <details className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium text-slate-700">Exporter le journal des achats (Excel)</summary>
+        <summary className="-my-3 cursor-pointer py-3 text-sm font-medium text-slate-700 sm:my-0 sm:py-0">Exporter le journal des achats (Excel)</summary>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <PeriodFields mode={mode} setMode={setMode} month={month} setMonth={setMonth} year={year} setYear={setYear} />
           <ExportLink href={purchaseJournalHref({ ...period, format: "journal" })} disabled={invalid} primary label="Exporter le journal des achats" />
@@ -469,7 +469,7 @@ function ExportPanel({ today, labLayout }: { today: string; labLayout: boolean }
   }
   return (
     <details className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
-      <summary className="cursor-pointer text-sm font-medium text-slate-700">Exporter le journal des achats (Excel)</summary>
+      <summary className="-my-3 cursor-pointer py-3 text-sm font-medium text-slate-700 sm:my-0 sm:py-0">Exporter le journal des achats (Excel)</summary>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="block text-sm">
           <span className="font-medium text-slate-700">Période</span>
@@ -557,7 +557,7 @@ function PeriodFields({
 function ExportLink({ href, disabled, primary = false, label }: { href: string; disabled: boolean; primary?: boolean; label: string }) {
   const className = primary
     ? primaryButton
-    : "inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50";
+    : "inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[40px]";
   const content = (
     <>
       <Download className="h-4 w-4" aria-hidden="true" />
@@ -726,7 +726,7 @@ function InvoiceRow({
               </button>
             )}
             {invoice.status === "A_PAYER" && (
-              <button type="button" onClick={() => onOpen("pay")} aria-expanded={open === "pay"} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              <button type="button" onClick={() => onOpen("pay")} aria-expanded={open === "pay"} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white sm:min-h-[36px] transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                 Payer
               </button>
@@ -749,7 +749,7 @@ function InvoiceRow({
               </>
             )}
             {invoice.status === "PAYEE" && (
-              <button type="button" onClick={onReopen} aria-label={`Rouvrir la facture ${invoice.number}`} title="Rouvrir (annule ses paiements)" className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <button type="button" onClick={onReopen} aria-label={`Rouvrir la facture ${invoice.number}`} title="Rouvrir (annule ses paiements)" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-slate-400 sm:min-h-0 sm:min-w-0 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
@@ -1096,7 +1096,7 @@ function InvoiceForm({
               </span>
               <span className="mt-1 flex gap-4">
                 {(["OUI", "NON"] as const).map((answer) => (
-                  <label key={answer} className="inline-flex min-h-[36px] items-center gap-2 text-slate-700">
+                  <label key={answer} className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 text-slate-700">
                     <input
                       type="radio"
                       name={`certificate-answer-${invoice?.id ?? "new"}`}
@@ -1135,7 +1135,7 @@ function InvoiceForm({
           </div>
         ) : answerPerInvoice && supplier?.kind === "INTERNATIONAL" ? null /* never concerned (audit 06/12) */ : (
         <div className="flex flex-wrap items-end gap-4">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+          <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-slate-700 sm:min-h-0">
             <input
               type="checkbox"
               checked={values.taxCertificateProvided}
@@ -1261,7 +1261,7 @@ function DueField({
         </output>
         <span className="mt-1 block text-xs text-slate-500">
           {computed ? `Calculée (${how}).` : "Choisissez le fournisseur et la date : l'échéance se calcule."}{" "}
-          <button type="button" onClick={onManual} className="font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          <button type="button" onClick={onManual} className="inline-flex min-h-[44px] items-center font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0">
             Modifier l&apos;échéance
           </button>
         </span>
@@ -1276,7 +1276,7 @@ function DueField({
       <span className="mt-1 block text-xs text-violet-700">
         {keptOriginal ? "Échéance d'origine conservée (reprise ou saisie avant le calcul automatique)" : "Saisie à la main (dérogation, journalisée)"}
         {computed && computed !== value ? ` — calculée : ${day(computed)}` : ""}.{" "}
-        <button type="button" onClick={onAuto} className="font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+        <button type="button" onClick={onAuto} className="inline-flex min-h-[44px] items-center font-semibold text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0">
           {original !== null ? "Appliquer l'échéance calculée" : "Revenir au calcul"}
         </button>
       </span>
@@ -1349,7 +1349,7 @@ function CancelForm({ invoice, onDone, onError }: { invoice: PurchaseInvoiceRow;
         <span className="font-medium text-slate-700">Motif</span>
         <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} className={`mt-1 ${inputClass} py-2`} placeholder="Ex. : facture saisie deux fois" />
       </label>
-      <button type="button" onClick={save} disabled={saving} className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50">
+      <button type="button" onClick={save} disabled={saving} className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50 sm:min-h-[40px]">
         <Ban className="h-4 w-4" aria-hidden="true" />
         {saving ? "Annulation…" : "Annuler la saisie"}
       </button>

@@ -644,3 +644,17 @@ describe("planPurchaseJournal — import keys (constat 6)", () => {
     expect(plan.existing).toEqual([{ line: 2, supplierName: "Verrerie Alpha", number: "SN-2026-03-10-1", same: true }]);
   });
 });
+
+describe("lot 9 — an invoice dated in the future", () => {
+  it("is refused, as the invoice form refuses it (a year typed wrong); today itself is accepted", () => {
+    const journal = parse([
+      { ...base, number: "FUT-1", month: 3, date: "01/03/2027", due: null, status: "À payer", paidOn: null, mode: null },
+      { ...base, number: "AUJ-1", month: 11, date: "2026-11-25", due: null, status: "À payer", paidOn: null, mode: null },
+    ]);
+    expect(journal.refused).toEqual([
+      expect.objectContaining({ line: 2, kind: "date-futur", reason: "Date de facture dans le futur : 01/03/2027", row: expect.objectContaining({ number: "FUT-1", day: "2027-03-01" }) }),
+    ]);
+    expect(journal.drafts.map((draft) => draft.invoice.number)).toEqual(["AUJ-1"]);
+    expect(journal.warnings).toEqual([]);
+  });
+});

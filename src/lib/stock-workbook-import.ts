@@ -621,13 +621,21 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
           { raw: exitRaw, value: exit, title: "Sortie" },
           { raw: stockRaw, value: stock, title: "Stock" },
         ];
+        // Lot 9 — a row holding an entry that is refused, whatever the reason
+        // (date, unreadable or out-of-range quantity), leaves the sheet's
+        // « Stock » counting goods the import did not take in: as for a price
+        // refusal (lot 8), that « Stock » must not set the level.
+        const refuseRow = (message: string) => {
+          if (!isBlank(entryRaw) && entry !== 0) article.levelUnreliable = true;
+          refuse(line, message);
+        };
         const unreadable = checks.find(({ raw, value }) => !isBlank(raw) && value === null);
         if (unreadable) {
-          refuse(line, `« ${unreadable.title} » illisible (« ${text(unreadable.raw)} ») — ligne ignorée.`);
+          refuseRow(`« ${unreadable.title} » illisible (« ${text(unreadable.raw)} ») — ligne ignorée.`);
           continue;
         }
         if ([entry, exit, stock].some((value) => value !== null && (value < 0 || value > MAX_STOCK_LEVEL))) {
-          refuse(line, "Quantité négative ou hors limites — ligne ignorée.");
+          refuseRow("Quantité négative ou hors limites — ligne ignorée.");
           continue;
         }
         if (!entry && !exit && !stock) {
@@ -635,11 +643,11 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
           continue;
         }
         if (!day) {
-          refuse(line, isBlank(inside(c.date)) ? "Ligne sans date — ignorée." : `Date illisible (« ${text(inside(c.date))} ») — ligne ignorée.`);
+          refuseRow(isBlank(inside(c.date)) ? "Ligne sans date — ignorée." : `Date illisible (« ${text(inside(c.date))} ») — ligne ignorée.`);
           continue;
         }
         if (day > options.today) {
-          refuse(line, `Date dans le futur (${day}) — ligne ignorée.`);
+          refuseRow(`Date dans le futur (${day}) — ligne ignorée.`);
           continue;
         }
 
@@ -722,7 +730,7 @@ export function parseStockWorkbook(sheets: ImportSheetInput[], options: { today:
           const unitPriceHT = result.unitPriceHT !== null && result.unitPriceHT > 0 && result.unitPriceHT <= MAX_PRICE ? round2(result.unitPriceHT) : null;
           entryQuantity = round2(result.quantity);
           if (entryQuantity <= 0) {
-            refuse(line, "Quantité nulle une fois ramenée en conditionnements — ligne ignorée.");
+            refuseRow("Quantité nulle une fois ramenée en conditionnements — ligne ignorée.");
             continue;
           }
           // The « Stock » written in pieces follows the quantity back to packages.
@@ -976,8 +984,14 @@ export function planStockWorkbook(
     const ordered = fresh.map((movement, index) => ({ movement, index })).sort((a, b) => a.movement.day.localeCompare(b.movement.day) || a.index - b.index);
     let level = levelNow;
     const floor = known?.lastDay ?? null;
+    // Lot 9 — an entry refused here (dated before the article's last movement)
+    // makes the sheet's « Stock » unreliable, exactly as a refusal at reading.
+    let entryRefused = false;
     for (const { movement } of ordered) {
-      const refuse = (message: string) => plan.refused.push({ sheet: movement.sheet, line: movement.line, message });
+      const refuse = (message: string) => {
+        if (movement.type === "ENTREE") entryRefused = true;
+        plan.refused.push({ sheet: movement.sheet, line: movement.line, message });
+      };
       if (floor && movement.day < floor) {
         refuse(`Datée du ${movement.day}, avant le dernier mouvement de l'article (${floor}) — à saisir à la main.`);
         continue;
@@ -992,7 +1006,7 @@ export function planStockWorkbook(
     }
     if (STOCK_IMPORT_LEVEL_FROM_FILE && article.lastStock !== null && Math.abs(article.lastStock - level) >= 0.005) {
       const importKey = adjustmentKeyOf(article);
-      if (article.levelUnreliable) {
+      if (article.levelUnreliable || entryRefused) {
         plan.refused.push({
           sheet: article.sheet,
           line: article.lastStockLine ?? article.line,

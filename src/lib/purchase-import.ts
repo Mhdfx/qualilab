@@ -225,6 +225,7 @@ export type JournalDraft = {
 export type RefusalKind =
   | "fournisseur"
   | "date"
+  | "date-futur"
   | "montant"
   | "dh-manquant"
   | "ht-tva-ttc"
@@ -258,6 +259,7 @@ export type WarningKind =
 export const REFUSAL_LABELS: Record<RefusalKind, string> = {
   fournisseur: "Fournisseur manquant",
   date: "Date de facture manquante ou illisible",
+  "date-futur": "Date de facture dans le futur",
   montant: "Montant manquant ou illisible",
   "dh-manquant": "Montant en DH manquant (facture en euros)",
   "ht-tva-ttc": "HT + TVA ≠ TTC — ligne à corriger",
@@ -539,6 +541,12 @@ export function parsePurchaseJournal(rows: SheetRow[], options: JournalOptions):
     const issueDay = journalDay(at_(row, col.date));
     if (!issueDay) {
       refuse(line, "date", isZeroDay(at_(row, col.date)) ? "vide" : text(at_(row, col.date)) || "vide");
+      continue;
+    }
+    // Lot 9 — as the invoice form (« La date d'émission ne peut pas être dans
+    // le futur »): a year typed wrong would put the invoice in a future month.
+    if (issueDay > options.today) {
+      refuse(line, "date-futur", issueDay.split("-").reverse().join("/"));
       continue;
     }
     const writtenDue = col.due >= 0 ? journalDay(at_(row, col.due)) : null;

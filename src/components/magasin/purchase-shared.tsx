@@ -20,10 +20,11 @@ import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
  */
 
 export const inputClass = "input-field px-3 text-sm" as const;
+// Lot 9 — 44 px on phones (touch target), the denser sizes from « sm » up.
 export const primaryButton =
-  "inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-[40px]";
 export const secondaryButton =
-  "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 sm:min-h-[36px] sm:min-w-0";
 
 /** « AAAA-MM-JJ » (or an ISO instant) → « JJ/MM/AAAA »; "" for nothing. */
 export const day = (iso: string | null) => (iso ? formatDateOnly(parseIsoDay(iso) ?? new Date(iso)) : "");
@@ -157,7 +158,7 @@ export function CertificateAnswerForm({
       </p>
       <div role="radiogroup" aria-label={CERTIFICATE_QUESTION} className="flex flex-wrap items-center gap-4 text-sm">
         {(["OUI", "NON"] as const).map((code) => (
-          <label key={code} className="inline-flex min-h-[36px] items-center gap-2 text-slate-700">
+          <label key={code} className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 text-slate-700">
             <input
               type="radio"
               name={`answer-${invoice.id}`}
