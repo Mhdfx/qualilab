@@ -26,8 +26,9 @@ import type { BenchView, ValidationView } from "@/lib/circuit-views";
 import type { NavSection } from "./nav-types";
 
 /**
- * Navigation per role space, assembled per ROLE by nav-for-role.ts (a role
- * with several spaces gets them merged into one menu). Items for screens
+ * Navigation per role space, assembled per ACCOUNT by nav-for-role.ts (an
+ * account with several casquettes gets them merged into one menu,
+ * merged-nav.ts). Items for screens
  * that arrive in a later phase are listed as disabled so each profile can see
  * where its workflow is heading.
  */
@@ -150,6 +151,51 @@ export const magasinNav: NavSection[] = [
   },
   {
     // Lot 3D (M8, M4, M7): the imports of the laboratory's lists, the settings.
+    title: "Configuration",
+    items: [
+      { label: "Import des listes", href: "/magasin/import", icon: PackagePlus },
+      { label: "Réglages", href: "/magasin/reglages", icon: Gauge },
+    ],
+  },
+];
+
+/**
+ * Lot 9, D3 (owner, 07/12): « Achats fournisseurs » and « Magasinier
+ * (stock) » are separate casquettes. Each gets its half of the module's
+ * menu (ROLES-MULTI-CASQUETTES.md §6); the URLs do not move, and an account
+ * holding both — every account migrated from MAGASINIER — keeps
+ * `magasinNav` above, unchanged (nav-for-role.ts).
+ */
+export const stockNav: NavSection[] = [
+  {
+    title: "Menu principal",
+    items: [
+      { label: "Tableau de bord", href: "/magasin", icon: LayoutDashboard },
+      { label: "Stock", href: "/magasin/stock", icon: Boxes },
+      { label: "Journal du stock", href: "/magasin/stock/journal", icon: History },
+    ],
+  },
+  {
+    title: "Configuration",
+    items: [
+      { label: "Import des listes", href: "/magasin/import", icon: PackagePlus },
+      { label: "Réglages", href: "/magasin/reglages", icon: Gauge },
+    ],
+  },
+];
+
+export const achatsNav: NavSection[] = [
+  {
+    title: "Menu principal",
+    items: [
+      { label: "Tableau de bord", href: "/magasin", icon: LayoutDashboard },
+      { label: "Fournisseurs", href: "/magasin/fournisseurs", icon: Truck },
+      { label: "Factures fournisseurs", href: "/magasin/factures", icon: ReceiptText },
+      { label: "Échéances du mois", href: "/magasin/factures/echeances", icon: CalendarClock },
+      { label: "Paiements fournisseurs", href: "/magasin/paiements", icon: Banknote },
+    ],
+  },
+  {
     title: "Configuration",
     items: [
       { label: "Import des listes", href: "/magasin/import", icon: PackagePlus },

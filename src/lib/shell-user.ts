@@ -1,39 +1,58 @@
+import { cookies } from "next/headers";
 import type { Espace } from "@/lib/capacity";
 import type { Role } from "@/lib/roles";
+import { accountMenu } from "@/components/layout/nav-for-role";
+import { ESPACE_COOKIE, espaceFilterFrom } from "@/components/layout/merged-nav";
 
 /**
  * Lot 9 — what the shell (RoleShell → DashboardShell → Sidebar) receives
  * of the signed-in account (ROLES-MULTI-CASQUETTES.md §6). Serializable:
  * it crosses from the server layouts to the client shell.
- *
- * CORE stub: `espaceFilter` is always null here. Slice S2 owns this file
- * afterwards: it reads the « Tous mes espaces ▾ » cookie (`qlb_espace`)
- * and builds the merged menu from `roles`. Display only — never a guard.
  */
 export type ShellUser = {
   name: string;
   /** The principal casquette (`User.role`). */
   role: Role;
-  /** Every casquette the account holds. */
+  /** Every casquette the account holds: the menu is built from all of them. */
   roles: readonly Role[];
   /** « Accueil principal après connexion ». */
   homeRole: Role;
-  /** The space the menu is filtered to, null = « Tous mes espaces ». */
+  /**
+   * The space the menu is filtered to (« Tous mes espaces ▾ »), null =
+   * every space. Display only — never a guard.
+   */
   espaceFilter: Espace | null;
 };
 
-/** The shell's view of a session (async: S2 reads the filter cookie here). */
+/** The shell's view of a session, given the filter cookie's value (pure: tested without a request). */
+export function shellUserFrom(
+  session: { name: string; role: Role; roles: readonly Role[]; homeRole: Role },
+  filterCookie: string | null | undefined
+): ShellUser {
+  const roles = [...session.roles];
+  return {
+    name: session.name,
+    role: session.role,
+    roles,
+    homeRole: session.homeRole,
+    // Validated against the account's own merged menu: an unknown value, a
+    // space it does not hold (someone else on the same computer) or an
+    // account with one space reads as « Tous mes espaces ».
+    espaceFilter: espaceFilterFrom(filterCookie, accountMenu(roles).espaces),
+  };
+}
+
+/**
+ * The shell's view of a session. Reads the « Tous mes espaces ▾ » cookie
+ * (`qlb_espace`) on the server, so the first render already shows the
+ * filtered menu — no flash, no hydration mismatch.
+ */
 export async function shellUserOf(session: {
   name: string;
   role: Role;
   roles: readonly Role[];
   homeRole: Role;
 }): Promise<ShellUser> {
-  return {
-    name: session.name,
-    role: session.role,
-    roles: [...session.roles],
-    homeRole: session.homeRole,
-    espaceFilter: null,
-  };
+  const jar = await cookies();
+  return shellUserFrom(session, jar.get(ESPACE_COOKIE)?.value);
 }

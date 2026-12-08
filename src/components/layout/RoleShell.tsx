@@ -2,7 +2,7 @@
 
 import type { ShellUser } from "@/lib/shell-user";
 import { DashboardShell } from "./DashboardShell";
-import { navFor, roleLabelFor } from "./nav-for-role";
+import { accountCaption, accountMenu } from "./nav-for-role";
 
 type RoleShellProps = {
   /** Lot 9: the signed-in account (`shellUserOf`, shell-user.ts). */
@@ -15,16 +15,20 @@ type RoleShellProps = {
 /**
  * The one shell every space layout renders. The sidebar is chosen from the
  * signed-in ACCOUNT, not from the URL segment, so moving between spaces
- * never swaps the menu under the user. (Lot 9 CORE: the menu is still the
- * principal casquette's — the merged menu is slice S2.)
+ * never swaps the menu under the user. Lot 9: from ALL its casquettes —
+ * today's menu for a migrated account, the merged menu with « Tous mes
+ * espaces ▾ » for an account holding several (ROLES-MULTI-CASQUETTES.md §6).
  */
 export function RoleShell({ user, children, portalHistory = false }: RoleShellProps) {
+  const { groups, espaces } = accountMenu(user.roles, { portalHistory });
   return (
     <DashboardShell
       userName={user.name}
       roles={user.roles}
-      roleLabel={roleLabelFor(user.role)}
-      navSections={navFor(user.role, { portalHistory })}
+      roleLabel={accountCaption(user.roles)}
+      menu={groups}
+      espaces={espaces}
+      initialEspace={user.espaceFilter}
     >
       {children}
     </DashboardShell>
