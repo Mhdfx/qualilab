@@ -3,6 +3,7 @@ import {
   canTransition,
   canValidateTechnically,
   canApprove,
+  ALREADY_APPROVED_MESSAGE,
   approvalState,
   APPROVAL_LABELS,
   nextStatus,
@@ -609,5 +610,31 @@ describe("issuing the amended report — never without the double validation", (
     for (const status of ["PRELEVE", "RECU", "PROGRAMME", "EN_ANALYSE", "RESULTATS_SAISIS", "ANNULE"] as const) {
       expect(amendmentIssueRefusal({ ...approved, status })).not.toBeNull();
     }
+  });
+});
+
+describe("lot 9 — approving a sample approved meanwhile", () => {
+  it("says it in words, never « Transition impossible : « Validé » → « Validé » »", () => {
+    for (const status of ["VALIDE", "RAPPORT_ENVOYE"] as const) {
+      for (const role of ["DIRECTION", "ADMIN"] as const) {
+        const check = canApprove({ status, validatedById: "validateur-1" }, role, "direction-2");
+        expect(check.ok).toBe(false);
+        if (!check.ok) {
+          expect(check.error).toBe(ALREADY_APPROVED_MESSAGE);
+          expect(check.error).not.toContain("Transition impossible");
+        }
+      }
+    }
+  });
+
+  it("still approves a sample waiting for its approval", () => {
+    expect(canApprove({ status: "RESULTATS_SAISIS", validatedById: "validateur-1" }, "DIRECTION", "direction-2").ok).toBe(true);
+  });
+
+  it("the panel reloads the sample on a 409 (source guard)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const panel = readFileSync(fileURLToPath(new URL("../components/validation/ValidationPanel.tsx", import.meta.url)), "utf8");
+    expect(panel).toMatch(/if \(response\.status === 409\) startRefresh\(\(\) => router\.refresh\(\)\);/);
   });
 });

@@ -307,6 +307,9 @@ export default async function ValidationDetailPage({
   // same rule as the dispatch's filter.
   const alertables = sample.results.filter(raisesContaminationAlert).length;
   const verdict = sampleVerdict(sample.results);
+  // A line nothing judged shows no catalogue limit: its unit may not even judge it (J1, J2, J3).
+  const criterionOf = (result: (typeof sample.results)[number]) =>
+    result.threshold ?? (carriesNoJudgement(result) ? null : result.parameter.threshold) ?? "—";
   // « Planche verte — surface nettoyée »; « — » when nothing names it.
   const designation = lineDesignation(sample);
   // Too few units for a plan: the report will carry no official verdict.
@@ -319,7 +322,7 @@ export default async function ValidationDetailPage({
     <div>
       <Link
         href="/validation"
-        className="mb-4 inline-flex items-center gap-1.5 rounded text-sm font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm font-medium text-slate-600 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         File de validation
@@ -355,20 +358,22 @@ export default async function ValidationDetailPage({
               </p>
             )}
 
+            {/* On a phone (lot 9) the criterion moves under the parameter and the
+                table fits the screen: the verdict column is never off to the right. */}
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="w-full text-sm sm:min-w-[520px]">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="pb-2 pr-3 font-medium">Paramètre</th>
                     <th className="pb-2 pr-3 font-medium">Résultat</th>
-                    <th className="pb-2 pr-3 font-medium">Critère</th>
+                    <th className="hidden pb-2 pr-3 font-medium sm:table-cell">Critère</th>
                     <th className="pb-2 font-medium">Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sample.results.map((result) => (
                     <tr key={result.id} className="border-b border-slate-100 align-top">
-                      <td className="py-2.5 pr-3">
+                      <td className="py-2.5 pr-3 wrap-anywhere">
                         <span className="font-medium text-slate-800">
                           {result.parameter.name}
                         </span>
@@ -383,6 +388,10 @@ export default async function ValidationDetailPage({
                             {result.workStatus === "ANOMALIE" ? "Anomalie" : "Note interne"} : {result.note}
                           </span>
                         )}
+                        <span className="mt-0.5 block text-xs text-slate-600 sm:hidden">
+                          Critère : {criterionOf(result)}
+                          {result.normVersion && <span className="text-slate-400"> · {result.normVersion.label}</span>}
+                        </span>
                         {/* D-09: the author of the reading (a line left empty names nobody). */}
                         {result.enteredBy && result.enteredAt && (result.value || result.units.length > 0) && (
                           <span className="mt-0.5 block text-xs text-slate-500">
@@ -390,7 +399,7 @@ export default async function ValidationDetailPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-900">
+                      <td className="py-2.5 pr-3 font-mono text-slate-900 wrap-anywhere">
                         {result.value ?? "—"}
                         {result.unit && (
                           <span className="text-xs text-slate-500"> {result.unit}</span>
@@ -412,9 +421,8 @@ export default async function ValidationDetailPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 text-slate-600">
-                        {/* A line nothing judged shows no catalogue limit: its unit may not even judge it (J1, J2, J3). */}
-                        {result.threshold ?? (carriesNoJudgement(result) ? null : result.parameter.threshold) ?? "—"}
+                      <td className="hidden py-2.5 pr-3 text-slate-600 sm:table-cell">
+                        {criterionOf(result)}
                         {result.normVersion && (
                           <span className="mt-0.5 block text-xs text-slate-400">{result.normVersion.label}</span>
                         )}
