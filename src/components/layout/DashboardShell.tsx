@@ -160,7 +160,7 @@ export function DashboardShell({
             <button
               onClick={handleLogout}
               aria-label="Déconnexion"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:px-4"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:px-4"
             >
               <LogOut className="h-4 w-4" />
               <span className="hidden sm:inline">Déconnexion</span>

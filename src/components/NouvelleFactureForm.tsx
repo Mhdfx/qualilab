@@ -487,7 +487,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                       onChange={(e) => selectService(item.key, e.target.value)}
                       aria-label="Reprendre une prestation du catalogue"
                       disabled={!pricesReady}
-                      className="input-field px-4 py-2 text-xs text-slate-600 disabled:cursor-wait disabled:opacity-60"
+                      className="input-field min-h-[44px] px-4 py-2 text-xs text-slate-600 lg:min-h-0 disabled:cursor-wait disabled:opacity-60"
                     >
                       <option value="">
                         {services.length === 0
