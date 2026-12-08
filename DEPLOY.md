@@ -2132,6 +2132,127 @@ unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_S
 (off, Q3), `LIVE_CAMERA` (off: needs HTTPS + a domain, then `camera=(self)` in
 `next.config.ts`).
 
+## Lot 9 — multi-casquettes (08/12) — casquettes, privileges, ISO locks
+
+> **NOT DEPLOYED.** Built on branch `lot9-roles` (design and « as built »:
+> `ROLES-MULTI-CASQUETTES.md`, §10 wins; decision `HANDOFF.md` §8 « 2026-12-08 —
+> multi-casquettes »). The integrator of lot 9 merges it with `lot9-A..D` first; the gates
+> and the local recette must be run again on the merged head.
+
+**Two additive migrations**, code otherwise; no new variable, no host change. `User.role` is
+never rewritten: every existing account keeps exactly its accesses until an administrator
+changes it in « Modifier les habilitations ». **After the deploy the administrator has
+nothing to do.**
+
+| Migration | What | Touches existing rows? |
+|---|---|---|
+| `20261208010000_lot9_casquettes` | table `UserRole` (unique `userId, role`; FK `User` ON DELETE CASCADE, `grantedById` ON DELETE SET NULL); `User.homeRole`, `privPrices`, `privClientRecords`, `privReportSend`, `privExports` (nullable); `AuditLog.actorRoles` (nullable) | **yes, data only:** one `UserRole` row per account = its role, plus `ACHATS` for each MAGASINIER and `QUALITE` for each VALIDATEUR / DIRECTION; the 4 privilege columns = what the role allows today |
+| `20261208020000_lot9_habilitations_role` | `User.habilitationsRole` (nullable) | **yes, data only:** `habilitationsRole = role` for every account whose role is among its rows (all of them right after the first one) |
+
+### Lot 9 — 0. Before the window
+
+- Gates on the merged head: tsc 0, eslint 0, vitest all green, `npm run build` OK;
+  `npm run scan:labo -- --range <base>..HEAD` → 0 lab values.
+- Behaviour visible to the laboratory: none for existing accounts. New for the
+  administrator: « Modifier les habilitations » replaces the per-row role list on
+  /admin/utilisateurs; new journal entries `USER_ROLES_CHANGED` / `USER_PRIVILEGES_CHANGED`.
+  `/api/auth/admin/*` (Better Auth's own admin endpoints, never used by the app) answer
+  404 instead of 403.
+- Read only, written down: `SELECT role, COUNT(*) FROM User GROUP BY role;` and
+  `SELECT COUNT(*) FROM User WHERE role NOT IN ('PRELEVEUR','RECEPTIONNISTE','PROGRAMMATEUR',
+  'TECHNICIEN','VALIDATEUR','DIRECTION','GESTIONNAIRE','COMPTABLE','ADMIN','CLIENT','MAGASINIER');`
+  → **0** (an unknown role gets no casquette — such an account cannot sign in today either).
+
+### Lot 9 — 1. Restore point
+
+- **Code:** `git tag v1.14-avant-lot9 <commit production runs> && git push origin v1.14-avant-lot9`.
+- **Database:** `/var/backups/qualilab/qualilab_avant-lot9.sql.gz`, the app stopped, right
+  before `deploy.sh` (as « Lot 8 » step 1).
+
+### Lot 9 — 2. Deploy and check the data migration (on the VPS, as root)
+
+`sudo -u qualilab git pull --ff-only`; `docker compose build`; `docker compose stop app`; the
+dump; `bash scripts/deploy.sh`; `docker compose logs migrate | tail -8` → both lot 9
+migrations applied; `curl -s localhost:3000/api/health` → ok.
+
+**The data check — run it right after the migration and again after the recette.** Every
+line must read **0** (on production, before anyone edits habilitations):
+
+```sql
+SELECT 'rows_mismatch' AS chk, COUNT(*) AS n FROM (
+  SELECT u.id, u.role, GROUP_CONCAT(ur.role ORDER BY ur.role SEPARATOR ',') AS casquettes
+  FROM `User` u LEFT JOIN `UserRole` ur ON ur.userId = u.id
+  GROUP BY u.id, u.role
+  HAVING casquettes IS NULL OR casquettes <> CASE u.role
+    WHEN 'MAGASINIER' THEN 'ACHATS,MAGASINIER'
+    WHEN 'VALIDATEUR' THEN 'QUALITE,VALIDATEUR'
+    WHEN 'DIRECTION'  THEN 'DIRECTION,QUALITE'
+    ELSE u.role END
+) x
+UNION ALL
+SELECT 'stamp_mismatch', COUNT(*) FROM `User` WHERE habilitationsRole IS NULL OR habilitationsRole <> role
+UNION ALL
+SELECT 'privileges_mismatch', COUNT(*) FROM `User` WHERE NOT (
+      privPrices        <=> (role IN ('COMPTABLE','ADMIN','DIRECTION','GESTIONNAIRE'))
+  AND privClientRecords <=> (role IN ('PRELEVEUR','RECEPTIONNISTE','GESTIONNAIRE','ADMIN'))
+  AND privReportSend    <=> (role IN ('VALIDATEUR','DIRECTION','ADMIN','GESTIONNAIRE'))
+  AND privExports       <=> (role IN ('RECEPTIONNISTE','PROGRAMMATEUR','VALIDATEUR','DIRECTION',
+                                      'GESTIONNAIRE','COMPTABLE','MAGASINIER','ADMIN')))
+UNION ALL
+SELECT 'homeRole_set', COUNT(*) FROM `User` WHERE homeRole IS NOT NULL
+UNION ALL
+SELECT 'principal_new_casquette', COUNT(*) FROM `User` WHERE role IN ('ACHATS','QUALITE');
+```
+
+(`rows_mismatch` = an account whose casquettes are not exactly its role's
+`LEGACY_CASQUETTES`; `stamp_mismatch` = rows not stamped; `privileges_mismatch` = privileges
+other than today's. Checked on the local copy: the 11 demo accounts and the portal account
+read exactly their role's bundle and privileges.) Any non-zero line before the recette:
+stop, keep the app on the old code (rollback below) and investigate — never fix by hand.
+After administrators start editing habilitations the lines count those edits: that is
+expected.
+
+### Lot 9 — 3. Production smoke (demo panel — never a password typed)
+
+- `demo-login-all-prod.mjs` → 11/11: each demo account lands on **the same page as before**
+  with **the same menu** and caption, and no « Tous mes espaces » filter (only accounts
+  with several spaces get one).
+- Per account, one allowed screen and one refused one: `pre1` /preleveur, /reception →
+  redirect; `recep1` /reception, /validation → redirect; `param1` /programmation; `tech1`
+  /technicien (no client name, no price), `/api/clients` → 403; `valid1` /validation and
+  /qualite; `direction1` /validation and /qualite; `commercial1` /commercial; `compta1`
+  /comptabilite, `/api/stock/items` → 403; `magasin1` /magasin, /magasin/fournisseurs;
+  `admin` /admin/utilisateurs: **no « désynchronisé » badge**, « Modifier les habilitations »
+  on every row but the admin's own (greyed); the portal test account: /portail only.
+- /admin/journal: the deploy wrote no `USER_ROLES_CHANGED` entry (the migration is not an
+  action of a person).
+
+### Lot 9 — 4. Rollback
+
+- **Code rollback (`git checkout v1.14-avant-lot9` + build + `deploy.sh`, no dump restore) is
+  safe only while no account holds more than one casquette** — more exactly, while every
+  account still holds exactly its role's casquettes and privileges. The old code ignores
+  `UserRole` and the new columns and reads `User.role` only. Run the data check of step 2
+  first: `rows_mismatch`, `privileges_mismatch` and `principal_new_casquette` must read 0
+  (`homeRole_set` may not: only the landing page differs; `stamp_mismatch` is about the new
+  code). Otherwise, under the old code:
+  - a multi-casquette person loses every casquette but the principal one until the redeploy
+    (tell them);
+  - an account narrowed by the administrator gets its role's whole bundle back — **an
+    over-grant**: a Magasinier without « Achats » sees the suppliers again, a Direction
+    without PRIX sees the prices again. Ban such accounts for the window, or do not roll
+    back;
+  - an account whose principal is ACHATS or QUALITE cannot sign in (fails closed).
+  **During a rollback, never create a second account for one person** (it would reopen the
+  two-signature loophole).
+- **Changes made by the old code during the window are honoured at the redeploy:** an
+  account it created has no rows and reads its role's casquettes; an account whose role it
+  changed reads its **new** role's casquettes and standard privileges (the stamp no longer
+  matches) and shows « désynchronisé » on /admin/utilisateurs until an administrator saves
+  its habilitations again.
+- Restoring the dump of step 1 also removes every habilitation change and journal entry made
+  since — only if the data check of step 2 failed.
+
 ## After every deploy — 5-minute check
 
 1. `/api/health` answers `ok`.

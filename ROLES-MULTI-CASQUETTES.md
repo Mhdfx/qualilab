@@ -1,6 +1,6 @@
 # ROLES-MULTI-CASQUETTES — architecture of lot 9 « Gestion Multi-Casquettes & Privilèges »
 
-*Design document. Nothing in `src/` or `prisma/` is changed by this commit.*
+*Design document, updated « as built » at the closing of 08/12 (branch `lot9-roles`). The design text is kept; where the build differs, **§10 « As built »** says so and wins.*
 *Branch `lot9-roles`, created from `lot2-retour-16-10` @ `0e495cb`. All file:line references were re-read on that commit.*
 *Sources:*
 - *the lab's PDF of 06/12 (« Gestion Multi-Casquettes & Privilèges Utilisateurs », sent by Achraf);*
@@ -105,6 +105,9 @@ model User {
   privClientRecords Boolean?
   privReportSend    Boolean?
   privExports       Boolean?
+  /// As built (§10.1): the `role` the UserRole rows were written for. The rows
+  /// apply only while it equals `role`; set by `writeHabilitations` only.
+  habilitationsRole String? @db.VarChar(32)
   roleGrants        UserRole[] @relation("UserRoles")
   grantedRoles      UserRole[] @relation("UserRoleGrantedBy")
 }
@@ -213,17 +216,27 @@ UPDATE `User` SET
 | ADMIN | ADMIN | ✓ | ✓ | ✓ | ✓ | ADMIN in every list |
 | CLIENT | CLIENT | – | – | – | – | portal has its own routes |
 
-### 1.6 Read fallback and rollback
+### 1.6 Read fallback and rollback (as built: with the stamp `habilitationsRole`)
 
-- **Fallback.** An account with **zero** `UserRole` rows gets `roles = LEGACY_CASQUETTES[User.role]`, and its privileges are derived (null columns ⇒ `standardPrivileges`). This covers:
-  - an account created by the previous code during a rollback window;
-  - a seed or script that writes `User` only.
-  - It never grants more than that account had before lot 9.
-  - When rows exist they are authoritative, and `User.role` is **not** unioned in: fail closed.
+- **The stamp.** `User.habilitationsRole` is written by `writeHabilitations` (and the seed) with the principal it just wrote in `User.role`. The second migration (`20261208020000_lot9_habilitations_role`) stamps every account whose `role` is among its rows. The reading rule, `readCasquettes(role, habilitationsRole, rowRoles)` in `src/lib/casquettes.ts`:
+
+  | Rows | Stamp | Read as | Privileges / accueil |
+  |---|---|---|---|
+  | none | – | `LEGACY_CASQUETTES[role]` | standard, accueil of `role` |
+  | some | `= role`, and `role` ∈ rows | **the rows** (`rowsInForce`) | the 4 columns, `homeRole` |
+  | some | `≠ role` (or null) | `LEGACY_CASQUETTES[role]` — *stale* | standard, accueil of `role` |
+  | some | `= role`, but `role` ∉ rows | **refused** (no session) | – |
+
+- **Why a stamp and not a heuristic.** The previous version, during a rollback window, can change `User.role` and never touches the rows. Only the stamp tells « rows written for this role » from « rows left over from another role ». Example from the compat tester: a Magasinier (rows MAGASINIER + ACHATS) made COMPTABLE by the old code must become a Comptable, and keep **no** stock or supplier access. With the stamp it reads `[COMPTABLE]`; without it, the old rows would have won.
+- **Stale accounts are flagged.** `getSession` logs once per account (`warnStaleOnce`), and the users list shows a « désynchronisé » badge. An administrator re-saves the habilitations to rewrite the rows (the PATCH and PUT routes treat a stale account as a role change).
+- **Fallback (no rows).** An account created by the previous code during a rollback, or by a script that writes `User` only, reads its role's legacy bundle. It never gets more than that role had before lot 9.
 - **Rollback to the previous version.** The old code ignores the table and the new columns. Then:
   - Every account with a pre-lot-9 casquette keeps exactly its principal role.
-  - Multi-casquette people lose their other casquettes until the redeploy (factcheck §8, critic §12). They must be told. No second account may be created in the meantime, because that would bring back the two-signature loophole.
-  - Accounts whose principal is `ACHATS` or `QUALITE` fail **closed**: `isRole` rejects the value, so the account is sent to `/login` until the redeploy. This is deliberate. The alternative was to map them to MAGASINIER or VALIDATEUR, which would *over-grant* (stock, or validation signing).
+  - Multi-casquette people lose their other casquettes until the redeploy. They must be told. No second account may be created in the meantime, because that would bring back the two-signature loophole.
+  - Accounts whose principal is `ACHATS` or `QUALITE` fail **closed** (`isRole` rejects the value, the account is sent to `/login`).
+  - **Role changes made by the old code are honoured after the redeploy**: the stamp no longer matches, so the account reads its new role's legacy bundle (table above), never the former role's rows.
+  - An account the administrator **narrowed** (a Magasinier without Achats, a Direction without PRIX…) gets its role's whole bundle back under the old code: an over-grant for the window.
+  - The rollback is **safe without notice only while no account holds more than one casquette, nor less than its role's bundle** (DEPLOY.md « Lot 9 — multi-casquettes » step 4 gives the SQL check).
 
 ---
 
@@ -629,7 +642,7 @@ Effective right = **switch AND casquette AND privilege**. A switch encodes a lab
 **(d) At least one casquette; the last active administrator.**
 - `writeHabilitations` refuses an empty set (invariant 1).
 - **Self-lock kept:** an administrator never edits their own casquettes, privileges or accueil (`SELF_LOCKED_FIELDS`, document-name.ts:115-126, enforced at api/admin/users/[id]/route.ts:84-89; extended to the new fields and the new route). So an admin cannot remove their own ADMIN casquette (critic §2/§12, factcheck §3).
-- **Belt and braces** (it covers scripts and future paths): inside the write transaction, `activeAdminCount(tx)` must stay ≥ 1. It counts accounts with `banned ≠ true` holding ADMIN (`holdsRoleWhere("ADMIN")`). Otherwise the response is 400 « Le laboratoire doit garder au moins un administrateur actif. » The same check applies to a ban.
+- **Belt and braces** (it covers scripts and future paths): inside the write transaction, `activeAdminCount(tx)` must stay ≥ 1. It counts accounts with `banned ≠ true` holding ADMIN (as built: candidates by `holdsRoleCandidatesWhere("ADMIN")`, then `holdsRole` with the reading rule of §1.6, under the lock of §10.2). Otherwise the response is 400 « Le laboratoire doit garder au moins un administrateur actif. » The same check applies to a ban.
 
 **(e) Audit of every change, before → after (S1).**
 - `USER_ROLES_CHANGED`: `{ username, before: { roles, homeRole, role }, after: { … }, added, removed, heldAtBench? }`
@@ -932,3 +945,81 @@ ShellUser { name; role; roles; homeRole; espaceFilter }, shellUserOf(session)
 | Q4 | Own-results lock: strict block, or a motivated and journalled override? | Strict. |
 | Q5 | Temporary casquettes with an end date for absences (critic §6)? | Not built. |
 | Q6 | A printable habilitation matrix for ISO reviews (critic §11)? | Not built. The `UserRole.grantedAt` / `grantedById` columns make it cheap later. |
+
+---
+
+## 10. As built — closing of 08/12 (testers' and reviewers' fixes)
+
+This section records where the build differs from the design above, and why. It wins over the earlier sections.
+
+### 10.1 Two migrations, both additive
+
+| Folder | What it does |
+|---|---|
+| `20261208010000_lot9_casquettes` | §1.4 as designed: table `UserRole`, `User.homeRole`, the 4 `priv*` columns, `AuditLog.actorRoles`, then the data (rows = `LEGACY_CASQUETTES[role]`, privileges = standard). |
+| `20261208020000_lot9_habilitations_role` | `ALTER TABLE User ADD COLUMN habilitationsRole VARCHAR(32) NULL`, then stamps `habilitationsRole = role` on every account whose `role` is among its rows. |
+
+The reading rule of the stamp is §1.6. `session-casquettes.test.ts` pins both migrations to the code: the rows and privileges the first one writes equal `LEGACY_CASQUETTES` and `standardPrivileges` role by role, and the second one has no DROP / RENAME / MODIFY / CHANGE.
+
+Readers all go through one helper: `casquettesOf(account)` / `casquettesRead(account)` with `CASQUETTES_SELECT` (`role`, `habilitationsRole`, `roleGrants`). Migrated: `getSession`, the users list (`userRowOf`), `habilitationsOf`, `activeAdminCount`, the journal's `readActorRoles`, `/api/preleveurs`, `DirectionStats`, `serie-create`, `session-idle-server`, `prisma/disable-demo-accounts.ts`.
+
+### 10.2 Concurrency: one lock, one transaction, the journal inside it
+
+- **`lockHabilitations(tx, userId)`** is the first statement of every habilitation write. It takes `SELECT … FOR UPDATE` on the target account **and** every account that may hold ADMIN, in id order (no deadlock between two writers).
+- **`HABILITATIONS_TX`** = `{ isolationLevel: ReadCommitted, timeout: 15000 }`: the last-admin count re-reads committed rows after the lock.
+- **What the lock closes:** two administrators removing each other's ADMIN casquette at the same instant (each check saw the other still admin); a ban racing a casquette change.
+- A lost race (`P2034`, `P2028`, deadlock, lock-wait timeout — `isConcurrentChange`) answers **409** « Une autre modification de ce compte (ou d'un administrateur) est en cours. Réessayez dans un instant. »
+- **The journal is written inside the change's transaction** (`logAuditInTx`, which never swallows an error). A change without its journal entry cannot exist: a failed journal write rolls the change back. Applied to PUT `/habilitations`, to PATCH `/api/admin/users/[id]` (role, ban) and to the creation.
+- PATCH: disabling an administrator runs the last-admin check inside the locked transaction too.
+
+### 10.3 Account creation: disabled until its casquettes are written
+
+Better Auth's `createUser` writes the account with its principal role only. Between that step and `writeHabilitations` the account would read its principal's legacy bundle (possibly more than asked). As built:
+- `createUser` receives `banned: true` with the reason « Création en cours : casquettes non encore enregistrées. »;
+- one transaction then writes the casquettes, lifts the ban, sets `mustChangePassword` if Better Auth dropped it, and journals `USER_CREATED`;
+- on failure the account stays disabled and the answer is a 500. No half-made account can sign in, not even for an instant.
+
+### 10.4 Better Auth's admin plugin: every HTTP endpoint closed
+
+`disabledPaths` now lists all 15 `/admin/*` endpoints of the plugin (set-role, impersonate-user, set-user-password, ban-user, list-users…). Through them, an administrator's session could have changed `User.role` without `writeHabilitations`, without the locks and without the journal. The app only calls `auth.api.createUser` server-side, which `disabledPaths` does not affect. A test reads the plugin's own route list from `node_modules` and fails if a new endpoint appears. Visible difference: `/api/auth/admin/*` now answers **404** instead of 403.
+
+### 10.5 Session and checks
+
+- `getSession` reads the stamp from the session user (Better Auth additional field, `input: false`) and keeps **one** extra indexed query (`UserRole`).
+- `homeRole` and the privilege columns apply only while the rows are in force (§1.6). On a stale account: standard privileges, the accueil of `role`.
+- **Fail-closed backstops at read time:** a D2 pair, a portal mixed with anything, or rows stamped for a role they do not hold ⇒ no session. `writeHabilitations` never writes them; the read refuses them anyway (a script or a manual SQL fix).
+- `TECHNICIEN + ADMIN` now shows the warning « La paillasse reste aveugle, mais la personne voit les clients sur ses autres écrans » (ADMIN added to the sensitive list).
+
+### 10.6 Journal
+
+- « Référence » finds account entries by the account's id, username or exact name. An account entry shows « Compte : Nom (identifiant) ».
+- `USER_PRIVILEGES_CHANGED` shows the full line « Avant : … → Après : … », not only what was added or removed.
+
+### 10.7 Screens
+
+- **Nouvelle visite, client search** (`ClientPicker` → `espace="preleveur"`): a Technicien + Préleveur could not search clients there, because the request carried no space and the blind bench refused it. The picker now declares its space. The space header can only narrow, never widen.
+- **« Pré-cocher les droits standards »** resets only the privileges. It used to move the accueil to the first casquette as well. An accueil never chosen stays « celui de la casquette principale » (`homeRole` null, same landing). *Intended behaviour change; the mobile tester's A3 check now reads the effective accueil.*
+- **Sticky band of the editor**: a box reached with Tab scrolls its whole card above the band, instantly (the page scrolls smoothly otherwise). On phones the warnings list is capped at 15 % of the screen height (scrollable), so the band stays under 45 %.
+- Touch targets: the list's buttons keep 44 px up to tablets (`lg:` instead of `sm:`). The menu open/close buttons are 44 × 44. After « Annuler », focus goes back to the row's « Modifier les habilitations ».
+- The users list shows « désynchronisé » on a stale account (§1.6).
+
+### 10.8 Known limits
+
+- A stale account (role changed by the previous version during a rollback) keeps working with its new role's standard bundle until an administrator re-saves it. It is flagged, not repaired automatically.
+- A pure Technicien, or a Technicien + Préleveur outside the « Nouvelle visite » screen, still gets 403 on `/api/clients` and `/api/recherche/sites`. That is the blind bench, identical to production today; the matrix tester's G4 lists these 2 routes for those 2 accounts.
+- The list endpoint `GET /api/admin/users` returns 4 new fields per account (`roles`, `privileges`, `homeRole`, `stale`). That is the only difference the compat tester sees between production and this branch.
+- A rollback after administrators narrowed some accounts over-grants them for the window (§1.6, DEPLOY.md « Lot 9 » step 4).
+- The creation's last step failing (a lost race, the database) leaves the account disabled with a 500 « Réessayez » — but the identifier is then taken: the administrator re-enables it and saves its habilitations instead of creating it again.
+- `logAudit` without `actorRoles` still costs one read per entry at about 100 call sites (correctness review 5); `getSession` costs one indexed `UserRole` read per call in route handlers (React `cache` only memoizes inside a render). Measured acceptable locally; to batch if production shows it.
+- The compatibility unit test feeds each decision helper the role's whole legacy bundle, not the guard-narrowed `via` a route actually receives; the compat tester's end-to-end comparison with master (every page, route and screen of the 11 demo accounts) covers that path.
+
+- The migration's grants (ACHATS to today's magasiniers, QUALITE to today's validateurs and Direction) write no journal entry: a migration is not an action of a person. They are recognisable by `UserRole.grantedById` null and `grantedAt` = the deploy's minute (security review nit 8).
+
+### 10.9 Re-review of the closing (`4acbefb`, `6f87210`)
+
+The closing commit was audited as hostilely as the original build:
+- **Confirmed sound:** the stamp's four cases; every reader of another account's casquettes goes through `casquettesOf` (no direct `UserRole` read left outside `writeHabilitations` and `getSession`); the only writers of `User.role` are `writeHabilitations` and the seed (both stamp); Better Auth's server-side `createUser` writes `banned: true` (no session there, the ban permission check is skipped); a failed creation still bans the account; the lock is taken before the « before » read, so the journal's « Avant » is the committed state; `ClientPicker`'s space header only narrows; the quick-client creation from « Nouvelle visite » is admitted by PRELEVEUR (`POST /api/clients` has no bench rule).
+- **Fixed in `4acbefb`:** the sticky band still hid 13 focused boxes (only the checkbox, not its card, was scrolled clear, and the page's smooth scroll left the focus under the band) and was 47 % of an iPhone screen with 3 warnings; the compatibility test read the guard lists it checked (now compared with master's lists frozen in `src/lib/guard-lists-before-lot9.json`, verified by mutation); `session-idle-server.test.ts` opened the real database through `casquettesOfPreleveur` (a 5 s timeout under a loaded run) — stubbed, with the stamp cases added.
+- **Fixed in `6f87210` (found by the re-run of the testers' scripts):** the band's scroll from `4acbefb` also ran on a tap — the focus lands between pointer-down and pointer-up, the page moved and the tapped client result left the finger (Android: the portal's client could no longer be chosen, `l9-roles-mobile-4-portal.mjs` AND-X, twice). The scroll now runs for keyboard focus only (`:focus-visible`).
+- **Testers' scripts adapted, and why:** `l9-roles-mobile-3-prerecep.mjs` A3 reads the effective accueil (`homeRole ?? role`), since « Pré-cocher les droits standards » no longer pins the accueil (intended change above); `l9-roles-matrix-3-guards.mjs` G4 and `l9-roles-matrix-5-repro.mjs` R1-API-b expect `/api/clients` without a space header to answer 403 for a Technicien (+ Préleveur): that is the blind bench, unchanged from production.
+
