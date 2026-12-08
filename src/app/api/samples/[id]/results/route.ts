@@ -19,9 +19,9 @@ import {
 } from "@/lib/interpretation";
 import { readingsShowGerm, suggestConformityOf, suggestUnitsConformityOf, valueShowsGerm } from "@/lib/contamination-alert";
 import { judgingLimit, judgingThreshold, resultUnit, surfaceUnitChoice } from "@/lib/result-unit";
-import { NOT_DONE_MESSAGE, isNotDoneText, singleValueEntry } from "@/lib/result-value";
+import { NEGATIVE_READING_MESSAGE, NOT_DONE_MESSAGE, isNegativeReading, isNotDoneText, singleValueEntry } from "@/lib/result-value";
 import { resultAuthor, storedReading, typedUnits } from "@/lib/result-author";
-import { SHEET_SAVED_BY_COLLEAGUE, savedByOthersSince, sheetLoadedAt } from "@/lib/take-over-sheet";
+import { savedSince, sheetLoadedAt, sheetSavedRefusal } from "@/lib/take-over-sheet";
 import type { Interpretation, ResultWorkStatus } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -290,6 +290,9 @@ export async function PUT(
           );
         }
         if (isNotDoneText(text)) return notDone(parameter.name, text);
+        if (isNegativeReading(text)) {
+          return NextResponse.json({ error: `${parameter.name}, R${i + 1} : ${NEGATIVE_READING_MESSAGE}`, parameterId }, { status: 400 });
+        }
         units.push(text);
       }
       // A dilution factor applies to a unit exactly as to a single value.
@@ -366,6 +369,9 @@ export async function PUT(
       );
     }
     if (isNotDoneText(value)) return notDone(parameter.name, value);
+    if (isNegativeReading(value)) {
+      return NextResponse.json({ error: `${parameter.name} : ${NEGATIVE_READING_MESSAGE}`, parameterId }, { status: 400 });
+    }
     const entry = singleValueEntry(value, factor);
     const parsed = entry.parsed;
 
@@ -411,7 +417,7 @@ export async function PUT(
   type Written =
     | { kind: "stale" }
     | { kind: "programme" }
-    | { kind: "colleague" }
+    | { kind: "colleague"; message: string }
     | { kind: "held"; holderName: string | null }
     | {
         kind: "ok";
@@ -465,8 +471,13 @@ export async function PUT(
     // and back, C3; the admin standing in): its stale lines would erase
     // their readings under this save's name. Refused; the sheet re-renders
     // with their readings and keeps the typing (`followServer`).
-    if (loadedAt && (await tx.result.count({ where: savedByOthersSince(sample.id, loadedAt, session.id) })) > 0) {
-      return { kind: "colleague" };
+    if (loadedAt) {
+      const since = await tx.result.findMany({ where: savedSince(sample.id, loadedAt), select: { enteredById: true } });
+      const refusal = sheetSavedRefusal(
+        since.map((row) => row.enteredById),
+        session.id
+      );
+      if (refusal) return { kind: "colleague", message: refusal };
     }
     // The first typed result of a technician on a free sample takes it — and
     // so does a save that rewrites readings already typed there (by the admin
@@ -594,7 +605,7 @@ export async function PUT(
     return NextResponse.json({ error: PROGRAMME_CHANGED }, { status: 409 });
   }
   if (written.kind === "colleague") {
-    return NextResponse.json({ error: SHEET_SAVED_BY_COLLEAGUE }, { status: 409 });
+    return NextResponse.json({ error: written.message }, { status: 409 });
   }
   if (written.kind === "held") {
     return NextResponse.json(
@@ -647,6 +658,9 @@ export async function PUT(
     status,
     saved: entries.length,
     taken: written.took,
+    // The instant this save wrote its lines: the sheet's basis for its next
+    // save — its own lines are never « saved since » (lot 9).
+    savedAt: now.toISOString(),
     verdicts: Object.fromEntries(entries.map((e) => [e.parameterId, e.interpretation])),
   });
 }

@@ -397,7 +397,7 @@ function TakeSortChoice({ sort, hrefOf }: { sort: TakeSort; hrefOf: (sort: TakeS
           <span
             key={choice}
             aria-current="true"
-            className="rounded-full bg-brand-light px-2.5 py-1 text-xs font-semibold text-brand"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-brand-light px-3 py-1 text-xs font-semibold text-brand"
           >
             {TAKE_SORTS[choice]}
           </span>
@@ -405,7 +405,7 @@ function TakeSortChoice({ sort, hrefOf }: { sort: TakeSort; hrefOf: (sort: TakeS
           <Link
             key={choice}
             href={hrefOf(choice)}
-            className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-brand hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             {TAKE_SORTS[choice]}
           </Link>

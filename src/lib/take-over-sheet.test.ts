@@ -6,7 +6,11 @@ import {
   followServer,
   overlapNotice,
   sameDilution,
-  savedByOthersSince,
+  SHEET_SAVED_ELSEWHERE,
+  isSheetSavedRefusal,
+  saveBasis,
+  savedSince,
+  sheetSavedRefusal,
   sheetDirty,
   sheetLoadedAt,
   type SheetLine,
@@ -51,14 +55,30 @@ describe("sheetLoadedAt — when the sheet was rendered", () => {
   });
 });
 
-describe("savedByOthersSince — a reading the sheet never showed", () => {
-  it("a line someone else wrote after the rendering, never the viewer's own", () => {
+describe("savedSince — a reading the sheet never showed", () => {
+  it("a line written after the sheet's basis, whoever wrote it", () => {
     const at = new Date("2026-10-23T09:00:00.000Z");
-    expect(savedByOthersSince("s1", at, "tech1")).toEqual({
-      sampleId: "s1",
-      enteredAt: { gt: at },
-      NOT: { enteredById: "tech1" },
-    });
+    expect(savedSince("s1", at)).toEqual({ sampleId: "s1", enteredAt: { gt: at } });
+  });
+
+  it("refuses for a colleague first, then for the viewer's own save from another tab (lot 9)", () => {
+    expect(sheetSavedRefusal([], "tech1")).toBeNull();
+    expect(sheetSavedRefusal(["tech2"], "tech1")).toBe(SHEET_SAVED_BY_COLLEAGUE);
+    expect(sheetSavedRefusal(["tech1", "tech2"], "tech1")).toBe(SHEET_SAVED_BY_COLLEAGUE);
+    // Two tabs of the same technician: the stale one never erases the other's 77.
+    expect(sheetSavedRefusal(["tech1"], "tech1")).toBe(SHEET_SAVED_ELSEWHERE);
+    expect(SHEET_SAVED_ELSEWHERE).toContain("rien n'a été enregistré");
+    expect(isSheetSavedRefusal(SHEET_SAVED_ELSEWHERE)).toBe(true);
+    expect(isSheetSavedRefusal(SHEET_SAVED_BY_COLLEAGUE)).toBe(true);
+    expect(isSheetSavedRefusal("autre")).toBe(false);
+  });
+
+  it("a sheet's own save is its next basis: never a conflict with itself", () => {
+    const rendered = "2026-12-07T10:00:00.000Z";
+    expect(saveBasis(rendered, null)).toBe(rendered);
+    expect(saveBasis(rendered, "2026-12-07T10:05:00.000Z")).toBe("2026-12-07T10:05:00.000Z");
+    // A refresh rendered after that save: the rendering again.
+    expect(saveBasis("2026-12-07T10:06:00.000Z", "2026-12-07T10:05:00.000Z")).toBe("2026-12-07T10:06:00.000Z");
   });
 });
 
@@ -142,13 +162,16 @@ describe("the route and the sheet read these rules", () => {
     const route = read("../app/api/samples/[id]/results/route.ts");
     expect(route).toContain("const loadedAt = sheetLoadedAt(rawLoadedAt);");
     expect(route).toContain('if (loadedAt === "invalid") return NextResponse.json({ error: "Requête invalide." }, { status: 400 });');
-    const check = route.indexOf("savedByOthersSince(sample.id, loadedAt, session.id)");
+    const check = route.indexOf("savedSince(sample.id, loadedAt)");
     expect(check).toBeGreaterThan(route.indexOf("const locked = await lockTakeState(tx, sample.id);"));
     expect(check).toBeGreaterThan(route.indexOf('return { kind: "held", holderName: locked.holderName };'));
     // Before anything is written.
     expect(check).toBeLessThan(route.indexOf("await tx.result.upsert("));
     expect(check).toBeLessThan(route.indexOf("const taken = await tx.sample.updateMany("));
-    expect(route).toContain("return NextResponse.json({ error: SHEET_SAVED_BY_COLLEAGUE }, { status: 409 });");
+    expect(route).toContain("const refusal = sheetSavedRefusal(");
+    expect(route).toContain("return NextResponse.json({ error: written.message }, { status: 409 });");
+    // The save's instant: the sheet's next basis.
+    expect(route).toContain("savedAt: now.toISOString(),");
   });
 
   it("the sheet: rendered with its time, sends it, follows the server on every rendering", () => {
@@ -156,9 +179,9 @@ describe("the route and the sheet read these rules", () => {
     expect(page.indexOf("const loadedAt = new Date().toISOString();")).toBeLessThan(page.indexOf("prisma.sample.findUnique({\n    where: { id },"));
     expect(page.split("loadedAt={loadedAt}").length - 1).toBe(3);
     const form = read("../components/technicien/ResultEntryForm.tsx");
-    expect(form).toContain("body: JSON.stringify({ results: payload(), loadedAt: laid.loadedAt }),");
+    expect(form).toContain("body: JSON.stringify({ results: payload(), loadedAt: saveBasis(laid.loadedAt, lastSavedAt) }),");
     expect(form).toContain("const followed = followServer(initialLines, lines, laid.lines);");
-    expect(form).toContain("if (message === SHEET_SAVED_BY_COLLEAGUE) setColleagueSaved(true);");
+    expect(form).toContain("if (isSheetSavedRefusal(message)) setColleagueSaved(message);");
     // The old carry-over kept every line's typing, stale ones included.
     expect(form).not.toContain("function withTyping(");
   });

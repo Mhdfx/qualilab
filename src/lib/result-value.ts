@@ -163,11 +163,24 @@ function parseNotation(raw: string): ParsedValue {
   const power = text.match(/^10\^(-?[0-9]+)$/);
   if (power) return { numeric: 10 ** Number(power[1]), kind: "number" };
 
-  const plain = text.match(/^-?[0-9]+(?:\.[0-9]+)?$/);
+  // Never below 0 (lot 9): a count or a content starts at 0 — « -5 » is a
+  // slip, unreadable like « abc », never a figure under the limit (« Conforme »).
+  const plain = text.match(/^[0-9]+(?:\.[0-9]+)?$/);
   if (plain) return { numeric: Number(text), kind: "number" };
 
   return { numeric: null, kind: "unreadable" };
 }
+
+/**
+ * A reading typed below zero (« -5 », « − 3 »): no bench reading is (lot 9).
+ * The engine reads it as unreadable (`parseLabValue`); the bench says why,
+ * the save refuses it and the submission never lets it through.
+ */
+export function isNegativeReading(raw: string | null | undefined): boolean {
+  return /^[-−–]\s*\d/.test((raw ?? "").trim());
+}
+
+export const NEGATIVE_READING_MESSAGE = "Une lecture ne peut pas être négative : un dénombrement ou une teneur commence à 0.";
 
 /**
  * Applies a parameter's calculation factor (dilution…) to a parsed reading.

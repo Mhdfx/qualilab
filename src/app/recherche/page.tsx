@@ -337,12 +337,12 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
         {pages > 1 && (
           <nav aria-label="Pagination" className="mt-4 flex items-center justify-end gap-2 text-sm">
             {page > 1 && (
-              <Link href={`/recherche?${searchQueryString(search, { page: String(page - 1) })}`} className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+              <Link href={`/recherche?${searchQueryString(search, { page: String(page - 1) })}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-4 py-1.5 hover:bg-slate-50">
                 Précédente
               </Link>
             )}
             {page < pages && (
-              <Link href={`/recherche?${searchQueryString(search, { page: String(page + 1) })}`} className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+              <Link href={`/recherche?${searchQueryString(search, { page: String(page + 1) })}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 px-4 py-1.5 hover:bg-slate-50">
                 Suivante
               </Link>
             )}

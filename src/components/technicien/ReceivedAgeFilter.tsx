@@ -49,12 +49,12 @@ export function ReceivedAgeFilter({
         required
         defaultValue={days ?? ""}
         placeholder="N"
-        className="w-20 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+        className="min-h-[44px] w-20 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 shadow-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
       <span className="text-slate-700">jours</span>
       <button
         type="submit"
-        className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="min-h-[44px] rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-brand/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       >
         Filtrer
       </button>
@@ -65,7 +65,7 @@ export function ReceivedAgeFilter({
           </span>
           <Link
             href={receivedAgeHref(path, view, null, anchor, kept)}
-            className="rounded font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex min-h-[44px] items-center rounded font-medium text-brand underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             Tout afficher
           </Link>

@@ -6,6 +6,7 @@ import {
   applyCalcFactor,
   benchConformity,
   factoredText,
+  isNegativeReading,
   isNotDoneText,
   isUncountableText,
   parseLabValue,
@@ -354,5 +355,42 @@ describe("isNotDoneText — « NE » is not a result (16/10, Q91)", () => {
     expect(save).toMatch(/NOT_DONE_MESSAGE[^]*status: 400/);
     // A value saved before the refusal existed stays on the bench.
     expect(read("../app/api/samples/[id]/results/submit/route.ts")).toContain("isNotDoneText(result.rawValue ?? result.value)");
+  });
+});
+
+describe("lot 9 — a reading below zero is never a count", () => {
+  it("reads « -5 » (and « -0.5 », « < -5 ») as unreadable, not as a number under the limit", () => {
+    expect(parseLabValue("-5")).toEqual({ numeric: null, kind: "unreadable" });
+    expect(parseLabValue("-0.5")).toEqual({ numeric: null, kind: "unreadable" });
+    expect(parseLabValue("< -5")).toEqual({ numeric: null, kind: "unreadable" });
+    expect(parseUnitReading("-5").kind).toBe("unreadable");
+  });
+
+  it("never suggests « Conforme » for « -5 » against a limit", () => {
+    expect(singleValueEntry("-5", 1).parsed.kind).toBe("unreadable");
+    expect(suggestConformity(parseLabValue("-5").numeric, 100)).toBeNull();
+  });
+
+  it("flags every minus sign typed before a figure, and nothing else", () => {
+    for (const typed of ["-5", " -5 ", "- 5", "−5", "–3", "-0"]) expect(isNegativeReading(typed)).toBe(true);
+    for (const typed of ["5", "0(-1)", "10^-3", "1,2.10-2", "< 10", "Absence", "", null, undefined]) {
+      expect(isNegativeReading(typed)).toBe(false);
+    }
+  });
+
+  it("keeps the dilution notations with a minus inside them", () => {
+    expect(parseLabValue("0(-1)")).toEqual({ numeric: 0, kind: "below" });
+    expect(parseLabValue("4(-1)")).toEqual({ numeric: 40, kind: "number" });
+    expect(parseLabValue("10^-3").kind).toBe("number");
+  });
+
+  it("is refused by the save and blocks the submission (source guards)", () => {
+    const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+    const save = read("../app/api/samples/[id]/results/route.ts");
+    expect(save).toMatch(/if \(isNegativeReading\(text\)\)[\s\S]{0,200}NEGATIVE_READING_MESSAGE[\s\S]{0,80}status: 400/);
+    expect(save).toMatch(/if \(isNegativeReading\(value\)\)[\s\S]{0,200}NEGATIVE_READING_MESSAGE[\s\S]{0,80}status: 400/);
+    const submit = read("../app/api/samples/[id]/results/submit/route.ts");
+    expect(submit).toContain("isNegativeReading(result.rawValue ?? result.value)");
+    expect(submit).toContain("result.units.some((u) => isNegativeReading(u.rawValue))");
   });
 });

@@ -13,8 +13,12 @@ import { parseDilution } from "./dilution";
  *
  * - the sheet says when it was rendered (`loadedAt`, the server's time) and
  *   the save is refused (409 `SHEET_SAVED_BY_COLLEAGUE`) when someone else
- *   saved a line of the sample since (`savedByOthersSince`) — the viewer's
- *   own saves never count;
+ *   saved a line of the sample since (`savedSince`, `sheetSavedRefusal`) —
+ *   and since lot 9 when the viewer did, from another tab or another
+ *   device (409 `SHEET_SAVED_ELSEWHERE`): a technician with the sheet open
+ *   on a tablet and on a PC lost the first reading under the second's empty
+ *   line. The sheet's own saves never count: each answer gives the save's
+ *   instant (`savedAt`), the basis of the sheet's next save;
  * - the refusal re-renders the page, and the sheet follows the server on
  *   every line the viewer did not change since it was laid out
  *   (`followServer`) — the colleague's reading appears with « Saisi par » —
@@ -29,6 +33,24 @@ import { parseDilution } from "./dilution";
 export const SHEET_SAVED_BY_COLLEAGUE =
   "Un collègue a enregistré des résultats sur cette fiche depuis que vous l'avez ouverte : rien n'a été enregistré. La fiche affiche maintenant ses résultats et garde votre saisie ; vérifiez-la, puis enregistrez de nouveau.";
 
+/** The same refusal when the other save was the viewer's own, from another tab or device (lot 9). */
+export const SHEET_SAVED_ELSEWHERE =
+  "Vous avez enregistré des résultats sur cette fiche depuis un autre onglet ou un autre appareil après l'ouverture de celle-ci : rien n'a été enregistré. La fiche affiche maintenant ces résultats et garde votre saisie ; vérifiez-la, puis enregistrez de nouveau.";
+
+/**
+ * The basis a sheet's save carries: its rendering (`loadedAt`), or its own
+ * last save when later — a save of this sheet is no conflict for its next
+ * one, even before the refresh it triggers arrives.
+ */
+export function saveBasis(loadedAt: string, lastSavedAt: string | null): string {
+  return lastSavedAt !== null && new Date(lastSavedAt).getTime() > new Date(loadedAt).getTime() ? lastSavedAt : loadedAt;
+}
+
+/** Both refusals of a sheet saved over since it was rendered. */
+export function isSheetSavedRefusal(message: string): boolean {
+  return message === SHEET_SAVED_BY_COLLEAGUE || message === SHEET_SAVED_ELSEWHERE;
+}
+
 /**
  * The `loadedAt` a save carries: the instant its sheet was rendered. Null
  * when absent (a save from a script or an older tab: no check, as before);
@@ -42,12 +64,23 @@ export function sheetLoadedAt(raw: unknown): Date | null | "invalid" {
 }
 
 /**
- * The lines someone else saved on the sample after the sheet was rendered:
- * a line keeps its author and time unless its typing changed (D-09), so a
- * line written since is a reading the sheet never showed.
+ * The lines saved on the sample after the sheet's basis (its rendering, or
+ * its own last save): a line keeps its author and time unless its typing
+ * changed (D-09), so a line written since is a reading the sheet never
+ * showed — whoever wrote it, the viewer included from another tab.
  */
-export function savedByOthersSince(sampleId: string, loadedAt: Date, userId: string): Prisma.ResultWhereInput {
-  return { sampleId, enteredAt: { gt: loadedAt }, NOT: { enteredById: userId } };
+export function savedSince(sampleId: string, loadedAt: Date): Prisma.ResultWhereInput {
+  return { sampleId, enteredAt: { gt: loadedAt } };
+}
+
+/**
+ * The refusal for the authors of the lines saved since (`savedSince`): a
+ * colleague's reading first, else the viewer's own from elsewhere; null
+ * when nothing was saved since.
+ */
+export function sheetSavedRefusal(authors: readonly (string | null)[], userId: string): string | null {
+  if (authors.length === 0) return null;
+  return authors.some((author) => author !== userId) ? SHEET_SAVED_BY_COLLEAGUE : SHEET_SAVED_ELSEWHERE;
 }
 
 /** A line of the sheet as far as following the server goes: what the viewer types on it. */
@@ -160,9 +193,12 @@ export function followServer<L extends SheetLine>(
 }
 
 /** What the sheet adds to the refusal when the viewer's typing was kept on a line the colleague changed too. */
-export function overlapNotice(names: readonly string[]): string | null {
+export function overlapNotice(names: readonly string[], elsewhere = false): string | null {
   if (names.length === 0) return null;
   const list = names.join(", ");
+  if (elsewhere) {
+    return `Votre saisie de cet onglet est gardée sur ${list}, ${names.length > 1 ? "aussi modifiés" : "aussi modifié"} ailleurs : vérifiez-la, elle remplacera l'autre enregistrement.`;
+  }
   return names.length > 1
     ? `Votre saisie est gardée sur ${list}, que ce collègue a aussi modifiés : vérifiez-la, elle remplacera ses résultats à l'enregistrement.`
     : `Votre saisie est gardée sur ${list}, que ce collègue a aussi modifié : vérifiez-la, elle remplacera son résultat à l'enregistrement.`;
