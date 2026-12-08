@@ -13,6 +13,7 @@ import {
 import { findSimilarClients, sameClientName } from "@/lib/client-identity";
 import { LOCK_RETRIES, isLockConflict, lockRetryPause } from "@/lib/billing";
 import { toCompleteAfterSave } from "@/lib/client-completion";
+import { CLIENT_CHANGED_ERROR, checkClientVersion } from "@/lib/client-version";
 
 const LINK = { select: { id: true, name: true } } as const;
 
@@ -21,6 +22,9 @@ class NameTaken extends Error {}
 
 /** An address given a site that is not this client's (H3): rolls the save back, then the 400. */
 class SiteRefused extends Error {}
+
+/** The fiche changed since the form was opened (another tab, a colleague): nothing written, the 409. */
+class ClientChanged extends Error {}
 
 /**
  * A client record: read, update, archive.
@@ -97,10 +101,12 @@ export async function PATCH(
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
 
-  const { archived, emails, confirmDuplicate, ...fields } = (body ?? {}) as {
+  const { archived, emails, confirmDuplicate, version, ...fields } = (body ?? {}) as {
     archived?: unknown;
     emails?: unknown;
     confirmDuplicate?: unknown;
+    /** `clientVersion` of the fiche the form was opened on (audit lot 9). */
+    version?: unknown;
     [key: string]: unknown;
   };
 
@@ -142,6 +148,10 @@ export async function PATCH(
     });
 
     return NextResponse.json(updated);
+  }
+
+  if (version !== undefined && version !== null && typeof version !== "string") {
+    return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
 
   const validated = validateClient(fields);
@@ -188,6 +198,29 @@ export async function PATCH(
   const completion = toCompleteAfterSave(existing.toComplete, true);
 
   const saveOnce = () => prisma.$transaction(async (tx) => {
+    // Written only if the fiche is still the one the form was opened on
+    // (audit lot 9: two tabs, the second save silently erased the phone and
+    // the ICE the first had saved). Compared under the row lock, after which
+    // whatever was committed before is read; a form that sent no version
+    // (a script, an older screen) is not checked, as before.
+    if (version !== undefined && version !== null) {
+      await tx.$queryRaw`SELECT \`id\` FROM \`Client\` WHERE \`id\` = ${id} FOR UPDATE`;
+      const stored = await tx.client.findUnique({
+        where: { id },
+        select: {
+          name: true,
+          contact: true,
+          email: true,
+          phone: true,
+          address: true,
+          ice: true,
+          fiscalId: true,
+          tradeRegister: true,
+          emails: { select: { email: true, label: true, forReports: true, forAlerts: true, siteId: true } },
+        },
+      });
+      if (!stored || checkClientVersion(version, stored) !== "ok") throw new ClientChanged();
+    }
     if (renamed) {
       // The check above, again under a locking read on the name (index
       // archived + name, as at creation): a creation or another rename to
@@ -253,6 +286,9 @@ export async function PATCH(
       }
       if (error instanceof SiteRefused) {
         return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (error instanceof ClientChanged) {
+        return NextResponse.json({ error: CLIENT_CHANGED_ERROR, changed: true }, { status: 409 });
       }
       // Two writes on the same name at the same instant: InnoDB rolls one
       // back (their gap locks deadlock). Nothing was written; it runs again

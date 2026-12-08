@@ -131,7 +131,10 @@ describe("/commercial slim (P1-6)", () => {
     expect(slim).not.toContain("phone: true");
     expect(slim).not.toContain("address: true");
     expect(slim).not.toContain("emails: {");
-    expect(slim).toContain("_count: { select: { samples: true, invoices: true, emails: true } }");
+    // The invoices counted are the issued ones only, as the tile (audit lot 9).
+    expect(slim).toContain("_count: { select: { samples: true, invoices: { where: ISSUED_INVOICES }, emails: true } }");
+    expect(page).toContain("prisma.invoice.count({ where: ISSUED_INVOICES })");
+    expect(page).toContain('const ISSUED_INVOICES = { kind: "FACTURE", status: { in: ["EN_ATTENTE", "PAYEE"] } }');
     // The hint is worded on the server, for the clients « À compléter » alone.
     expect(page).toContain("where: { toComplete: true, archived: false }");
     expect(page).toContain("completionHint(clientCompletionGaps(");

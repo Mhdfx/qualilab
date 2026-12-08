@@ -205,7 +205,7 @@ export function ClientPricesCard({
                   role="radio"
                   aria-checked={adding.kind === kind}
                   onClick={() => setAdding({ ...adding, kind, itemId: "", search: "" })}
-                  className={`min-h-[36px] rounded-full px-3 text-sm font-medium ring-1 transition ${
+                  className={`min-h-[44px] rounded-full px-3 text-sm font-medium ring-1 transition sm:min-h-[36px] ${
                     adding.kind === kind ? "bg-brand text-white ring-brand" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
                   }`}
                 >
@@ -391,14 +391,14 @@ export function ClientPricesCard({
                                   if (await send("DELETE", undefined, row.id)) setRemoving(null);
                                 }}
                                 disabled={busy}
-                                className="rounded-lg bg-rose-600 px-2 py-1 font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                                className="min-h-[44px] rounded-lg bg-rose-600 px-3 font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50 sm:min-h-0 sm:px-2 sm:py-1"
                               >
                                 Retirer
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setRemoving(null)}
-                                className="rounded-lg px-2 py-1 font-medium text-slate-600 hover:bg-slate-100"
+                                className="min-h-[44px] rounded-lg px-3 font-medium text-slate-600 hover:bg-slate-100 sm:min-h-0 sm:px-2 sm:py-1"
                               >
                                 Garder
                               </button>
@@ -466,7 +466,7 @@ function IconButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+      className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 sm:h-8 sm:w-8 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
     >
       {children}
     </button>

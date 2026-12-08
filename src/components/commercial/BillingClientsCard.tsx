@@ -92,7 +92,7 @@ export function BillingClientsCard({
   }
 
   const smallButton =
-    "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
+    "inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition sm:min-h-[36px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50";
 
   const removeControl = (childId: string, label: string) =>
     confirming === childId ? (

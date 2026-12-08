@@ -17,7 +17,11 @@ export type ClientRow = {
   archived: boolean;
   /** « À compléter » (RETOUR-LABO-16-10.md E3): created at the counter or in the field. */
   toComplete: boolean;
-  /** `emails`: how many addresses the client has (the list shows the number only). */
+  /**
+   * `emails`: how many addresses the client has (the list shows the number
+   * only); `invoices`: its issued invoices only (no draft, cancelled invoice
+   * nor credit note), as the tile « Factures émises ».
+   */
   _count: { samples: number; invoices: number; emails: number };
   /**
    * What a client « À compléter » lacks (`completionHint` of
@@ -194,7 +198,7 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
                         {client._count.samples} échantillon
                         {client._count.samples > 1 ? "s" : ""} ·{" "}
                         {client._count.invoices} facture
-                        {client._count.invoices > 1 ? "s" : ""}
+                        {client._count.invoices > 1 ? "s émises" : " émise"}
                       </p>
                     </div>
 

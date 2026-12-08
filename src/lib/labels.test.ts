@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   AIR_METHOD_LABELS,
@@ -10,6 +12,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  formatDayShort,
   formatDecimal,
   formatIsoDay,
   formatTypedAmount,
@@ -55,6 +58,21 @@ describe("lab time zone", () => {
   it("prints the local date for an instant that is the day before in UTC", () => {
     expect(formatDate("2026-09-08T23:30:00.000Z")).toContain("sept.");
     expect(formatDate("2026-09-08T23:30:00.000Z")).toContain("9");
+  });
+
+  it("prints « jj/mm/aaaa » on the lab clock: UTC since 20/09/2026, whatever the runtime's zone", () => {
+    // An invoice issued (or cancelled) at 23:02 UTC on 7 December: the 7th
+    // for the laboratory, the 8th for a runtime still at UTC+1 (audit lot 9).
+    expect(formatDayShort("2026-12-07T23:02:05.914Z")).toBe("07/12/2026");
+    expect(formatDayShort(new Date("2026-12-07T23:59:59.000Z"))).toBe("07/12/2026");
+    // Before the switch the laboratory was at UTC+1.
+    expect(formatDayShort("2026-09-08T23:30:00.000Z")).toBe("09/09/2026");
+  });
+
+  it("is what the invoice sheet prints its dates with — no formatter in the runtime's zone", () => {
+    const sheet = readFileSync(fileURLToPath(new URL("../components/FactureDetail.tsx", import.meta.url)), "utf8");
+    expect(sheet).toContain("const formatInvoiceDate = formatDayShort;");
+    expect(sheet).not.toContain("Intl.DateTimeFormat");
   });
 });
 

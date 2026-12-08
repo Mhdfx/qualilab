@@ -395,7 +395,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                   // A new tab: the lines of this invoice, not yet saved, stay (review 06/12).
                   target="_blank"
                   rel="noopener"
-                  className="mt-1 inline-block rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="mt-1 inline-flex min-h-[44px] items-center rounded text-xs font-medium text-violet-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0 sm:inline-block"
                 >
                   {!pricesReady
                     ? "Prix propres à ce client…"
@@ -408,7 +408,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
             <button
               type="button"
               onClick={() => setItems((prev) => [...prev, newLine()])}
-              className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/50 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand-light"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-brand/20 bg-brand-light/50 px-3 text-xs font-semibold text-brand transition hover:bg-brand-light sm:min-h-0 sm:py-1.5"
             >
               <Plus className="h-3.5 w-3.5" />
               Ajouter une ligne
@@ -545,7 +545,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                     onClick={() => removeItem(item.key)}
                     disabled={items.length === 1}
                     aria-label="Supprimer la ligne"
-                    className="flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                    className="flex h-11 w-11 items-center justify-center justify-self-end rounded-lg text-slate-400 sm:h-9 sm:w-9 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -589,7 +589,7 @@ export function NouvelleFactureForm({ draft }: { draft?: DraftFormInvoice } = {}
                   value={taxRate}
                   onChange={(e) => setTaxRate(e.target.value)}
                   aria-label="Taux de TVA"
-                  className="input-field w-20 px-3 py-1.5 text-right"
+                  className="input-field min-h-[44px] w-20 px-3 py-1.5 text-right sm:min-h-0"
                 />
                 <span className="text-sm text-slate-500">%</span>
               </div>

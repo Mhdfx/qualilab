@@ -103,8 +103,24 @@ export const SAMPLE_BENCH_SELECT = {
   serie: { select: { ...SAMPLE_LAB_SELECT.serie.select, site: false } },
 } as const;
 
+/**
+ * The comptable's view (audit lot 9): the laboratory view without the bench
+ * and validation internals — who took the sample and when, when it was
+ * validated, and the validator's rejection reason. Its screens (/recherche,
+ * the invoices) never show them, so its payload does not carry them.
+ */
+export const SAMPLE_OFFICE_SELECT = {
+  ...SAMPLE_LAB_SELECT,
+  assignedAt: false,
+  technician: false,
+  validatedAt: false,
+  rejectionReason: false,
+} as const;
+
 export function sampleSelectFor(role: Role) {
-  return role === "PRELEVEUR" ? SAMPLE_FIELD_SELECT : SAMPLE_LAB_SELECT;
+  if (role === "PRELEVEUR") return SAMPLE_FIELD_SELECT;
+  if (role === "COMPTABLE") return SAMPLE_OFFICE_SELECT;
+  return SAMPLE_LAB_SELECT;
 }
 
 /**

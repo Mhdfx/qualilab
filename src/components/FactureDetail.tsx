@@ -4,7 +4,7 @@ import Link from "@/components/ui/AppLink";
 import { useInvoiceBasePath } from "@/lib/invoice-paths";
 import { ArrowLeft, Download, Layers, Printer } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { formatCurrency, formatDate, formatDecimal } from "@/lib/labels";
+import { formatCurrency, formatDate, formatDayShort, formatDecimal } from "@/lib/labels";
 import type { CompanyInfo } from "@/lib/company";
 import { computeInvoiceTotals } from "@/lib/invoice-math";
 import { invoicePdfPath } from "@/lib/invoice-html-layout";
@@ -17,13 +17,13 @@ import { INVOICE_LINE_PRICE_SOURCE_LABELS } from "@/lib/client-prices";
 const INVOICE_BLUE = "#4472C4";
 const INVOICE_BLUE_LIGHT = "#DDEBF7";
 
-function formatInvoiceDate(date: Date | string) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(new Date(date));
-}
+/**
+ * « jj/mm/aaaa » on the laboratory's clock (`formatDayShort`, lab-time.ts) —
+ * never the runtime's zone: a server or a browser with stale time-zone data
+ * printed the next day for an invoice issued, due or cancelled between 23:00
+ * and 24:00 UTC, and the two disagreed (hydration error #418, audit lot 9).
+ */
+const formatInvoiceDate = formatDayShort;
 
 /**
  * The invoice fiche (FACTURATION.md §5): the document as printed, its
@@ -72,7 +72,7 @@ export function FactureDetail({
       <div className="no-print mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           href={base}
-          className="inline-flex items-center gap-2 rounded text-sm text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="inline-flex min-h-[44px] items-center gap-2 self-start rounded text-sm text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Retour aux factures
@@ -148,7 +148,7 @@ export function FactureDetail({
               {" "}— se rapporte à la facture{" "}
               <Link
                 href={`${base}/${invoice.creditedInvoice.id}`}
-                className="rounded font-mono font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                className="inline-flex min-h-[44px] items-center rounded font-mono font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:inline sm:min-h-0"
               >
                 {invoice.creditedInvoice.number ?? "sans numéro"}
               </Link>{" "}

@@ -63,7 +63,7 @@ export function SitesManager({
               setEditing(null);
               setError("");
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-brand transition hover:bg-brand-light sm:min-h-0 sm:py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Ajouter un site
@@ -148,7 +148,7 @@ export function SitesManager({
                       setCreating(false);
                       setError("");
                     }}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 sm:min-h-[36px] transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Modifier
@@ -250,7 +250,7 @@ function SiteBilling({
         value={value}
         disabled={saving}
         onChange={(event) => save(event.target.value)}
-        className="min-h-[32px] max-w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
+        className="min-h-[44px] max-w-full rounded-lg sm:min-h-[32px] border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

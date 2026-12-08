@@ -71,6 +71,11 @@ type ClientFormProps = {
    * clears the flag (PATCH /api/clients/[id]).
    */
   toComplete?: { hint: string } | null;
+  /**
+   * `clientVersion` of the fiche as rendered (audit lot 9): sent on save, the
+   * server refuses (409) when another tab or a colleague saved meanwhile.
+   */
+  version?: string;
 };
 
 const EMPTY_EMAIL: EmailRow = {
@@ -82,11 +87,13 @@ const EMPTY_EMAIL: EmailRow = {
   savedSiteId: null,
 };
 
-export function ClientForm({ clientId, initial, sites = [], archived, mergedInto, toComplete }: ClientFormProps) {
+export function ClientForm({ clientId, initial, sites = [], archived, mergedInto, toComplete, version }: ClientFormProps) {
   const router = useRouter();
   const [values, setValues] = useState<ClientFormValues>(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // The fiche was saved elsewhere since this form opened: « Recharger la page ».
+  const [stale, setStale] = useState(false);
   // CLIENTS-FUSION.md §5: close clients while typing, and the server's 409.
   const [nearby, setNearby] = useState<SimilarClient[]>([]);
   const [conflict, setConflict] = useState<SimilarClient[] | null>(null);
@@ -169,6 +176,7 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
                 ...(clientId ? { siteId } : {}),
               })),
             ...(conflict && notSame ? { confirmDuplicate: true } : {}),
+            ...(clientId && version ? { version } : {}),
           }),
         }
       );
@@ -182,6 +190,7 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
           setTimeout(() => conflictRef.current?.focus(), 0);
           return;
         }
+        setStale(response.status === 409 && data.changed === true);
         setError(data.error ?? "Enregistrement impossible.");
         return;
       }
@@ -441,9 +450,18 @@ export function ClientForm({ clientId, initial, sites = [], archived, mergedInto
       )}
 
       {error && (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          <p>{error}</p>
+          {stale && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-2 inline-flex min-h-[44px] items-center rounded-xl border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            >
+              Recharger la fiche
+            </button>
+          )}
+        </div>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row-reverse">

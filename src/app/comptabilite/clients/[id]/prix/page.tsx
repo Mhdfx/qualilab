@@ -37,7 +37,7 @@ export default async function ComptaClientPricesPage({ params }: { params: Promi
     <div className="mx-auto max-w-4xl">
       <Link
         href="/comptabilite/factures"
-        className="mb-4 inline-flex items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:min-h-0"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Retour aux factures
