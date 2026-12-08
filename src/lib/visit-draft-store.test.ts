@@ -91,17 +91,17 @@ describe("visit-draft-store — a connection the browser closed", () => {
     expect(fake.factory.open).toHaveBeenCalledTimes(2);
     expect([...(fake.data.get("photos")?.keys() ?? [])]).toEqual(["p1", "p2"]);
     // The fresh connection is kept for the next writes.
-    expect(await store.saveVisitDraft("u-pre-test", { client: null })).toBe(true);
+    expect((await store.saveVisitDraft("u-pre-test", { client: null })).status).toBe("saved");
     expect(fake.factory.open).toHaveBeenCalledTimes(2);
   });
 
   it("forgets the connection when the browser reports it closed", async () => {
     const store = await import("./visit-draft-store");
-    expect(await store.saveVisitDraft("u-pre-test", { client: null })).toBe(true);
+    expect((await store.saveVisitDraft("u-pre-test", { client: null })).status).toBe("saved");
     const first = fake.opened[0];
     first.closed = true;
     (first.db.onclose as () => void)();
-    expect(await store.saveVisitDraft("u-pre-test", { client: "A" })).toBe(true);
+    expect((await store.saveVisitDraft("u-pre-test", { client: "A" })).status).toBe("saved");
     expect(fake.factory.open).toHaveBeenCalledTimes(2);
   });
 
@@ -114,5 +114,39 @@ describe("visit-draft-store — a connection the browser closed", () => {
     });
     expect(await store.putStoredPhoto(photo("p3"))).toBe(false);
     expect(await store.loadVisitDraft("u-pre-test")).toBeNull();
+  });
+});
+
+describe("visit-draft-store — two tabs open on « Nouvelle visite » (lot 9)", () => {
+  it("never lets a stale tab put its old form back over the other tab's typing", async () => {
+    const store = await import("./visit-draft-store");
+    // Tab 1 types first: no draft existed when it opened.
+    const one = { tab: "tab-1", seen: null as number | null };
+    const first = await store.saveVisitDraft("u-pre-test", { produit: "Onglet1" }, one);
+    expect(first.status).toBe("saved");
+    if (first.status === "saved") one.seen = first.savedAt;
+    // Tab 2 opens, reads that draft (« Brouillon restauré »), then types.
+    const loaded = await store.loadVisitDraft<{ produit: string }>("u-pre-test");
+    const two = { tab: "tab-2", seen: loaded?.draft.savedAt ?? null };
+    await new Promise((r) => setTimeout(r, 2));
+    expect((await store.saveVisitDraft("u-pre-test", { produit: "Onglet2" }, two)).status).toBe("saved");
+    // Tab 1, still on its old form, edits a field: refused, tab 2's typing stays.
+    expect((await store.saveVisitDraft("u-pre-test", { produit: "Onglet1", lieu: "x" }, one)).status).toBe("conflict");
+    expect((await store.loadVisitDraft<{ produit: string }>("u-pre-test"))?.draft.form.produit).toBe("Onglet2");
+    // « Garder la saisie de cet onglet »: written on purpose.
+    expect((await store.saveVisitDraft("u-pre-test", { produit: "Onglet1" }, one, true)).status).toBe("saved");
+    expect((await store.loadVisitDraft<{ produit: string }>("u-pre-test"))?.draft.form.produit).toBe("Onglet1");
+  });
+
+  it("reads the decision: own writes and the draft last seen are never a conflict", async () => {
+    const { draftOverwritten } = await import("./visit-draft-store");
+    const me = { tab: "a", seen: 100 };
+    expect(draftOverwritten(undefined, me)).toBe(false);
+    expect(draftOverwritten({ savedAt: 200, tab: "a" }, me)).toBe(false);
+    expect(draftOverwritten({ savedAt: 100, tab: "b" }, me)).toBe(false);
+    // A draft written before lot 9 (no tab), the one this tab read.
+    expect(draftOverwritten({ savedAt: 100 }, me)).toBe(false);
+    expect(draftOverwritten({ savedAt: 300, tab: "b" }, me)).toBe(true);
+    expect(draftOverwritten({ savedAt: 300, tab: "b" }, { tab: "a", seen: null })).toBe(true);
   });
 });

@@ -528,6 +528,9 @@ const ALLOWED_REACH: Record<string, { pages: string[]; why: string }> = {
   "components/programmation/programme-sheet-logic.ts": { pages: ["programmation/[id]/page.tsx"], why: "billingLines, called behind the gate" },
   // The counter's advance, typed at the deposit (ADVANCE_ROLES, checked above).
   "components/reception/DepositForm.tsx": { pages: ["reception/nouveau-depot/page.tsx"], why: "the counter's advance" },
+  // Lot 9: step 1 checks the visit with the server's own `validateSerie` before the recap. The
+  // counter's advance it reads is the deposit's only (kind DEPOT); a visit sends none, nothing is rendered.
+  "components/preleveur/VisitForm.tsx": { pages: ["preleveur/nouvelle-visite/page.tsx"], why: "validateSerie, kind VISITE: no advance" },
 };
 
 describe("the components that render an amount — reached from billing pages only", () => {

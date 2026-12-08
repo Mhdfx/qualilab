@@ -94,6 +94,9 @@ export async function PATCH(
       coolerTemperature: true,
       receivedAt: true,
       serialNumber: true,
+      interlocutor: true,
+      clientReference: true,
+      notes: true,
     },
   });
   if (!serie || (session.role === "PRELEVEUR" && serie.createdById !== session.id)) {
@@ -183,21 +186,44 @@ export async function PATCH(
     data.coolerTemperature = nextCooler;
   }
 
-  for (const key of ["interlocutor", "clientReference"] as const) {
+  // Lot 9: the interlocutor, the client's reference and the notes are
+  // printed on the protocol too (document-html.ts) — the same rule once the
+  // série is received. Sent unchanged, they are not written.
+  for (const [key, label] of [
+    ["interlocutor", "l'interlocuteur"],
+    ["clientReference", "la référence client"],
+  ] as const) {
     if (input[key] !== undefined) {
       const v = text(input[key]);
       if (v.length > 191) return fail("Texte trop long (191 caractères maximum).");
+      if ((v || null) === serie[key]) continue;
+      if (receivedLock) return fail(`La série est réceptionnée : le laboratoire seul peut changer ${label}.`);
       data[key] = v || null;
     }
   }
-  if (input.notes !== undefined) data.notes = text(input.notes).slice(0, 2000) || null;
+  if (input.notes !== undefined) {
+    const notes = text(input.notes).slice(0, 2000) || null;
+    if (notes !== serie.notes) {
+      if (receivedLock) return fail("La série est réceptionnée : le laboratoire seul peut changer les notes de visite.");
+      data.notes = notes;
+    }
+  }
 
   if (input.signedProtocolData !== undefined) {
     const v = input.signedProtocolData;
-    if (v === null || v === "") data.signedProtocolData = null;
+    let next: string | null;
+    if (v === null || v === "") next = null;
     else if (typeof v !== "string" || v.length > MAX_IMAGE_CHARS || !IMAGE_DATA_URI.test(v)) {
       return fail("La photo du protocole doit être une image PNG, JPEG ou WebP de moins de 1,5 Mo.");
-    } else data.signedProtocolData = v;
+    } else next = v;
+    // The signed sheet is the reception's evidence (C6): once the série is
+    // received, the préleveur neither replaces nor removes it.
+    if (receivedLock) {
+      const stored = await prisma.serie.findUnique({ where: { id: serie.id }, select: { signedProtocolData: true } });
+      if ((stored?.signedProtocolData ?? null) !== next) {
+        return fail("La série est réceptionnée : le laboratoire seul peut changer la photo du protocole signé.");
+      }
+    } else data.signedProtocolData = next;
   }
 
   // Le cadre se corrige : par le préleveur tant que la série n'est pas
