@@ -1,7 +1,17 @@
 import type { SampleStatus } from "@/generated/prisma/enums";
 import type { Role } from "./roles";
+
+/**
+ * Lot 9: a role, or the casquettes admitting the request (`session.via`) —
+ * every rule below is a Grant over them (ROLES-MULTI-CASQUETTES.md §2.3).
+ */
+export type RoleInput = string | readonly string[];
+
+const heldOf = (role: RoleInput): readonly string[] => (typeof role === "string" ? [role] : role);
+const holds = (role: RoleInput, list: readonly string[]): boolean => heldOf(role).some((r) => list.includes(r));
 import { formatDecimal } from "./labels";
 import { alertsAtApproval } from "./alert-moment";
+import { PRIVILEGE_REFUSALS, holderVia, holdsReportSend, type PrivilegeHolder } from "./privilege-gates";
 import { ACCREDITATION_LOGO_BY_HAND, COMMERCIAL_RESENDS_REPORTS } from "./lab-proposals";
 
 /**
@@ -34,9 +44,19 @@ export const SEND_REPORT_ROLES = ["VALIDATEUR", "DIRECTION", "ADMIN"] as const s
  */
 export const RESEND_REPORT_ROLES = ["GESTIONNAIRE", ...SEND_REPORT_ROLES] as const satisfies readonly Role[];
 
-/** Whether this role sends a version never sent (`SEND_REPORT_ROLES`). */
-export function sendsReports(role: string): boolean {
-  return (SEND_REPORT_ROLES as readonly string[]).includes(role);
+/**
+ * Lot 9 (ROLES-MULTI-CASQUETTES.md §3.2, slice S3): every send below needs,
+ * besides the casquette, the person's privilege « Envoyer / renvoyer les
+ * rapports validés par e-mail » (`ENVOI_RAPPORTS`); the switch
+ * `COMMERCIAL_RESENDS_REPORTS` stays authoritative for the gestionnaire.
+ * A session carries the privilege; a role or a set of casquettes reads its
+ * standard (every sender's), so the rules of before are unchanged for them.
+ */
+export type ReportSender = PrivilegeHolder;
+
+/** Whether this person sends a version never sent (`SEND_REPORT_ROLES` and the privilege). */
+export function sendsReports(sender: ReportSender): boolean {
+  return holds(holderVia(sender), SEND_REPORT_ROLES) && holdsReportSend(sender);
 }
 
 /**
@@ -50,12 +70,14 @@ export function sendsReports(role: string): boolean {
  * K8 — confirmé le 04/11).
  */
 export function reportSendRefusal(
-  role: string,
+  sender: ReportSender,
   report: { sentAt: Date | null; amendedAt: Date | null; amendmentPending: boolean } | null,
   commercialResends: boolean = COMMERCIAL_RESENDS_REPORTS
 ): string | null {
-  if (sendsReports(role)) return null;
-  if (role !== "GESTIONNAIRE" || !commercialResends) return "Votre profil n'est pas autorisé à envoyer les rapports.";
+  const role = holderVia(sender);
+  if (holds(role, SEND_REPORT_ROLES)) return holdsReportSend(sender) ? null : PRIVILEGE_REFUSALS.ENVOI_RAPPORTS;
+  if (!holds(role, ["GESTIONNAIRE"]) || !commercialResends) return "Votre profil n'est pas autorisé à envoyer les rapports.";
+  if (!holdsReportSend(sender)) return PRIVILEGE_REFUSALS.ENVOI_RAPPORTS;
   if (!report || report.amendmentPending || !reportVersionSent(report)) {
     return "Le premier envoi d'un rapport revient au validateur, à la direction ou à l'administrateur ; le gestionnaire commercial le renvoie une fois parti.";
   }
@@ -70,8 +92,8 @@ export function reportSendRefusal(
  */
 export const REPORT_READ_ROLES = ["VALIDATEUR", "DIRECTION", "GESTIONNAIRE", "COMPTABLE", "ADMIN"] as const satisfies readonly Role[];
 
-export function canReadReports(role: string): boolean {
-  return (REPORT_READ_ROLES as readonly string[]).includes(role);
+export function canReadReports(role: RoleInput): boolean {
+  return holds(role, REPORT_READ_ROLES);
 }
 
 /** A report leaves the laboratory only once both signatures are on it. */
@@ -86,15 +108,17 @@ export const SENDABLE_STATUSES: readonly SampleStatus[] = ["VALIDE", "RAPPORT_EN
  * `reportSendRefusal`, the route's own decision).
  */
 export function canResendReport(
-  role: string,
+  sender: ReportSender,
   status: SampleStatus,
   amendmentPending: boolean,
   sent: boolean,
   commercialResends: boolean = COMMERCIAL_RESENDS_REPORTS
 ): boolean {
   if (!SENDABLE_STATUSES.includes(status) || amendmentPending) return false;
-  if (sendsReports(role)) return true;
-  return role === "GESTIONNAIRE" && commercialResends && sent;
+  if (!holdsReportSend(sender)) return false;
+  const role = holderVia(sender);
+  if (holds(role, SEND_REPORT_ROLES)) return true;
+  return holds(role, ["GESTIONNAIRE"]) && commercialResends && sent;
 }
 
 /**
@@ -189,8 +213,8 @@ export const CONCLUSION_MAX_LENGTH = 2000;
  * never while an amendment is pending — the amended report's approval
  * recomputes the conclusion (`amendReportFor`) and the correction would be lost.
  */
-export function canEditConclusion(role: string, amendmentPending: boolean): boolean {
-  return role === "ADMIN" && !amendmentPending;
+export function canEditConclusion(role: RoleInput, amendmentPending: boolean): boolean {
+  return holds(role, ["ADMIN"]) && !amendmentPending;
 }
 
 export type ConclusionEdit =

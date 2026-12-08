@@ -71,7 +71,7 @@ export async function GET(
   const referential = await loadProgrammeReferential(sample, {
     natureId: nature.natureId,
     natures,
-    withPrices: seesBilling(session.role),
+    withPrices: seesBilling(session),
   });
   return NextResponse.json({ ...serializeProgramme(sample), referential });
 }
@@ -200,7 +200,7 @@ export async function PUT(
 
   const confirming = sample.status === "RECU" && value.confirm;
   if (confirming) {
-    const transition = canTransition("RECU", "PROGRAMME", session.role);
+    const transition = canTransition("RECU", "PROGRAMME", session.via);
     if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: 403 });
   }
 
@@ -337,6 +337,6 @@ export async function PUT(
 
   return NextResponse.json({
     ...serializeProgramme(updated),
-    ...(held ? { billing: billingAnswer(held, session.role) } : {}),
+    ...(held ? { billing: billingAnswer(held, session) } : {}),
   });
 }

@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { holdsExports } from "@/lib/privilege-gates";
 import { FacturesList } from "@/components/FacturesList";
 import { billingFigures, loadInvoiceList } from "@/components/invoices/invoice-queries";
 import { parseListFilters } from "@/components/invoices/invoice-view";
@@ -17,8 +18,8 @@ export default async function ComptaFacturesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireRole("COMPTABLE", "ADMIN");
+  const session = await requireRole("COMPTABLE", "ADMIN");
   const filters = parseListFilters(await searchParams);
   const [{ rows, truncated }, figures] = await Promise.all([loadInvoiceList(filters), billingFigures()]);
-  return <FacturesList rows={rows} truncated={truncated} filters={filters} figures={figures} />;
+  return <FacturesList rows={rows} truncated={truncated} filters={filters} figures={figures} canExport={holdsExports(session)} />;
 }

@@ -1,3 +1,4 @@
+import { holdsOnly, restrictedAs, type RoleSet } from "./capacity";
 import type { Role } from "./roles";
 
 /**
@@ -9,7 +10,7 @@ import type { Role } from "./roles";
  * API response. So the restriction lives here, in the query itself: the
  * préleveur's payload simply has no `controlCode`.
  *
- * Use `sampleSelectFor(session.role)` wherever samples are read.
+ * Use `sampleSelectFor(session.via)` wherever samples are read.
  */
 
 /** Fields every audience may see — the line as it was written on site. */
@@ -119,9 +120,20 @@ export const SAMPLE_OFFICE_SELECT = {
   rejectionReason: false,
 } as const;
 
-export function sampleSelectFor(role: Role) {
-  if (role === "PRELEVEUR") return SAMPLE_FIELD_SELECT;
-  if (role === "COMPTABLE" || role === "GESTIONNAIRE") return SAMPLE_OFFICE_SELECT;
+/**
+ * The casquettes whose screens never show the bench and validation
+ * internals: the office (COMPTABLE, GESTIONNAIRE) and the préleveur (whose
+ * field view is a subset of the office's). Multi-casquettes (lot 9): the
+ * office view applies while EVERY admitting casquette is one of them — a
+ * casquette of the laboratory (réception, validation, admin…) lifts it.
+ */
+export const OFFICE_VIEW_ROLES: readonly Role[] = ["COMPTABLE", "GESTIONNAIRE", "PRELEVEUR"];
+
+export function sampleSelectFor(role: RoleSet) {
+  // Lot 9: a Restriction — the reduced select only when the préleveur's
+  // rules apply to the request (every admitting casquette restricted).
+  if (restrictedAs(role, "PRELEVEUR")) return SAMPLE_FIELD_SELECT;
+  if (holdsOnly(role, OFFICE_VIEW_ROLES)) return SAMPLE_OFFICE_SELECT;
   return SAMPLE_LAB_SELECT;
 }
 

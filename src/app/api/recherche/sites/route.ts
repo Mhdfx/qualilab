@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     "ADMIN"
   );
   if (session instanceof NextResponse) return session;
-  if (benchHidesClient(session.role)) {
+  if (benchHidesClient(session.via)) {
     return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
   }
 

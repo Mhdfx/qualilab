@@ -49,3 +49,38 @@ describe("SERIE_OFFICE_SELECT — the comptable's séries", () => {
     }
   });
 });
+
+/**
+ * Lot 9 integration (sweep × multi-casquettes): the selects take the
+ * casquettes admitting the request (`via`). The office view applies while
+ * every admitting casquette is an office one (or the préleveur, whose field
+ * view it contains); a casquette of the laboratory lifts it.
+ */
+describe("multi-casquettes — the office view over a set of casquettes", () => {
+  const cases: Array<[readonly ("COMPTABLE" | "GESTIONNAIRE" | "PRELEVEUR" | "TECHNICIEN" | "RECEPTIONNISTE" | "VALIDATEUR" | "ADMIN" | "MAGASINIER")[], "field" | "office" | "lab"]> = [
+    [["COMPTABLE", "GESTIONNAIRE"], "office"],
+    [["PRELEVEUR", "GESTIONNAIRE"], "office"],
+    [["PRELEVEUR", "COMPTABLE"], "office"],
+    [["PRELEVEUR", "TECHNICIEN"], "field"],
+    [["PRELEVEUR"], "field"],
+    [["COMPTABLE", "RECEPTIONNISTE"], "lab"],
+    [["GESTIONNAIRE", "VALIDATEUR"], "lab"],
+    [["GESTIONNAIRE", "ADMIN"], "lab"],
+    [["COMPTABLE", "MAGASINIER"], "lab"],
+  ];
+  const samples = { field: SAMPLE_FIELD_SELECT, office: SAMPLE_OFFICE_SELECT, lab: SAMPLE_LAB_SELECT };
+  const series = { field: SERIE_FIELD_SELECT, office: SERIE_OFFICE_SELECT, lab: SERIE_LAB_SELECT };
+
+  for (const [via, view] of cases) {
+    it(`${via.join(" + ")} → the ${view} view`, () => {
+      expect(sampleSelectFor(via)).toBe(samples[view]);
+      expect(serieSelectFor(via)).toBe(series[view]);
+    });
+  }
+
+  it("the office view still carries every field of the préleveur's field view", () => {
+    for (const key of Object.keys(SAMPLE_FIELD_SELECT)) {
+      expect(SAMPLE_OFFICE_SELECT[key as keyof typeof SAMPLE_OFFICE_SELECT]).toEqual(SAMPLE_FIELD_SELECT[key as keyof typeof SAMPLE_FIELD_SELECT]);
+    }
+  });
+});

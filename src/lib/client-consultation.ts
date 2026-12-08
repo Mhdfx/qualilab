@@ -208,8 +208,15 @@ export type ConsultationEditSample = {
  * role — null when it may: a non-conform sample received and not held,
  * before its technical validation (the validator reads it on their page).
  */
-export function consultationEditRefusal(role: string, sample: ConsultationEditSample): { status: number; error: string } | null {
-  if (!(CONSULTATION_EDIT_ROLES as readonly string[]).includes(role)) return { status: 403, error: CONSULTATION_EDIT_MESSAGES.role };
+export function consultationEditRefusal(
+  role: string | readonly string[],
+  sample: ConsultationEditSample
+): { status: number; error: string } | null {
+  // Lot 9: a Grant — any of the request's casquettes.
+  const held: readonly string[] = typeof role === "string" ? [role] : role;
+  if (!held.some((r) => (CONSULTATION_EDIT_ROLES as readonly string[]).includes(r))) {
+    return { status: 403, error: CONSULTATION_EDIT_MESSAGES.role };
+  }
   if (sample.conformity !== false) return { status: 409, error: CONSULTATION_EDIT_MESSAGES.conform };
   if (!(CONSULTATION_EDITABLE_STATUSES as readonly string[]).includes(sample.status)) return { status: 409, error: CONSULTATION_EDIT_MESSAGES.status };
   if (sample.analysisBlocked) return { status: 409, error: CONSULTATION_EDIT_MESSAGES.held };

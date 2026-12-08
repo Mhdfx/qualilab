@@ -1,3 +1,4 @@
+import { holdsOnly, type RoleSet } from "./capacity";
 import type { Role } from "./roles";
 import { validateClient, validateClientEmails, type CleanClient } from "./client-validation";
 import { siegeSiteRefusal, validateSite, type CleanSite } from "./site-input";
@@ -77,15 +78,19 @@ export type ClientCreation = {
 export type CreationResult = { ok: true; value: ClientCreation } | { ok: false; error: string };
 
 /** Does this role create clients at the counter or in the field (create only, « À compléter »)? */
-export function isCounterCreator(role: Role): boolean {
-  return (COUNTER_CREATOR_ROLES as readonly Role[]).includes(role);
+export function isCounterCreator(role: RoleSet): boolean {
+  // Lot 9: a Restriction — counter mode only when every admitting casquette
+  // is a counter one (RECEPTIONNISTE + GESTIONNAIRE creates with full rights).
+  return holdsOnly(role, COUNTER_CREATOR_ROLES);
 }
 
 /** The origin the request declares, else the one the role implies (the reception deposits, the préleveur visits). */
-export function creationOrigin(raw: unknown, role: Role): CreationOrigin | null {
+export function creationOrigin(raw: unknown, role: RoleSet): CreationOrigin | null {
   if (raw === "DEPOT" || raw === "VISITE") return raw;
-  if (role === "RECEPTIONNISTE") return "DEPOT";
-  if (role === "PRELEVEUR") return "VISITE";
+  // Lot 9: the default origin only when the request is wholly the
+  // reception's or wholly the préleveur's; otherwise what it declares.
+  if (holdsOnly(role, ["RECEPTIONNISTE"])) return "DEPOT";
+  if (holdsOnly(role, ["PRELEVEUR"])) return "VISITE";
   return null;
 }
 
@@ -124,7 +129,7 @@ export function validateNewPlaces(raw: unknown): { ok: true; value: NewPlace[] }
  * aside). A site named « Siège » is refused: no site is the siège
  * (`siegeSiteRefusal`).
  */
-export function validateNewSites(raw: unknown, role: Role): { ok: true; value: CleanSite[] } | { ok: false; error: string } {
+export function validateNewSites(raw: unknown, role: RoleSet): { ok: true; value: CleanSite[] } | { ok: false; error: string } {
   if (raw === undefined || raw === null) return { ok: true, value: [] };
   if (!Array.isArray(raw)) return { ok: false, error: "La liste des sites est invalide." };
   if (raw.length > MAX_NEW_SITES) return { ok: false, error: `${MAX_NEW_SITES} sites au plus à la création.` };
@@ -167,7 +172,7 @@ const COUNTER_NAME_MESSAGES: Readonly<Record<string, string>> = {
  * the e-mail fields are dropped (never refused: an old screen or a typed
  * address must not lose the creation) and the client is « À compléter ».
  */
-export function clientCreationInput(body: unknown, role: Role): CreationResult {
+export function clientCreationInput(body: unknown, role: RoleSet): CreationResult {
   const raw = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   const counter = isCounterCreator(role);
 

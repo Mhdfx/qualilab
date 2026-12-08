@@ -41,7 +41,7 @@ export async function POST(
     );
   }
 
-  const outcome = await reopenForAmendment(id, { id: session.id, role: session.role }, reason);
+  const outcome = await reopenForAmendment(id, session, reason);
   if (!outcome.ok) {
     return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   }

@@ -41,7 +41,7 @@ import { ReceptionObservation } from "@/components/samples/ReceptionObservation"
 import { ValidationPanel } from "@/components/validation/ValidationPanel";
 import { ReportActions } from "@/components/validation/ReportActions";
 import { IN_FORCE_VERSION_TRACE_SELECT, amendedNumber, parseCorrectionTrace, pendingReportChange, versionIssuedAt } from "@/lib/report-amendment";
-import { canResendReport, reportVersionSent } from "@/lib/report-actions";
+import { canResendReport, reportVersionSent, sendsReports } from "@/lib/report-actions";
 import { reportTechnicianNames } from "@/lib/report-programme";
 import { sampleTimelineFor } from "@/lib/sample-timeline-server";
 import { holderTakenAtOf } from "@/lib/take-over-server";
@@ -53,6 +53,8 @@ import { earlyAlertSendsOf } from "@/lib/alert-log-samples-server";
 import { withEarlyAlerts } from "@/lib/alert-log-samples";
 import { ACCREDITATION_LOGO_BY_HAND, SERIES_VALIDATION } from "@/lib/lab-proposals";
 import { serieBatchCounts } from "@/lib/serie-validation";
+import { resultAuthorIds } from "@/lib/result-authors-server";
+import { holdsAny } from "@/lib/capacity";
 import { SerieBatchActions } from "@/components/validation/SerieBatchActions";
 import { seriePhotosFor } from "@/lib/sample-photos-server";
 import { LinePhotoThumbs } from "@/components/photos/LinePhotoThumbs";
@@ -73,7 +75,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // Metadata renders alongside the layout's redirect: the sample's blind
   // reference goes in the title only for a role that may open the page.
   const session = await getSession();
-  if (!session || session.mustChangePassword || !roleAllowed(session.role, ["VALIDATEUR", "DIRECTION", "ADMIN"])) return { title: "Validation des résultats" };
+  if (!session || session.mustChangePassword || !roleAllowed(session.roles, ["VALIDATEUR", "DIRECTION", "ADMIN"])) return { title: "Validation des résultats" };
   const { id } = await params;
   const sample = await validationSampleOf(id);
   return { title: sample ? `Contrôle ${labReference(sample)}` : "Validation des résultats" };
@@ -231,11 +233,13 @@ export default async function ValidationDetailPage({
           correction: correction !== null,
         }
       : null;
-  const sendable = report !== null && canResendReport(session.role, sample.status, report.amendmentPending, sent);
+  // Lot 9 (slice S3): the person's privilege « Envoyer / renvoyer les
+  // rapports » too — the session carries it (`canResendReport(session…)`).
+  const sendable = report !== null && canResendReport(session, sample.status, report.amendmentPending, sent);
 
   // « Réglementation en vigueur » (slice I): proposed from what is known,
   // confirmed or changed by the validator.
-  const [regulations, settings, signedProtocols, timeline, reportSends, earlyAlerts, held, serieSamples, logoUploaded, takenAt, linePhotos] = await Promise.all([
+  const [regulations, settings, signedProtocols, timeline, reportSends, earlyAlerts, held, serieSamples, logoUploaded, takenAt, linePhotos, authors] = await Promise.all([
     prisma.regulation.findMany({ where: { active: true }, select: { id: true, title: true }, orderBy: [{ sortOrder: "asc" }, { title: "asc" }] }),
     getLabSettings(),
     // Whether the visit's signed protocol was photographed — counted, never
@@ -264,6 +268,7 @@ export default async function ValidationDetailPage({
       ? prisma.sample.findMany({
           where: { serieId: sample.serieId },
           select: {
+            id: true,
             status: true,
             validatedById: true,
             report: { select: { amendmentPending: true, number: true, version: true, sentAt: true, amendedAt: true } },
@@ -278,14 +283,24 @@ export default async function ValidationDetailPage({
     holderTakenAtOf(sample),
     // « Photos du prélèvement » of this sample's line (lot 8, B3): metadata
     // only, the thumbnails and images come from /api/sample-photos/[photoId].
-    seriePhotosFor(session.role, sample.serieId, sample.lineNumber),
+    seriePhotosFor(session.via, sample.serieId, sample.lineNumber),
+    // Lot 9, ISO lock (b): who entered results on this série's samples (this one included).
+    resultAuthorIds([sample.id]),
   ]);
+  const ownAuthors = [...(authors.get(sample.id) ?? [])];
+  const serieAuthors = SERIES_VALIDATION
+    ? await resultAuthorIds(serieSamples.map((row) => row.id))
+    : new Map<string, Set<string>>();
   const accreditationLogo = logoUploaded
     ? accreditationLogoRule(sample.results.map((result) => result.parameter.accreditation))
     : null;
   const heldInvoice = held.get(sample.id) ?? null;
   const serieBatch = serieBatchCounts(
-    serieSamples.map((row) => ({ ...row, serie: { id: sample.serieId, serialNumber: sample.serie.serialNumber } })),
+    serieSamples.map((row) => ({
+      ...row,
+      resultAuthorIds: [...(serieAuthors.get(row.id) ?? [])],
+      serie: { id: sample.serieId, serialNumber: sample.serie.serialNumber },
+    })),
     session
   ).get(sample.serie.serialNumber);
   const serieBatchShown = serieBatch !== undefined && serieBatch.validate + serieBatch.approve + serieBatch.send > 0;
@@ -308,7 +323,11 @@ export default async function ValidationDetailPage({
   const phase = validationPhase(sample.status);
   const signable = phase === "AT_VALIDATION" || phase === "APPROVED";
   const signerControls = signable
-    ? validationControls(state, session.role, { validatedById: sample.validatedById, userId: session.id })
+    ? validationControls(state, session.via, {
+        validatedById: sample.validatedById,
+        userId: session.id,
+        resultAuthorIds: ownAuthors,
+      })
     : null;
   const signsNow = signerControls !== null && (signerControls.validate || signerControls.approve);
   const nonConformes = sample.results.filter((r) => r.conform === false).length;
@@ -486,7 +505,7 @@ export default async function ValidationDetailPage({
                 Échantillon
               </h2>
               <SampleVerbs
-                role={session.role}
+                roles={session.via}
                 sample={{
                   id: sample.id,
                   code: sample.code,
@@ -520,7 +539,7 @@ export default async function ValidationDetailPage({
                   productTypeName: sample.productType?.name ?? null,
                   clientId: sample.clientId,
                   // Its number for the Direction and the administrator only (25/10).
-                  invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session.role) : null,
+                  invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session) : null,
                   alertsSentAt: sample.alertsSentAt?.toISOString() ?? null,
                 }}
               />
@@ -598,7 +617,7 @@ export default async function ValidationDetailPage({
             <EmailSendsCard
               rows={sends.slice(0, SENDS_SHOWN)}
               more={sends.length > SENDS_SHOWN}
-              journalHref={session.role === "ADMIN" ? "/admin/envois" : null}
+              journalHref={holdsAny(session.via, ["ADMIN"]) ? "/admin/envois" : null}
             />
           )}
         </div>
@@ -606,7 +625,7 @@ export default async function ValidationDetailPage({
         <div className="space-y-5">
           <ValidationPanel
             sampleId={sample.id}
-            role={session.role}
+            roles={session.via}
             status={sample.status}
             state={state}
             validatedBy={sample.validatedBy?.name ?? null}
@@ -620,9 +639,11 @@ export default async function ValidationDetailPage({
             sentTo={sample.report?.sentTo ?? null}
             sent={sent}
             sendable={sendable}
+            sendsReports={sendsReports(session)}
             emailLive={!!process.env.RESEND_API_KEY}
             validatedById={sample.validatedById}
             userId={session.id}
+            resultAuthorIds={ownAuthors}
             regulations={signsNow ? regulations : []}
             proposedRegulationId={proposedRegulationId}
             regulationRequired={needsRegulation(sample)}
@@ -646,6 +667,7 @@ export default async function ValidationDetailPage({
                 serialNumber={sample.serie.serialNumber}
                 counts={serieBatch}
                 layout="stack"
+                sendsReports={sendsReports(session)}
               />
             </Card>
           )}
@@ -657,12 +679,13 @@ export default async function ValidationDetailPage({
               <ReportActions
                 sampleId={sample.id}
                 reportId={report.id}
-                role={session.role}
+                roles={session.via}
                 status={sample.status}
                 number={printedNumber}
                 amendmentPending={report.amendmentPending}
                 sent={sent}
                 sendHere={false}
+                sendsReports={sendsReports(session)}
               />
             </Card>
           )}

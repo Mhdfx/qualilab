@@ -229,6 +229,9 @@ describe("who signs which step — every role (12/10)", () => {
     ADMIN: true,
     CLIENT: false,
     MAGASINIER: false,
+    // Lot 9: the two new casquettes sign nothing.
+    ACHATS: false,
+    QUALITE: false,
   };
   const ADMINISTRATIVE: Record<Role, boolean> = {
     PRELEVEUR: false,
@@ -242,6 +245,9 @@ describe("who signs which step — every role (12/10)", () => {
     ADMIN: true,
     CLIENT: false,
     MAGASINIER: false,
+    // Lot 9: the two new casquettes sign nothing.
+    ACHATS: false,
+    QUALITE: false,
   };
 
   it("decides every role of the application", () => {
@@ -332,6 +338,9 @@ describe("reopening a report and cancelling in analysis — every role (16/10, Q
     ADMIN: true,
     CLIENT: false,
     MAGASINIER: false,
+    // Lot 9: the two new casquettes sign nothing.
+    ACHATS: false,
+    QUALITE: false,
   };
   const IN_ANALYSIS: SampleStatus[] = ["PROGRAMME", "EN_ANALYSE", "RESULTATS_SAISIS"];
 
@@ -441,9 +450,9 @@ describe("validationControls — what the validation panel offers", () => {
   it("offers step 2 to the Direction and the admin, unless they signed step 1", () => {
     for (const role of ["DIRECTION", "ADMIN"] as const) {
       const fresh = validationControls("AWAITING_ADMIN", role, { validatedById: other, userId: me });
-      expect(fresh, role).toEqual({ validate: false, approve: true, reject: true, approvalLockedToOther: false, approvalNotMine: false });
+      expect(fresh, role).toEqual({ validate: false, approve: true, reject: true, approvalLockedToOther: false, approvalNotMine: false, ownResults: false });
       const own = validationControls("AWAITING_ADMIN", role, { validatedById: me, userId: me });
-      expect(own, role).toEqual({ validate: false, approve: false, reject: true, approvalLockedToOther: true, approvalNotMine: false });
+      expect(own, role).toEqual({ validate: false, approve: false, reject: true, approvalLockedToOther: true, approvalNotMine: false, ownResults: false });
     }
   });
 
@@ -454,6 +463,7 @@ describe("validationControls — what the validation panel offers", () => {
       reject: true,
       approvalLockedToOther: false,
       approvalNotMine: true,
+      ownResults: false,
     });
   });
 
@@ -465,6 +475,7 @@ describe("validationControls — what the validation panel offers", () => {
         reject: false,
         approvalLockedToOther: false,
         approvalNotMine: false,
+        ownResults: false,
       });
     }
   });

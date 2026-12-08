@@ -1,4 +1,5 @@
-import type { Role } from "./roles";
+import { holdsOnly, restrictedAs, type RoleSet } from "./capacity";
+import { OFFICE_VIEW_ROLES } from "./sample-select";
 import type { SerieProgress, SerieStatus } from "./series";
 import { serieProgress } from "./series";
 
@@ -135,9 +136,10 @@ export const SERIE_OFFICE_SELECT = {
   },
 } as const;
 
-export function serieSelectFor(role: Role) {
-  if (role === "PRELEVEUR") return SERIE_FIELD_SELECT;
-  if (role === "COMPTABLE" || role === "GESTIONNAIRE") return SERIE_OFFICE_SELECT;
+export function serieSelectFor(role: RoleSet) {
+  // Lot 9: a Restriction, then the office view (see `sampleSelectFor`).
+  if (restrictedAs(role, "PRELEVEUR")) return SERIE_FIELD_SELECT;
+  if (holdsOnly(role, OFFICE_VIEW_ROLES)) return SERIE_OFFICE_SELECT;
   return SERIE_LAB_SELECT;
 }
 

@@ -16,7 +16,7 @@ import {
 } from "@/lib/reception-rules";
 import { complementaryChecklist, type ComplementarySerie } from "@/lib/reception-complementary";
 import { reportTechnicianNames } from "@/lib/report-programme";
-import type { Role } from "@/lib/roles";
+import type { RoleSet } from "@/lib/capacity";
 import type { SampleTwin } from "@/lib/sample-code";
 import { CORRECTABLE_STATUSES } from "@/lib/sample-status";
 import { cancellersLabel, correctionLabel, correctionRights } from "@/lib/sample-verbs";
@@ -1092,7 +1092,7 @@ export function toRequestBody(draft: ProgrammeDraft, confirm: boolean) {
  */
 export function programmeReadOnlyReason(
   state: { editable: boolean; status: SampleStatus; analysisBlocked: boolean; cancelReason: CancelReason | null },
-  role: Role
+  role: RoleSet
 ): string | null {
   if (state.editable) return null;
   if (state.status === "PRELEVE") {
@@ -1124,7 +1124,7 @@ export function programmeReadOnlyReason(
  * the réception and the administrator before the programme, the validation,
  * the Direction and the administrator from it.
  */
-export function programmeVerbsNote(role: Role, status: SampleStatus): string | null {
+export function programmeVerbsNote(role: RoleSet, status: SampleStatus): string | null {
   if (!CORRECTABLE_STATUSES.includes(status)) return null;
   const rights = correctionRights(role, status);
   if (rights.identification) return null;

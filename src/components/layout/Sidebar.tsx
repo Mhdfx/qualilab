@@ -10,11 +10,16 @@ import { activeHref } from "./nav-active";
 type SidebarProps = {
   sections: NavSection[];
   roleLabel: string;
+  /**
+   * Lot 9: « Tous mes espaces ▾ » (EspaceFilter) at the top of a merged
+   * menu; absent for an account with one space — its sidebar is today's.
+   */
+  filter?: React.ReactNode;
   onNavigate?: () => void;
   onClose?: () => void;
 };
 
-export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarProps) {
+export function Sidebar({ sections, roleLabel, filter, onNavigate, onClose }: SidebarProps) {
   const pathname = usePathname();
   // Longest matching route prefix: on /reception/abc the administrator sees
   // « Réception » lit in the administration menu, not a swapped sidebar.
@@ -25,7 +30,10 @@ export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarPro
       <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-4 lg:px-5">
         <div className="min-w-0 flex-1">
           <BrandLogo variant="sidebar" />
-          <p className="mt-2 text-xs font-medium text-white/60">{roleLabel}</p>
+          {/* Lot 9: « 3 espaces : Réception · Paramètres · … » may be long — two lines at most, the whole list on hover. */}
+          <p className="mt-2 line-clamp-2 text-xs font-medium text-white/60" title={filter ? roleLabel : undefined}>
+            {roleLabel}
+          </p>
         </div>
         {onClose && (
           <button
@@ -40,6 +48,7 @@ export function Sidebar({ sections, roleLabel, onNavigate, onClose }: SidebarPro
       </div>
 
       <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3">
+        {filter}
         {sections.map((section, idx) => (
           <div key={section.title ?? idx} className={idx > 0 ? "mt-5" : ""}>
             {section.title && (

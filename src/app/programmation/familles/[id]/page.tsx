@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { loadFamilyDetail } from "@/lib/family-catalogue";
@@ -24,7 +25,7 @@ export default async function FamilyPage({
       basePath="/programmation/familles"
       backLabel="Familles & critères"
       badge="Familles & critères"
-      administrator={session.role === "ADMIN"}
+      administrator={holdsAny(session.via, ["ADMIN"])}
     />
   );
 }

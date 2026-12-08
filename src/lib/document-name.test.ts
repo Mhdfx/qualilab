@@ -8,6 +8,7 @@ import {
   readDocumentName,
   userDocumentName,
 } from "./document-name";
+import { USER_ROW_SELECT } from "./habilitations-admin";
 
 /** Test names only (public repository): never a real person's. */
 describe("defaultDocumentName — « Technicien de QUALILAB 'I.NOM' » (lot 1b, Q22)", () => {
@@ -105,7 +106,8 @@ describe("onlyDocumentNameChange — the one field allowed on one's own account"
 
   it("refuses a role, a client, a ban or a password — even alongside the denomination", () => {
     expect(onlyDocumentNameChange({})).toBe(false);
-    for (const key of ["role", "clientId", "banned", "password"]) {
+    // Lot 9: the casquettes, the privileges and the accueil too.
+    for (const key of ["role", "clientId", "banned", "password", "roles", "privileges", "homeRole"]) {
       expect(onlyDocumentNameChange({ [key]: null }), key).toBe(false);
       expect(onlyDocumentNameChange({ documentName: "X", [key]: "x" }), key).toBe(false);
     }
@@ -131,7 +133,10 @@ describe("PATCH /api/admin/users/[id] — the denomination (read from the source
   it("journals the change with the old and the new value, and answers with it", () => {
     expect(route).toContain('action: "USER_DOCUMENT_NAME_CHANGED"');
     expect(route).toContain("metadata: { username: user.username, from: user.documentName, to: nextDocumentName }");
+    // Lot 9: the answer is the account as the list reads it (USER_ROW_SELECT,
+    // shared with GET /api/admin/users and the habilitations route).
     const answer = route.slice(route.lastIndexOf("const updated = await prisma.user.findUnique"));
-    expect(answer).toContain("documentName: true");
+    expect(answer).toContain("select: USER_ROW_SELECT");
+    expect(USER_ROW_SELECT.documentName).toBe(true);
   });
 });

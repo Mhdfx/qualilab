@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth";
 import { RoleShell } from "@/components/layout/RoleShell";
+import { shellUserOf } from "@/lib/shell-user";
 
 /** The responsable des paramètres' space (PROGRAMME.md §2); the admin stands in. */
 export default async function ProgrammationLayout({
@@ -10,7 +11,7 @@ export default async function ProgrammationLayout({
   const session = await requireRole("PROGRAMMATEUR", "ADMIN");
 
   return (
-    <RoleShell role={session.role} userName={session.name}>
+    <RoleShell user={await shellUserOf(session)}>
       {children}
     </RoleShell>
   );

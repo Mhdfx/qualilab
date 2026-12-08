@@ -64,7 +64,7 @@ export default async function SerieReceptionPage({
     prisma.serie.findUnique({ where: { id }, select: SERIE_RECEPTION_SELECT }),
     getLabSettings(),
     prisma.serie.count({ where: { id, signedProtocolData: { not: null } } }),
-    seriePhotosFor(session.role, id),
+    seriePhotosFor(session.via, id),
   ]);
 
   if (!serie) notFound();
@@ -86,11 +86,11 @@ export default async function SerieReceptionPage({
     // The invoice holding each billable sample this person may cancel or
     // correct, as /validation/[id] and /programmation/[id] read it for
     // theirs: one query for the whole série, none before the programme.
-    heldInvoices(invoiceReadIds(serie.samples, session.role)),
+    heldInvoices(invoiceReadIds(serie.samples, session.via)),
   ]);
   const decided = receivedChecklists(receivedIds, entries);
 
-  const lines = { ...serie, samples: withVerbFacts(serie.samples, held, session.role) };
+  const lines = { ...serie, samples: withVerbFacts(serie.samples, held, session.via, session) };
   const data = JSON.parse(
     JSON.stringify({ ...serializeSerie(lines, serieStatus(serie.samples)), hasSignedProtocol: photos > 0 })
   ) as ReceptionSerieData;
@@ -107,7 +107,7 @@ export default async function SerieReceptionPage({
       <SerieReceptionForm
         serie={data}
         thresholds={settings}
-        role={session.role}
+        roles={session.via}
         decided={decided}
         consultationRequired={settings.consultationRequired}
       />

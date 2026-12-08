@@ -1,5 +1,6 @@
 "use client";
 
+import { ESPACE_HEADER } from "@/lib/capacity";
 import { useEffect, useState } from "react";
 import Link from "@/components/ui/AppLink";
 import { useRouter } from "next/navigation";
@@ -198,6 +199,7 @@ export function VisitDetail({
   const linePhotoBlock = (lineNumber: number) =>
     visit.kind === "VISITE" ? (
       <SavedLinePhotos
+        espace="preleveur"
         serieId={visit.id}
         lineNumber={lineNumber}
         initial={savedPhotos[lineNumber] ?? []}
@@ -270,7 +272,8 @@ export function VisitDetail({
     try {
       const res = await fetch(`/api/series/${visit.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        // Lot 9: the préleveur's screen — his own-visit rules apply here.
+        headers: { "Content-Type": "application/json", [ESPACE_HEADER]: "preleveur" },
         body: JSON.stringify(body),
       });
       const data = await res.json();

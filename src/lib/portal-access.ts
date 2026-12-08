@@ -63,19 +63,25 @@ export function portalAccess(account: PortalAccountInput): PortalAccess {
  * never opened on an archived or merged client. Returns the French message of
  * the 400, or null when the pair is acceptable.
  *
+ * Lot 9: `role` is one role or the account's casquettes — a set is a portal
+ * account when it is exactly [CLIENT] (CLIENT with anything else is refused
+ * before, `combinationRefusal`; here it counts as a laboratory account, so
+ * a client given with it is refused too).
+ *
  * `client` is the row found for `clientId` (null when not found or not asked).
  */
 export function userClientRefusal(
-  role: string,
+  role: string | readonly string[],
   clientId: string | null,
   client: Pick<PortalClient, "archived" | "mergedIntoId"> | null
 ): string | null {
-  if (role !== PORTAL_ROLE) {
+  const portal = typeof role === "string" ? role === PORTAL_ROLE : role.length === 1 && role[0] === PORTAL_ROLE;
+  if (!portal) {
     return clientId
       ? "Seul un compte « Client (portail) » est rattaché à un client."
       : null;
   }
-  if (!clientId) return "Choisissez le client de ce compte portail.";
+  if (!clientId) return "Choisissez le client de ce compte Portail.";
   if (!client) return "Client introuvable.";
   if (client.mergedIntoId) {
     return "Ce client a été fusionné : rattachez le compte au client conservé.";

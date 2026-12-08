@@ -1,3 +1,4 @@
+import { restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -139,7 +140,7 @@ export async function GET(
     return NextResponse.json({ error: "Série introuvable." }, { status: 404 });
   }
   // The blind rule: a préleveur prints their own protocol, never a bon.
-  if (session.role === "PRELEVEUR" && (serie.createdById !== session.id || serie.kind !== "VISITE")) {
+  if (restrictedAs(session.via, "PRELEVEUR") && (serie.createdById !== session.id || serie.kind !== "VISITE")) {
     return NextResponse.json({ error: "Série introuvable." }, { status: 404 });
   }
 
@@ -220,8 +221,8 @@ export async function GET(
     endedAt: serie.endedAt,
     arrivedAt: serie.arrivedAt,
     coolerTemperature: serie.coolerTemperature,
-    advanceAmount: seesAdvance(session.role) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,
-    advanceMode: seesAdvance(session.role) ? serie.advanceMode : null,
+    advanceAmount: seesAdvance(session) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,
+    advanceMode: seesAdvance(session) ? serie.advanceMode : null,
     notes: serie.notes,
     lines,
   };

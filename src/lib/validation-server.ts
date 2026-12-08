@@ -12,7 +12,8 @@ import { ACCREDITATION_LOGO_BY_HAND } from "./lab-proposals";
 import { accreditationLogoUploaded } from "./report-images";
 import { getLabSettings, type LabSettings } from "./lab-settings";
 import { needsRegulation, proposeRegulation } from "./regulation";
-import type { Role } from "./roles";
+import { actorVia, type ActorLike } from "./capacity";
+import { resultAuthorIds, resultAuthorsOfSample } from "./result-authors-server";
 import { IN_FORCE_VERSION_TRACE_SELECT, amendedNumber, versionIssuedAt } from "./report-amendment";
 import {
   serieConclusion,
@@ -67,8 +68,11 @@ export const VALIDATION_SAMPLE_SELECT = {
 
 export type ValidationSample = Prisma.SampleGetPayload<{ select: typeof VALIDATION_SAMPLE_SELECT }>;
 
-/** Who signs: the signed-in account (`requireApiRole`). */
-export type Signer = { id: string; role: Role };
+/**
+ * Who signs: the signed-in account (`requireApiRole`) — lot 9: its `via`,
+ * the casquettes admitting the request (`{ id, role }` still reads as one).
+ */
+export type Signer = ActorLike;
 
 export type ChosenRegulation = { id: string; title: string };
 
@@ -81,6 +85,11 @@ export type SignatureContext = {
   viaSerie?: string;
   /** Read once for a whole série instead of once per sample. */
   settings?: LabSettings;
+  /**
+   * Lot 9, ISO lock (b): the result authors of the série's lines, read in
+   * one call by the série (`resultAuthorIds`); else read for the sample.
+   */
+  resultAuthors?: Map<string, Set<string>>;
 };
 
 /**
@@ -144,7 +153,11 @@ export async function validateTechnically(
   regulation: ChosenRegulation | null,
   context: SignatureContext = {}
 ): Promise<SignatureOutcome<TechnicalValidationBody>> {
-  const check = canValidateTechnically(sample, session.role);
+  // ISO lock (b): never the technical validation of results one entered.
+  const authors = context.resultAuthors
+    ? [...(context.resultAuthors.get(sample.id) ?? [])]
+    : await resultAuthorsOfSample(sample.id);
+  const check = canValidateTechnically({ ...sample, resultAuthorIds: authors }, actorVia(session), session.id);
   if (!check.ok) return { ok: false, status: 409, error: check.error };
 
   const now = new Date();
@@ -152,8 +165,15 @@ export async function validateTechnically(
   // `updateMany` re-checks the guard in the UPDATE itself and counts the
   // rows it changed (`update` reads first, then writes by id — two
   // signatures racing both "succeeded" and both were journalled).
+  // Lot 9, ISO (b) in the claim too: a reading typed by the signer between
+  // the read above and this UPDATE still refuses it.
   const claimed = await prisma.sample.updateMany({
-    where: { id: sample.id, status: "RESULTATS_SAISIS", validatedById: null },
+    where: {
+      id: sample.id,
+      status: "RESULTATS_SAISIS",
+      validatedById: null,
+      results: { none: { enteredById: session.id } },
+    },
     data: { validatedById: session.id, validatedAt: now, ...(regulation ? { regulationId: regulation.id } : {}) },
   });
   if (claimed.count === 0) {
@@ -219,12 +239,13 @@ export async function approveSample(
   plan: { sendReport: boolean; accreditationLogo?: boolean | null },
   context: SignatureContext = {}
 ): Promise<SignatureOutcome<ApprovalBody>> {
-  const check = canApprove(sample, session.role, session.id);
+  const via = actorVia(session);
+  const check = canApprove(sample, via, session.id);
   if (!check.ok) {
     // A role that may never approve is refused (403, HANDOFF §3); the
     // Direction or an ADMIN meeting a state that forbids it now (or its
     // own technical signature) gets the 409.
-    return { ok: false, error: check.error, status: signsAdministratively(session.role) ? 409 : 403 };
+    return { ok: false, error: check.error, status: signsAdministratively(via) ? 409 : 403 };
   }
 
   const now = new Date();
@@ -232,7 +253,14 @@ export async function approveSample(
   // issue and send the report. The technical signature checked above is
   // part of the guard — a send-back racing this approval clears it.
   const claimed = await prisma.sample.updateMany({
-    where: { id: sample.id, status: "RESULTATS_SAISIS", validatedById: sample.validatedById },
+    // Lot 9, ISO lock (a) hardened: the claim itself refuses the account
+    // that signed step 1 — a race, or a future caller skipping `canApprove`,
+    // can never write approvedById === validatedById.
+    where: {
+      id: sample.id,
+      status: "RESULTATS_SAISIS",
+      AND: [{ validatedById: sample.validatedById }, { NOT: { validatedById: session.id } }],
+    },
     data: {
       approvedById: session.id,
       approvedAt: now,
@@ -450,6 +478,8 @@ async function serieValidationCandidates(serieId: string) {
     getLabSettings(),
     prisma.regulation.findMany({ where: { active: true }, select: { id: true, title: true } }),
   ]);
+  // Lot 9, ISO lock (b): the result authors of every line, in one call.
+  const resultAuthors = await resultAuthorIds(samples.map((sample) => sample.id));
   const titles = new Map(active.map((regulation) => [regulation.id, regulation.title]));
   const activeIds = new Set(titles.keys());
   const candidates: SerieValidationCandidate[] = samples.map((sample) => {
@@ -471,11 +501,12 @@ async function serieValidationCandidates(serieId: string) {
       validatedById: sample.validatedById,
       productTypeId: sample.productTypeId,
       amendmentPending: sample.report?.amendmentPending ?? false,
+      resultAuthorIds: [...(resultAuthors.get(sample.id) ?? [])],
       proposedRegulation: proposedId ? { id: proposedId, title: titles.get(proposedId) ?? "" } : null,
       recordedRegulation: sample.regulation?.title ?? null,
     };
   });
-  return { samples, settings, candidates };
+  return { samples, settings, candidates, resultAuthors };
 }
 
 /** No mail provider configured yet: every send is recorded (SIMULE), none delivered. */
@@ -524,13 +555,13 @@ export async function runSerieValidation(
   requested: SerieValidationRequest["samples"],
   plan: { sendReport: boolean; accreditationLogo?: boolean | null }
 ): Promise<SerieBatchLine[]> {
-  const { samples, settings, candidates } = await serieValidationCandidates(serie.id);
+  const { samples, settings, candidates, resultAuthors } = await serieValidationCandidates(serie.id);
   const fresh = serieValidationPlan(candidates, action, session, { alertsAtTechnical: settings.alertAfterTechnicalValidation });
   const live = emailLive();
   const byId = new Map(samples.map((sample) => [sample.id, sample]));
   const shownLines = new Map(candidates.map((candidate) => [candidate.id, serieLine(candidate)]));
   const skippedNow = new Map(fresh.skipped.map((line) => [line.id, line.reason]));
-  const context: SignatureContext = { viaSerie: serie.serialNumber, settings };
+  const context: SignatureContext = { viaSerie: serie.serialNumber, settings, resultAuthors };
 
   const lines: SerieBatchLine[] = [];
   for (const entry of requested) {

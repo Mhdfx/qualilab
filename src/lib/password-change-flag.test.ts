@@ -15,12 +15,18 @@ const stubs = vi.hoisted(() => {
       findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
+      // Lot 9: the active administrators left (writeHabilitations, ISO d).
+      findMany: vi.fn(),
     },
+    // Lot 9: the casquettes, written by writeHabilitations.
+    userRole: { deleteMany: vi.fn(), createMany: vi.fn() },
     client: { findUnique: vi.fn() },
     account: { updateMany: vi.fn() },
     // findMany: the sessions a closing marks (session-revocation-route.test.ts) — none here.
     session: { deleteMany: vi.fn(), findMany: vi.fn() },
     sample: { count: vi.fn() },
+    // Lot 9: lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
     $transaction: vi.fn(),
   };
   return {
@@ -35,7 +41,11 @@ const stubs = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));
-vi.mock("@/lib/audit", () => ({ logAudit: stubs.logAudit }));
+vi.mock("@/lib/audit", () => ({
+  logAudit: stubs.logAudit,
+  // Lot 9: the entries written in the change's own transaction.
+  logAuditInTx: (_tx: unknown, params: unknown) => stubs.logAudit(params),
+}));
 vi.mock("@/lib/auth-server", () => ({
   auth: {
     api: { createUser: stubs.createUser, changePassword: stubs.changePassword },
@@ -85,13 +95,30 @@ beforeEach(() => {
   stubs.prisma.session.deleteMany.mockImplementation((args: unknown) => ({ op: "session.deleteMany", args }));
   stubs.prisma.session.findMany.mockResolvedValue([]);
   stubs.prisma.sample.count.mockResolvedValue(0);
-  stubs.prisma.$transaction.mockResolvedValue([]);
+  stubs.prisma.user.findMany.mockResolvedValue([{ role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] }]);
+  stubs.prisma.userRole.deleteMany.mockResolvedValue({ count: 0 });
+  stubs.prisma.userRole.createMany.mockResolvedValue({ count: 0 });
+  // An array: what Prisma is handed (the operations, unawaited); a function
+  // (lot 9, the casquettes written by writeHabilitations): run on the stubs.
+  stubs.prisma.$transaction.mockImplementation(async (arg: unknown) =>
+    typeof arg === "function" ? (arg as (tx: unknown) => unknown)(stubs.prisma) : []
+  );
 });
 
 describe("POST /api/admin/users — an account created by the administrator", () => {
   beforeEach(() => {
     stubs.createUser.mockImplementation(async ({ body }: { body: { data: Record<string, unknown> } }) => ({
       user: { id: "u-new", ...body.data },
+    }));
+    // Lot 9: writeHabilitations reads the account Better Auth just created
+    // (its principal casquette, no row yet) before writing its casquettes.
+    stubs.prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+      id: where.id,
+      role: "PRELEVEUR",
+      homeRole: null,
+      banned: false,
+      clientId: null,
+      roleGrants: [],
     }));
   });
 
@@ -103,8 +130,11 @@ describe("POST /api/admin/users — an account created by the administrator", ()
     expect(await response.json()).toMatchObject({ id: "u-new", mustChangePassword: true });
     expect(stubs.createUser).toHaveBeenCalledTimes(1);
     expect(stubs.createUser.mock.calls[0][0].body.data).toMatchObject({ mustChangePassword: true });
-    // Written with the account: no second write.
-    expect(stubs.prisma.user.update).not.toHaveBeenCalled();
+    // Written with the account: no second write of the flag (the one
+    // update is lot 9's casquettes, by writeHabilitations).
+    for (const [args] of stubs.prisma.user.update.mock.calls) {
+      expect(args.data).not.toHaveProperty("mustChangePassword");
+    }
     expect(journal()).toEqual([
       expect.objectContaining({ action: "USER_CREATED", entityId: "u-new" }),
       { action: "USER_PASSWORD_CHANGE_REQUIRED", entityId: "u-new", metadata: { username: "x.nom", reason: "CREATED" } },
@@ -127,7 +157,11 @@ describe("POST /api/admin/users — an account created by the administrator", ()
       json({ name: "Personne Test", username: "x.nom", password: "initial-123", role: "PRELEVEUR" })
     );
     expect(response.status).toBe(201);
-    expect(stubs.prisma.user.update).toHaveBeenCalledWith({ where: { id: "u-new" }, data: { mustChangePassword: true } });
+    // Lot 9: with the lifting of the creation's ban, in the same write.
+    expect(stubs.prisma.user.update).toHaveBeenCalledWith({
+      where: { id: "u-new" },
+      data: { banned: false, banReason: null, banExpires: null, mustChangePassword: true },
+    });
   });
 
   it("writes nothing when the creation is refused", async () => {
@@ -153,6 +187,9 @@ describe("PATCH /api/admin/users/[id] — the administrator's changes to an acco
       clientId: null,
       documentName: null,
       mustChangePassword: false,
+      // Lot 9: no casquette row yet — the role's legacy bundle (§1.6).
+      homeRole: null,
+      roleGrants: [],
       ...(select.client ? { client: null } : {}),
     }));
   });
@@ -175,10 +212,14 @@ describe("PATCH /api/admin/users/[id] — the administrator's changes to an acco
 
   it("a reset together with another change still sets it, in the same write", async () => {
     await patch({ password: "reinit-456", role: "VALIDATEUR" });
+    // Lot 9: the role is written by writeHabilitations (the one writer of
+    // the casquettes), the flag next to it — one interactive transaction.
+    expect(stubs.prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(stubs.prisma.user.update).toHaveBeenCalledWith({
       where: { id: "u-tech" },
-      data: { role: "VALIDATEUR", clientId: null, mustChangePassword: true },
+      data: expect.objectContaining({ role: "VALIDATEUR", clientId: null }),
     });
+    expect(stubs.prisma.user.update).toHaveBeenCalledWith({ where: { id: "u-tech" }, data: { mustChangePassword: true } });
   });
 
   it("any other change leaves the flag alone", async () => {

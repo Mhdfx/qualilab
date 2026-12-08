@@ -13,21 +13,32 @@ import { revocationMarkerIdentifier } from "./session-revocation-server";
 
 const stubs = vi.hoisted(() => {
   const prisma = {
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    // findMany: the active administrators left (lot 9, writeHabilitations).
+    user: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
+    userRole: { deleteMany: vi.fn(), createMany: vi.fn() },
     client: { findUnique: vi.fn() },
     account: { updateMany: vi.fn() },
     session: { deleteMany: vi.fn(), findMany: vi.fn() },
     verification: { createMany: vi.fn(), deleteMany: vi.fn() },
     sample: { count: vi.fn() },
+    // Lot 9: lockHabilitations (SELECT … FOR UPDATE).
+    $queryRaw: vi.fn(async () => []),
     $transaction: vi.fn(),
   };
-  return { prisma, logAudit: vi.fn() };
+  // Every write operation built, in order — handed to `$transaction` as an
+  // array, or run inside the interactive one (lot 9: a change of casquettes
+  // or of the portal's client goes through writeHabilitations).
+  return { prisma, logAudit: vi.fn(), ops: [] as { op: string; args: { data?: unknown } }[] };
 });
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));
-vi.mock("@/lib/audit", () => ({ logAudit: stubs.logAudit }));
+vi.mock("@/lib/audit", () => ({
+  logAudit: stubs.logAudit,
+  // Lot 9: the entries written in the change's own transaction.
+  logAuditInTx: (_tx: unknown, params: unknown) => stubs.logAudit(params),
+}));
 vi.mock("@/lib/auth-server", () => ({
   auth: { $context: Promise.resolve({ password: { hash: async (value: string) => `hash(${value})` } }) },
 }));
@@ -47,10 +58,17 @@ const SESSIONS = [
   { token: "tok-telephone", expiresAt: LIVE },
 ];
 
-/** The operations handed to `$transaction`, by name. */
+/** The write operations of the request's transaction, in order. */
 function operations(): { op: string; args: { data?: unknown } }[] {
-  return stubs.prisma.$transaction.mock.calls[0][0];
+  return stubs.ops;
 }
+
+/** A stubbed write: recorded, and what Prisma hands `$transaction`. */
+const recorded = (op: string) => (args: { data?: unknown }) => {
+  const operation = { op, args };
+  stubs.ops.push(operation);
+  return operation;
+};
 
 function account(role: string, clientId: string | null = null, banned = false) {
   stubs.prisma.user.findUnique.mockImplementation(async ({ select }: { select: Record<string, unknown> }) => ({
@@ -62,22 +80,31 @@ function account(role: string, clientId: string | null = null, banned = false) {
     clientId,
     documentName: null,
     mustChangePassword: false,
+    // Lot 9: no casquette row yet — the role's legacy bundle (§1.6).
+    homeRole: null,
+    roleGrants: [],
     ...(select.client ? { client: null } : {}),
   }));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stubs.ops.length = 0;
   account("TECHNICIEN");
-  stubs.prisma.user.update.mockImplementation((args: unknown) => ({ op: "user.update", args }));
-  stubs.prisma.account.updateMany.mockImplementation((args: unknown) => ({ op: "account.updateMany", args }));
-  stubs.prisma.session.deleteMany.mockImplementation((args: unknown) => ({ op: "session.deleteMany", args }));
-  stubs.prisma.verification.createMany.mockImplementation((args: unknown) => ({ op: "verification.createMany", args }));
-  stubs.prisma.verification.deleteMany.mockImplementation((args: unknown) => ({ op: "verification.deleteMany", args }));
+  stubs.prisma.user.update.mockImplementation(recorded("user.update"));
+  stubs.prisma.user.findMany.mockResolvedValue([{ role: "ADMIN", habilitationsRole: "ADMIN", roleGrants: [{ role: "ADMIN" }] }]);
+  stubs.prisma.userRole.deleteMany.mockImplementation(recorded("userRole.deleteMany"));
+  stubs.prisma.userRole.createMany.mockImplementation(recorded("userRole.createMany"));
+  stubs.prisma.account.updateMany.mockImplementation(recorded("account.updateMany"));
+  stubs.prisma.session.deleteMany.mockImplementation(recorded("session.deleteMany"));
+  stubs.prisma.verification.createMany.mockImplementation(recorded("verification.createMany"));
+  stubs.prisma.verification.deleteMany.mockImplementation(recorded("verification.deleteMany"));
   stubs.prisma.session.findMany.mockResolvedValue(SESSIONS);
   stubs.prisma.client.findUnique.mockResolvedValue({ id: "c-test", name: "TEST UI V19 Client", archived: false, mergedIntoId: null });
   stubs.prisma.sample.count.mockResolvedValue(0);
-  stubs.prisma.$transaction.mockResolvedValue([]);
+  stubs.prisma.$transaction.mockImplementation(async (arg: unknown) =>
+    typeof arg === "function" ? (arg as (tx: unknown) => unknown)(stubs.prisma) : []
+  );
 });
 
 const markers = (cause: string) =>
@@ -99,8 +126,8 @@ describe("PATCH /api/admin/users/[id] — the markers of the sessions it closes"
   it("a disabling says « désactivé », even with a reset in the same request", async () => {
     await patch({ banned: true });
     expect(operations().find((operation) => operation.op === "verification.createMany")?.args).toEqual({ data: markers("DISABLED") });
-    vi.clearAllMocks();
-    stubs.prisma.session.findMany.mockResolvedValue(SESSIONS);
+    stubs.ops.length = 0;
+    stubs.prisma.session.findMany.mockClear();
     await patch({ banned: true, password: "reinit-456" });
     expect(operations().find((operation) => operation.op === "verification.createMany")?.args).toEqual({ data: markers("DISABLED") });
   });
@@ -142,10 +169,11 @@ describe("PATCH /api/admin/users/[id] — the markers of the sessions it closes"
 
   it("a change that closes nothing reads no session and leaves no marker", async () => {
     for (const body of [{ role: "VALIDATEUR" }, { banned: false }, { documentName: "Technicien de QUALILAB 'X.NOM'" }]) {
-      vi.clearAllMocks();
+      stubs.ops.length = 0;
+      stubs.prisma.session.findMany.mockClear();
       await patch(body);
       expect(stubs.prisma.session.findMany, JSON.stringify(body)).not.toHaveBeenCalled();
-      const ops = (stubs.prisma.$transaction.mock.calls[0]?.[0] ?? []) as { op: string }[];
+      const ops = operations();
       expect(ops.map((operation) => operation.op), JSON.stringify(body)).not.toContain("verification.createMany");
       expect(ops.map((operation) => operation.op), JSON.stringify(body)).not.toContain("session.deleteMany");
     }

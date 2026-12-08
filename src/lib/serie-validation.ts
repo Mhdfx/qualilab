@@ -1,5 +1,5 @@
 import type { Interpretation, SampleStatus } from "@/generated/prisma/enums";
-import type { Role } from "./roles";
+import { actorVia, holdsAny, type ActorLike } from "./capacity";
 import { INTERPRETATION_LABELS, nothingJudged, sampleVerdict } from "./interpretation";
 import {
   canApprove,
@@ -10,7 +10,8 @@ import {
 } from "./sample-status";
 import { needsRegulation } from "./regulation";
 import { raisesContaminationAlert, type AlertCandidate } from "./contamination-alert";
-import { SEND_REPORT_ROLES, reportVersionSent } from "./report-actions";
+import { SEND_REPORT_ROLES, reportVersionSent, sendsReports, type ReportSender } from "./report-actions";
+import { PRIVILEGE_REFUSALS, holderVia } from "./privilege-gates";
 import { amendedNumber } from "./report-amendment";
 import { labReference } from "./sample-select";
 import { sampleRef } from "./reception-input";
@@ -69,16 +70,17 @@ export function serieLine(sample: SerieLineSource): SerieLine {
 }
 
 /** Whether this role may run the action at all (403 otherwise) — the per-sample guards' words. */
-export function serieActionRefusal(action: SerieBatchAction, role: Role): string | null {
-  if (action === "validate") return signsTechnically(role) ? null : "Votre profil n'est pas autorisé à valider.";
+export function serieActionRefusal(action: SerieBatchAction, role: ReportSender): string | null {
+  if (action === "validate") return signsTechnically(holderVia(role)) ? null : "Votre profil n'est pas autorisé à valider.";
   if (action === "approve") {
-    return signsAdministratively(role)
+    return signsAdministratively(holderVia(role))
       ? null
       : "Seule la direction ou un administrateur peut donner la validation administrative.";
   }
-  return (SEND_REPORT_ROLES as readonly string[]).includes(role)
-    ? null
-    : "Votre profil n'est pas autorisé à envoyer les rapports.";
+  // Lot 9, slice S3: the senders' casquette AND the person's privilege
+  // « Envoyer / renvoyer les rapports » (`sendsReports`, report-actions.ts).
+  if (!holdsAny(holderVia(role), SEND_REPORT_ROLES)) return "Votre profil n'est pas autorisé à envoyer les rapports.";
+  return sendsReports(role) ? null : PRIVILEGE_REFUSALS.ENVOI_RAPPORTS;
 }
 
 /** A sample at the step of a signature, as the queue and the plan read it. */
@@ -86,6 +88,8 @@ export type SerieStepSample = {
   status: SampleStatus;
   validatedById: string | null;
   amendmentPending: boolean;
+  /** Lot 9, ISO lock (b): who entered results on it (`resultAuthorIds`). */
+  resultAuthorIds?: readonly string[];
 };
 
 /**
@@ -100,7 +104,7 @@ export type SerieStepSample = {
 export function serieStepRefusal(
   sample: SerieStepSample,
   action: SerieValidationAction,
-  signer: { id: string; role: Role }
+  signer: ActorLike
 ): string | null {
   if (sample.status === "ANNULE") return "Échantillon annulé.";
   if (sample.status === "VALIDE" || sample.status === "RAPPORT_ENVOYE") return "Déjà validé.";
@@ -108,7 +112,9 @@ export function serieStepRefusal(
     return `Résultats pas encore soumis (« ${statusLabel(sample.status)} »).`;
   }
   const check =
-    action === "validate" ? canValidateTechnically(sample, signer.role) : canApprove(sample, signer.role, signer.id);
+    action === "validate"
+      ? canValidateTechnically(sample, actorVia(signer), signer.id)
+      : canApprove(sample, actorVia(signer), signer.id);
   if (!check.ok) return check.error;
   if (sample.amendmentPending) {
     // A correction before send (lot 5A, K11) reads the same way: `amendmentPending` too.
@@ -262,7 +268,7 @@ export type SerieValidationPlan = {
 export function serieValidationPlan(
   samples: readonly SerieValidationCandidate[],
   action: SerieValidationAction,
-  signer: { id: string; role: Role },
+  signer: ActorLike,
   settings: { alertsAtTechnical: boolean; atValidation?: boolean }
 ): SerieValidationPlan {
   const atValidation = settings.atValidation ?? ALERTS_AT_VALIDATION;
@@ -349,6 +355,8 @@ export function serieSendPlan(samples: readonly SerieSendCandidate[]): SerieSend
 export type SerieQueueItem = {
   status?: SampleStatus;
   validatedById: string | null;
+  /** Lot 9, ISO lock (b): who entered results on it (`resultAuthorIds`). */
+  resultAuthorIds?: readonly string[];
   serie: { id: string; serialNumber: string };
   report?: SerieSendCandidate["report"] | { amendmentPending: boolean } | null;
 };
@@ -381,7 +389,7 @@ export function serieViewActions(view: "a_valider" | "attente_admin" | "a_envoye
  */
 export function serieBatchCounts(
   items: readonly SerieQueueItem[],
-  signer: { id: string; role: Role },
+  signer: ActorLike,
   offered: readonly SerieBatchAction[] = ALL_SERIE_ACTIONS
 ): Map<string, SerieBatchCounts> {
   const counts = new Map<string, SerieBatchCounts>();
@@ -390,11 +398,17 @@ export function serieBatchCounts(
     const entry = counts.get(key) ?? { serieId: item.serie.id, validate: 0, approve: 0, send: 0 };
     counts.set(key, entry);
     if (!item.status) continue;
-    const step = { status: item.status, validatedById: item.validatedById, amendmentPending: item.report?.amendmentPending ?? false };
-    if (!serieActionRefusal("validate", signer.role) && !serieStepRefusal(step, "validate", signer)) entry.validate += 1;
-    if (!serieActionRefusal("approve", signer.role) && !serieStepRefusal(step, "approve", signer)) entry.approve += 1;
+    const step = {
+      status: item.status,
+      validatedById: item.validatedById,
+      amendmentPending: item.report?.amendmentPending ?? false,
+      resultAuthorIds: item.resultAuthorIds,
+    };
+    const via = actorVia(signer);
+    if (!serieActionRefusal("validate", via) && !serieStepRefusal(step, "validate", signer)) entry.validate += 1;
+    if (!serieActionRefusal("approve", via) && !serieStepRefusal(step, "approve", signer)) entry.approve += 1;
     const report = item.report && "number" in item.report ? item.report : null;
-    if (!serieActionRefusal("send", signer.role) && !serieSendRefusal({ status: item.status, report })) entry.send += 1;
+    if (!serieActionRefusal("send", signer) && !serieSendRefusal({ status: item.status, report })) entry.send += 1;
   }
   for (const entry of counts.values()) {
     for (const action of ALL_SERIE_ACTIONS) {

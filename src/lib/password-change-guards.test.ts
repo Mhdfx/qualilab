@@ -27,6 +27,8 @@ vi.mock("next/navigation", () => ({
     throw new stubs.Redirect(path);
   },
 }));
+// Lot 9: getSession reads the account's casquettes (UserRole); none here → the legacy bundle of its role.
+vi.mock("@/lib/prisma", () => ({ prisma: { userRole: { findMany: async () => [] } } }));
 vi.mock("@/lib/auth-server", () => ({ auth: { api: { getSession: stubs.getSession } } }));
 
 import { getSession, passwordChangeGuards, requireApiRole, requireRole } from "./auth";
@@ -79,6 +81,11 @@ describe("getSession", () => {
       username: "x.nom",
       name: "Personne Test",
       role: "TECHNICIEN",
+      // Lot 9: the casquettes (no UserRole row here → the legacy bundle of the role), the home, the privileges.
+      roles: ["TECHNICIEN"],
+      via: ["TECHNICIEN"],
+      homeRole: "TECHNICIEN",
+      privileges: new Set(),
       mustChangePassword: true,
     });
   });

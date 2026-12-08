@@ -28,7 +28,10 @@ export function DueMonthView({
   today,
   partialPayments,
   paymentRequiresCertificate,
+  canExport = true,
 }: {
+  /** Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel » — the export button (its route decides again). */
+  canExport?: boolean;
   options: DueWindowOptions;
   invalidMonth: boolean;
   /** Null: more invoices than the dueList holds. */
@@ -85,7 +88,7 @@ export function DueMonthView({
               Afficher
             </button>
           </noscript>
-          {dueList && (
+          {dueList && canExport && (
             <a href={exportHref} className={`${primaryButton} ml-auto`} download>
               <Download className="h-4 w-4" aria-hidden="true" />
               Exporter (Excel)

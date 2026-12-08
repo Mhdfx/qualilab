@@ -15,6 +15,9 @@ const stubs = vi.hoisted(() => ({
     clientProduct: { update: vi.fn() },
     regulation: { findFirst: vi.fn(), findMany: vi.fn() },
     emailLog: { findFirst: vi.fn() },
+    // Lot 9, ISO lock (b): who entered the results (result-authors-server.ts) — no one here.
+    result: { findMany: vi.fn(async () => []) },
+    auditLog: { findMany: vi.fn(async () => []) },
   },
   logAudit: vi.fn(),
   issueReportFor: vi.fn(),
@@ -78,6 +81,8 @@ beforeEach(() => {
   switches.alertsAtValidation = false;
   stubs.logAudit.mockResolvedValue(undefined);
   stubs.prisma.sample.updateMany.mockResolvedValue({ count: 1 });
+  stubs.prisma.result.findMany.mockResolvedValue([]);
+  stubs.prisma.auditLog.findMany.mockResolvedValue([]);
   stubs.prisma.clientProduct.update.mockResolvedValue({});
   stubs.issueReportFor.mockResolvedValue({ id: "r1", number: "RAP-2026-00001" });
   stubs.sendReport.mockResolvedValue({ ok: true, status: "SIMULE", to: ["x@test.invalid"] });

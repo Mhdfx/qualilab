@@ -83,13 +83,18 @@ export function technicianLoadText(load: TechnicianLoad): string {
  * the admin is warned (`benchHoldWarning`), never refused, since a departure
  * must stay possible at once.
  */
-export function leavesBench(
-  before: { role: string | null; banned: boolean | null },
-  after: { role: string | null; banned: boolean | null }
-): boolean {
+export function leavesBench(before: BenchHolder, after: BenchHolder): boolean {
   const disabled = !before.banned && Boolean(after.banned);
-  const leftRole = before.role === "TECHNICIEN" && after.role !== "TECHNICIEN";
+  // Lot 9: « had the TECHNICIEN casquette and no longer has it ».
+  const leftRole = holdsTechnicien(before) && !holdsTechnicien(after);
   return disabled || leftRole;
+}
+
+/** An account as `leavesBench` reads it: its casquettes (lot 9), or its one role. */
+export type BenchHolder = { role?: string | null; roles?: readonly string[]; banned: boolean | null };
+
+function holdsTechnicien(account: BenchHolder): boolean {
+  return account.roles ? account.roles.includes("TECHNICIEN") : account.role === "TECHNICIEN";
 }
 
 /**

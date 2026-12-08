@@ -26,6 +26,7 @@ import {
   type ValidationControls,
 } from "@/lib/sample-status";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { OWN_RESULTS_MESSAGE } from "@/lib/result-authors";
 import { validationBody, type ValidationAction } from "@/lib/report-actions";
 import {
   accreditationLogoHint,
@@ -44,11 +45,13 @@ const NO_CONTROLS: ValidationControls = {
   reject: false,
   approvalLockedToOther: false,
   approvalNotMine: false,
+  ownResults: false,
 };
 
 type ValidationPanelProps = {
   sampleId: string;
-  role: Role;
+  /** Lot 9: the casquettes admitting this page (`session.via`). */
+  roles: readonly Role[];
   /** The sample's step: /recherche opens any sample here (16/10, Q13). */
   status: SampleStatus;
   state: ApprovalState;
@@ -67,11 +70,20 @@ type ValidationPanelProps = {
   sent: boolean;
   /** This person may send it (`canResendReport`): « Envoyer au client » here. */
   sendable: boolean;
+  /**
+   * Lot 9 (slice S3): this person holds the casquette AND the privilege
+   * « Envoyer / renvoyer les rapports » (`sendsReports(session)`). Without
+   * it the approval offers « Valider » only — never « Valider et envoyer »
+   * — and no « Générer / Émettre et envoyer »; the routes refuse them too.
+   */
+  sendsReports: boolean;
   /** False when no mail provider is configured yet — sends are recorded, not delivered. */
   emailLive: boolean;
   /** Who signed step 1 — the same person may not sign step 2. */
   validatedById: string | null;
   userId: string;
+  /** Lot 9, ISO lock (b): the accounts that entered results on the sample. */
+  resultAuthorIds?: readonly string[];
   /** « Réglementation en vigueur » (RETOUR-LABO-30-09.md, slice I). */
   regulations: { id: string; title: string }[];
   proposedRegulationId: string | null;
@@ -113,7 +125,7 @@ type ValidationPanelProps = {
  */
 export function ValidationPanel({
   sampleId,
-  role,
+  roles,
   status,
   state,
   validatedBy,
@@ -126,9 +138,11 @@ export function ValidationPanel({
   sentTo,
   sent,
   sendable,
+  sendsReports,
   emailLive,
   validatedById,
   userId,
+  resultAuthorIds = [],
   regulations,
   proposedRegulationId,
   regulationRequired,
@@ -225,7 +239,7 @@ export function ValidationPanel({
   // Opened from /recherche before its results, or cancelled: nothing to sign.
   const phase = validationPhase(status);
   const signable = phase === "AT_VALIDATION" || phase === "APPROVED";
-  const controls = signable ? validationControls(state, role, { validatedById, userId }) : NO_CONTROLS;
+  const controls = signable ? validationControls(state, roles, { validatedById, userId, resultAuthorIds }) : NO_CONTROLS;
   const canValidate = controls.validate;
   const canApprove = controls.approve;
   const canReject = controls.reject;
@@ -362,7 +376,9 @@ export function ValidationPanel({
             ? amendment && !amendment.correction
               ? "Une alerte de contamination ne sera renvoyée au client que pour un résultat modifié depuis le rapport en vigueur."
               : !ALERTS_AT_VALIDATION
-                ? "Une alerte de contamination partira avec le rapport (« Valider et envoyer », « Envoyer au client »)."
+                ? sendsReports
+                  ? "Une alerte de contamination partira avec le rapport (« Valider et envoyer », « Envoyer au client »)."
+                  : "Une alerte de contamination partira avec le rapport, à son envoi par un profil autorisé."
                 : alertsAtTechnical
                   ? "Une alerte de contamination est envoyée au client dès la validation technique."
                   : "Une alerte de contamination sera envoyée au client après la validation administrative."
@@ -482,7 +498,7 @@ export function ValidationPanel({
                 approval it issues the amended version. An issued report
                 is (re)sent from its card, « Renvoyer au client », which
                 asks first and shows the recipients (ResendReportButton). */}
-            {(!reportNumber || amendment) && (
+            {(!reportNumber || amendment) && sendsReports && (
               <SecondaryButton
                 type="button"
                 onClick={() => resend()}
@@ -525,18 +541,29 @@ export function ValidationPanel({
                 <Stamp className="h-4 w-4" aria-hidden="true" />
                 {busy === "approve" ? "Validation…" : "Valider"}
               </PrimaryButton>
-              <SecondaryButton
-                type="button"
-                onClick={() => send("approve", true)}
-                disabled={!!busy || rejecting}
-                className="w-full"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {busy === "approve-send" ? "Validation et envoi…" : "Valider et envoyer"}
-              </SecondaryButton>
+              {sendsReports && (
+                <SecondaryButton
+                  type="button"
+                  onClick={() => send("approve", true)}
+                  disabled={!!busy || rejecting}
+                  className="w-full"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {busy === "approve-send" ? "Validation et envoi…" : "Valider et envoyer"}
+                </SecondaryButton>
+              )}
               <p className="text-xs text-slate-500">
-                « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer ». « Valider et
-                envoyer » l&apos;envoie aussitôt au client.
+                {sendsReports ? (
+                  <>
+                    « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer ». « Valider et
+                    envoyer » l&apos;envoie aussitôt au client.
+                  </>
+                ) : (
+                  <>
+                    « Valider » émet le rapport sans l&apos;envoyer : il attend dans « Validés — à envoyer », où une
+                    personne autorisée à envoyer les rapports le transmet au client.
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -546,6 +573,13 @@ export function ValidationPanel({
               <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               Vous avez signé la validation technique : la validation
               administrative revient à une autre personne de la direction.
+            </p>
+          )}
+
+          {controls.ownResults && (
+            <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              {OWN_RESULTS_MESSAGE}
             </p>
           )}
 

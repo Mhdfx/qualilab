@@ -11,7 +11,7 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string; paymentId: string }> }
 ) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { id, paymentId } = await params;

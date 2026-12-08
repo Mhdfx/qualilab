@@ -31,11 +31,21 @@ export function AchatSettingsForm({
   editable,
   partialPayments,
   paymentRequiresCertificate,
+  showsStock = true,
+  showsPurchases = true,
 }: {
   initial: Settings;
   editable: boolean;
   partialPayments: boolean;
   paymentRequiresCertificate: boolean;
+  /**
+   * Lot 9 (D3 of 07/12): the cards of each casquette — « Stock » for the
+   * magasinier, « Factures fournisseurs » and « Retenue à la source » for the
+   * « Achats Fournisseurs » casquette. The administrator, who changes them,
+   * sees all three (every value is posted back, shown or not).
+   */
+  showsStock?: boolean;
+  showsPurchases?: boolean;
 }) {
   const [values, setValues] = useState({
     expiryWarningDays: String(initial.expiryWarningDays),
@@ -85,6 +95,7 @@ export function AchatSettingsForm({
         </p>
       )}
       <fieldset disabled={!editable} className="space-y-5">
+        {showsStock && (
         <Card className="p-5">
           <h2 className="section-title">Stock</h2>
           <label className="mt-3 block max-w-xs text-sm">
@@ -92,7 +103,10 @@ export function AchatSettingsForm({
             <input value={values.expiryWarningDays} onChange={set("expiryWarningDays")} inputMode="numeric" className={`mt-1 ${inputClass}`} />
           </label>
         </Card>
+        )}
 
+        {showsPurchases && (
+        <>
         <Card className="p-5">
           <h2 className="section-title">Factures fournisseurs</h2>
           <label className="mt-3 block max-w-xs text-sm">
@@ -166,6 +180,8 @@ export function AchatSettingsForm({
             Les retenues du mois sont dans l&apos;export du journal des achats (feuille « Retenues à la source »).
           </p>
         </Card>
+        </>
+        )}
       </fieldset>
 
       {error && (

@@ -134,11 +134,12 @@ export type ReferenceMatches = {
   /** Invoices and credit notes by number (« FAC-2026-0001 », « AV-… »). */
   invoices: { id: string }[];
   /**
-   * Accounts by identifiant (lot 9): what the administrator did to them —
-   * created, disabled, role changed, password reset — is journalled on the
-   * account (`entity` « User »).
+   * Lot 9 (ISO e) — accounts by id, identifier or exact name: what the
+   * administrator did to them — creation, casquettes, privileges, ban,
+   * password, denomination — is journalled on the account (`entity`
+   * « User »), for the SEMAC audits.
    */
-  users?: { id: string }[];
+  users: { id: string }[];
 };
 
 /**
@@ -165,7 +166,7 @@ export function referenceTargets(matches: ReferenceMatches): AuditTarget[] {
   for (const serie of matches.series) add("Serie", serie.id);
   for (const client of matches.clients) add("Client", client.id);
   for (const invoice of matches.invoices) add("Invoice", invoice.id);
-  for (const user of matches.users ?? []) add("User", user.id);
+  for (const user of matches.users) add("User", user.id);
   return targets;
 }
 
@@ -257,9 +258,14 @@ export function entryMetadata(metadata: string | null): Record<string, unknown> 
   }
 }
 
-export function entryReference(metadata: Record<string, unknown>): string | null {
-  // `username`: the account an administrator's action was on (lot 9).
-  for (const key of ["controlCode", "code", "number", "name", "username"]) {
+export function entryReference(metadata: Record<string, unknown>, entity?: string | null): string | null {
+  // Lot 9 (ISO e): an entry about an account names the account changed — its
+  // identifier, recorded by every USER_* entry. Elsewhere `username` comes
+  // last: the account an administrator's action was on, when the entry
+  // carries no record reference of its own.
+  const keys =
+    entity === "User" ? ["username", "name"] : ["controlCode", "code", "number", "name", "username"];
+  for (const key of keys) {
     const value = metadata[key];
     if (typeof value === "string" && value.trim()) return value.trim();
   }

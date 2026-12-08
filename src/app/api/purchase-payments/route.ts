@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { formatDecimal } from "@/lib/labels";
 import { labDayOf } from "@/lib/lab-time";
@@ -21,10 +22,16 @@ import { loadSupplierPayments } from "@/lib/supplier-payments-server";
  * (journalled). Same guard as every route of the supplier invoices.
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const params = new URL(request.url).searchParams;
+  // Lot 9 (slice S3): the Excel file needs the privilege « Exporter les
+  // journaux et récapitulatifs Excel »; the list on screen does not.
+  if (params.get("format") === "xlsx") {
+    const notAllowed = privilegeRefusal(session, "EXPORTS");
+    if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
+  }
   const parsed = supplierPaymentFilters(params, labDayOf(new Date()));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { filters } = parsed;

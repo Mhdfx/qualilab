@@ -47,7 +47,7 @@ import { WITHHOLDING_ANSWER_PER_INVOICE } from "@/lib/lab-proposals";
  * banner counts them (`due.toAnswer`).
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const params = new URL(request.url).searchParams;
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   let body: unknown;

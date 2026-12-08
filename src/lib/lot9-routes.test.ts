@@ -77,10 +77,10 @@ import { PATCH as patchSerie } from "../app/api/series/[id]/route";
 import { PUT as putProgramme } from "../app/api/samples/[id]/programme/route";
 import { PUT as putResults } from "../app/api/samples/[id]/results/route";
 
-const PRELEVEUR = { id: "u-pre", username: "pre1", name: "Préleveur", role: "PRELEVEUR" };
-const RECEPTION = { id: "u-rec", username: "recep1", name: "Réception", role: "RECEPTIONNISTE" };
-const PROGRAMMATEUR = { id: "u-prog", username: "param1", name: "Programme", role: "PROGRAMMATEUR" };
-const TECH = { id: "u-tech", username: "tech1", name: "Technicien", role: "TECHNICIEN" };
+const PRELEVEUR = { id: "u-pre", username: "pre1", name: "Préleveur", role: "PRELEVEUR", roles: ["PRELEVEUR"], via: ["PRELEVEUR"] };
+const RECEPTION = { id: "u-rec", username: "recep1", name: "Réception", role: "RECEPTIONNISTE", roles: ["RECEPTIONNISTE"], via: ["RECEPTIONNISTE"] };
+const PROGRAMMATEUR = { id: "u-prog", username: "param1", name: "Programme", role: "PROGRAMMATEUR", roles: ["PROGRAMMATEUR"], via: ["PROGRAMMATEUR"] };
+const TECH = { id: "u-tech", username: "tech1", name: "Technicien", role: "TECHNICIEN", roles: ["TECHNICIEN"], via: ["TECHNICIEN"] };
 
 const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U";
 

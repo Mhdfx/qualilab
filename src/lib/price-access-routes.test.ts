@@ -51,7 +51,7 @@ vi.mock("@/lib/programme-input", () => stubs.input);
 import { GET as programmeGet, PUT as programmePut } from "../app/api/samples/[id]/programme/route";
 import { PATCH as intakePatch } from "../app/api/samples/[id]/intake/route";
 
-const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, mustChangePassword: false });
+const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, roles: [role], via: [role], mustChangePassword: false });
 const params = { params: Promise.resolve({ id: "s1" }) };
 
 /** The full notice and the redacted one (`billedAnalysesNotice`). */

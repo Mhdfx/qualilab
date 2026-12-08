@@ -1,4 +1,5 @@
 import { RoleShell } from "@/components/layout/RoleShell";
+import { shellUserOf } from "@/lib/shell-user";
 import { LEGACY_HISTORY_ON_PORTAL } from "@/lib/lab-proposals";
 import { hasLegacyHistory } from "@/lib/legacy-history-server";
 import { logPortalLogin, requirePortalPage } from "@/lib/portal-server";
@@ -25,7 +26,7 @@ export default async function PortailLayout({ children }: { children: React.Reac
   ]);
 
   return (
-    <RoleShell role={session.role} userName={session.name} portalHistory={portalHistory}>
+    <RoleShell user={await shellUserOf(session)} portalHistory={portalHistory}>
       {children}
     </RoleShell>
   );

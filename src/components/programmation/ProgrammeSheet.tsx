@@ -32,7 +32,6 @@ import {
 import { criteriaCountLabel } from "@/lib/family-list";
 import { fmt } from "@/lib/interpretation";
 import { normInForce, parameterCaption } from "@/lib/parameter-caption";
-import { seesBilling } from "@/lib/price-access";
 import {
   DUE_AT_TOLERANCE_MS,
   MAX_PARAMETER_NOTE,
@@ -142,7 +141,15 @@ type ProgrammeSheetProps = {
   referential: ProgrammeReferentialWire | ProgrammeReferentialData;
   /** The laboratory's acceptance thresholds, for the entry check. */
   thresholds: ReceptionThresholds;
-  role: Role;
+  /** Lot 9: the casquettes admitting the page (`session.via`) — every verb is a Grant over them. */
+  roles: readonly Role[];
+  /**
+   * Lot 9 (slice S3): whether this person sees the prices — section 7
+   * « Facturation » — decided by the server (`seesBilling(session)`: the
+   * privilege « Voir les prix et tarifs »); the referential carries no price
+   * otherwise.
+   */
+  seesPrices: boolean;
   /** The line as « Corriger la fiche » / « Annuler » edit it; null when the role has none of these verbs. */
   verbSample: VerbSample | null;
   /**
@@ -205,7 +212,8 @@ export function ProgrammeSheet({
   programme,
   referential: initialReferential,
   thresholds,
-  role,
+  roles: role,
+  seesPrices,
   verbSample,
   invoiced = null,
   dueHint = null,
@@ -271,7 +279,7 @@ export function ProgrammeSheet({
   });
   const checks = entryChecks(sample, draft, referential, thresholds);
   // Section 7, for a role that sees the billing only (25/10).
-  const billing = seesBilling(role) ? billingLines(draft, referential) : null;
+  const billing = seesPrices ? billingLines(draft, referential) : null;
   // What was sampled: a criterion per another basis judges nothing at the bench (J1, J2).
   const unitContext = useMemo(() => unitContextOf(sample), [sample]);
   const warning = unitWarning(draft, type, unitContext, referential);
@@ -1109,7 +1117,7 @@ export function ProgrammeSheet({
         </p>
         {(verbSample || verbsNote) && (
           <div className="mt-3 space-y-2">
-            {verbSample && <SampleVerbs role={role} sample={verbSample} onChanged={reload} />}
+            {verbSample && <SampleVerbs roles={role} sample={verbSample} onChanged={reload} />}
             {verbsNote && <p className="text-xs text-slate-500">{verbsNote}</p>}
           </div>
         )}

@@ -19,7 +19,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const { id } = await params;

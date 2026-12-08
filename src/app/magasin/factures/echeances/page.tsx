@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { holdsExports } from "@/lib/privilege-gates";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DueMonthView } from "@/components/magasin/DueMonthView";
 import { labDayOf } from "@/lib/lab-time";
@@ -23,7 +24,7 @@ export default async function EcheancesDuMoisPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("ACHATS", "ADMIN");
   const query = await searchParams;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
@@ -50,6 +51,7 @@ export default async function EcheancesDuMoisPage({
         today={today}
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
+        canExport={holdsExports(session)}
       />
     </div>
   );

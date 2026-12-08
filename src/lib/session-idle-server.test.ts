@@ -86,6 +86,16 @@ function signedCookie(token: string, secret = SECRET): string {
   return `${COOKIE}=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
+// The préleveur's casquettes are read from the database (lot 9,
+// `casquettesOfPreleveur`): a stub here — a unit test never opens the real
+// database (it made this file wait on a connection under a loaded run).
+const casquettesStore = vi.hoisted(() => ({
+  account: null as null | { role: string; habilitationsRole: string | null; roleGrants: { role: string }[] },
+}));
+vi.mock("./prisma", () => ({
+  prisma: { user: { findUnique: vi.fn(async () => casquettesStore.account) } },
+}));
+
 const adapter = {
   findSession: vi.fn(),
   deleteSession: vi.fn(async () => undefined),
@@ -128,6 +138,7 @@ function sessionRow(role: string, idleMinutes: number) {
 }
 
 beforeEach(() => {
+  casquettesStore.account = { role: "PRELEVEUR", habilitationsRole: "PRELEVEUR", roleGrants: [{ role: "PRELEVEUR" }] };
   adapter.findSession.mockReset();
   adapter.deleteSession.mockReset();
   adapter.deleteSession.mockResolvedValue(undefined);
@@ -166,6 +177,30 @@ describe("closeIdleSessionHook — ahead of every auth endpoint", () => {
     adapter.findSession.mockResolvedValue(sessionRow("PRELEVEUR", 40));
     expect(cookieHandedOn(await runHook(signedCookie("tok-1")))).toBeUndefined();
     expect(adapter.findSession).toHaveBeenCalledTimes(2);
+    expect(adapter.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it("lot 9 — a préleveur principal holding another casquette is bounded; stale rows (§1.6) read as the role's: exempt", async () => {
+    // Rows in force: Préleveur + Réceptionniste — the counter's bound applies.
+    casquettesStore.account = {
+      role: "PRELEVEUR",
+      habilitationsRole: "PRELEVEUR",
+      roleGrants: [{ role: "PRELEVEUR" }, { role: "RECEPTIONNISTE" }],
+    };
+    adapter.findSession.mockResolvedValue(sessionRow("PRELEVEUR", 40));
+    expect(cookieHandedOn(await runHook(signedCookie("tok-1")))).toBe("");
+    expect(adapter.deleteSession).toHaveBeenCalledTimes(1);
+
+    // The same rows written for another role (the previous version made the
+    // account a Préleveur since): its role's legacy casquettes, [PRELEVEUR] —
+    // exempt, as the previous version had it.
+    adapter.deleteSession.mockClear();
+    casquettesStore.account = {
+      role: "PRELEVEUR",
+      habilitationsRole: "RECEPTIONNISTE",
+      roleGrants: [{ role: "RECEPTIONNISTE" }, { role: "PRELEVEUR" }],
+    };
+    expect(cookieHandedOn(await runHook(signedCookie("tok-1")))).toBeUndefined();
     expect(adapter.deleteSession).not.toHaveBeenCalled();
   });
 

@@ -166,6 +166,7 @@ export function PurchaseInvoicesManager({
   partialPayments,
   paymentRequiresCertificate,
   answerPerInvoice,
+  canExport = true,
 }: {
   initial: ListPage;
   initialFilters: Filters;
@@ -183,6 +184,8 @@ export function PurchaseInvoicesManager({
   paymentRequiresCertificate: boolean;
   /** `WITHHOLDING_ANSWER_PER_INVOICE` (lab-proposals.ts): the owner's rule of lot 7C. */
   answerPerInvoice: boolean;
+  /** Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel » — the export button (its route decides again). */
+  canExport?: boolean;
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [page, setPage] = useState<ListPage>(initial);
@@ -296,7 +299,7 @@ export function PurchaseInvoicesManager({
         </p>
       )}
 
-      <ExportPanel today={today} labLayout={journalLabLayout} />
+      {canExport && <ExportPanel today={today} labLayout={journalLabLayout} />}
 
       {/* Keyed by the number searched: a filter set from outside (a new invoice) is shown in the box. */}
       <FilterBar key={filters.q} filters={filters} suppliers={suppliers} onApply={applyFilters} />

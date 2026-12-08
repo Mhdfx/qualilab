@@ -3,6 +3,8 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { getMariaDbConfig } from "../src/lib/database-url";
 import { auth, internalEmailFor } from "../src/lib/auth-server";
+import { privilegeColumnsOf, standardPrivileges } from "../src/lib/privileges";
+import { LEGACY_CASQUETTES } from "../src/lib/roles";
 
 const adapter = new PrismaMariaDb(getMariaDbConfig());
 const prisma = new PrismaClient({ adapter });
@@ -43,6 +45,12 @@ async function seedUsers() {
         username: user.username,
         displayUsername: user.username,
         role: user.role,
+        // Lot 9 (ROLES-MULTI-CASQUETTES.md §1.5): the casquettes and the
+        // privileges of the role, as the migration gives existing accounts,
+        // stamped with the role they were written for (§1.6).
+        habilitationsRole: user.role,
+        ...privilegeColumnsOf(standardPrivileges(LEGACY_CASQUETTES[user.role])),
+        roleGrants: { create: LEGACY_CASQUETTES[user.role].map((role) => ({ role })) },
       },
       select: { id: true },
     });

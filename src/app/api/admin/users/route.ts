@@ -3,11 +3,25 @@ import { isAPIError } from "better-auth/api";
 import { requireApiRole } from "@/lib/auth";
 import { auth } from "@/lib/auth-server";
 import { internalEmailFor } from "@/lib/auth-server";
-import { logAudit } from "@/lib/audit";
+import { logAudit, logAuditInTx } from "@/lib/audit";
 import type { PasswordChangeCause } from "@/lib/password-change";
 import { prisma } from "@/lib/prisma";
 import { USER_NAME_MAX_LENGTH, passwordRuleError, readClientId, userClientRefusal } from "@/lib/portal-access";
-import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
+import { PORTAL_ROLE, isRole } from "@/lib/roles";
+import { combinationRefusal, principalRoleFor } from "@/lib/casquettes";
+import {
+  HOMONYM_WARNING,
+  USER_ROW_SELECT,
+  legacyRoleRequest,
+  readHabilitationsRequest,
+  userRowOf,
+} from "@/lib/habilitations-admin";
+import {
+  HABILITATIONS_TX,
+  HOME_NOT_HELD_MESSAGE,
+  UNKNOWN_CASQUETTE_MESSAGE,
+  writeHabilitations,
+} from "@/lib/habilitations-server";
 
 /**
  * The laboratory's user accounts.
@@ -17,35 +31,38 @@ import { ASSIGNABLE_ROLES, PORTAL_ROLE, type Role } from "@/lib/roles";
  * the runtime expects. A « Client (portail) » account carries its client
  * (PORTAIL.md §1): required for that role, refused for every other one.
  *
+ * Lot 9 (ROLES-MULTI-CASQUETTES.md §5): an account is created with its
+ * casquettes, privileges and accueil (`{ roles, privileges, homeRole }`) —
+ * or with the legacy `{ role }`, which means that role's casquettes and
+ * standard privileges (the `.ui-tests` scripts keep working). Better Auth
+ * creates it DISABLED with its principal casquette, then one transaction
+ * writes the rest (`writeHabilitations`), lifts that ban and journals
+ * USER_CREATED; should it fail, the account simply stays disabled and the
+ * answer is a 500 — never a half-made account that could sign in, not even
+ * for the instant between the two steps. A
+ * homonym (another active account with the same name) is not refused — one
+ * person may share a name with another — but the answer warns: « un
+ * compte par personne » keeps the two-signature rule meaningful.
+ *
  * « Mot de passe à changer » (Q81, RETOUR-LABO-19-10.md H1): every account
  * created here — laboratory or portal — chooses its own password at its
  * first sign-in (`User.mustChangePassword`, written with the account;
  * journal USER_PASSWORD_CHANGE_REQUIRED). The list carries the flag for the
  * « Mot de passe à changer » badge.
  */
+/** The ban reason of an account between its creation and its casquettes (lifted in the same request). */
+const CREATION_PENDING_REASON = "Création en cours : casquettes non encore enregistrées.";
+
 export async function GET() {
   const session = await requireApiRole("ADMIN");
   if (session instanceof NextResponse) return session;
 
   const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      role: true,
-      banned: true,
-      createdAt: true,
-      // « Dénomination sur les documents » (lot 1b): null = the default.
-      documentName: true,
-      // Q81: still to choose its own password.
-      mustChangePassword: true,
-      clientId: true,
-      client: { select: { id: true, name: true, archived: true, mergedIntoId: true } },
-    },
+    select: USER_ROW_SELECT,
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
 
-  return NextResponse.json(users);
+  return NextResponse.json(users.map(userRowOf));
 }
 
 export async function POST(request: Request) {
@@ -59,13 +76,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }
 
-  const { name, username, password, role, clientId } = (body ?? {}) as {
-    name?: unknown;
-    username?: unknown;
-    password?: unknown;
-    role?: unknown;
-    clientId?: unknown;
-  };
+  const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const { name, username, password, clientId } = fields;
 
   const cleanName = typeof name === "string" ? name.trim() : "";
   const cleanUsername =
@@ -96,9 +108,24 @@ export async function POST(request: Request) {
   if (passwordRefusal || typeof password !== "string") {
     return NextResponse.json({ error: passwordRefusal ?? "Mot de passe invalide." }, { status: 400 });
   }
-  if (typeof role !== "string" || !ASSIGNABLE_ROLES.includes(role as Role)) {
-    return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });
+  // The casquettes: the new body, else the legacy `{ role }`.
+  const asked = Object.prototype.hasOwnProperty.call(fields, "roles")
+    ? readHabilitationsRequest(fields)
+    : legacyRoleRequest(fields.role);
+  if (!asked.ok) return NextResponse.json({ error: asked.error }, { status: 400 });
+  const wanted = asked.value;
+  if (wanted.roles.some((role) => !isRole(role))) {
+    return NextResponse.json({ error: UNKNOWN_CASQUETTE_MESSAGE }, { status: 400 });
   }
+  const roles = wanted.roles.filter(isRole);
+  const combination = combinationRefusal(roles);
+  if (combination) return NextResponse.json({ error: combination }, { status: 400 });
+  if (wanted.homeRole !== null && !roles.includes(wanted.homeRole as never)) {
+    return NextResponse.json({ error: HOME_NOT_HELD_MESSAGE }, { status: 400 });
+  }
+  const homeRole = isRole(wanted.homeRole) ? wanted.homeRole : null;
+  const role = principalRoleFor(roles, homeRole);
+  const portal = roles.length === 1 && roles[0] === PORTAL_ROLE;
 
   const cleanClientId = readClientId(clientId);
   const client = cleanClientId
@@ -107,7 +134,7 @@ export async function POST(request: Request) {
         select: { id: true, name: true, archived: true, mergedIntoId: true },
       })
     : null;
-  const clientRefusal = userClientRefusal(role, cleanClientId, client);
+  const clientRefusal = userClientRefusal(roles, cleanClientId, client);
   if (clientRefusal) {
     return NextResponse.json({ error: clientRefusal }, { status: 400 });
   }
@@ -123,6 +150,12 @@ export async function POST(request: Request) {
     );
   }
 
+  // « Un compte par personne » (lab PDF of 06/12): a homonym is warned, not refused.
+  const homonym = await prisma.user.findFirst({
+    where: { name: cleanName, OR: [{ banned: false }, { banned: null }] },
+    select: { id: true },
+  });
+
   // Through Better Auth, so the password hash matches what sign-in expects.
   let created: Awaited<ReturnType<typeof auth.api.createUser>>;
   try {
@@ -131,6 +164,8 @@ export async function POST(request: Request) {
         name: cleanName,
         email: internalEmailFor(cleanUsername),
         password,
+        // The principal casquette (`User.role`); the others are written
+        // just after by writeHabilitations — never an array here.
         role: role as never,
         // The client is written with the account, in the same insert
         // (`clientId` is a Better Auth additional field, auth-server.ts).
@@ -140,7 +175,12 @@ export async function POST(request: Request) {
           username: cleanUsername,
           displayUsername: cleanUsername,
           mustChangePassword: true,
-          ...(role === PORTAL_ROLE && client ? { clientId: client.id } : {}),
+          // Disabled until its casquettes are written (the transaction below
+          // lifts it): between the two steps the account reads its principal
+          // role's legacy casquettes, which may be more than was asked.
+          banned: true,
+          banReason: CREATION_PENDING_REASON,
+          ...(portal && client ? { clientId: client.id } : {}),
         },
       },
     });
@@ -162,34 +202,84 @@ export async function POST(request: Request) {
     );
   }
 
-  // Belt and braces: should the auth layer ever drop the additional field,
-  // the portal account still gets its client (a no-op when it is set).
-  if (role === PORTAL_ROLE && client) {
-    await prisma.user.updateMany({
-      where: { id: created.user.id, clientId: null },
-      data: { clientId: client.id },
+  // The casquettes, privileges and accueil (and the portal's client, should
+  // the auth layer ever drop the additional field), the ban lifted and the
+  // journal entry, in one transaction. A failure leaves the account Better
+  // Auth created disabled — never able to sign in with the wrong accesses.
+  let written: Awaited<ReturnType<typeof writeHabilitations>> | null = null;
+  try {
+    written = await prisma.$transaction(async (tx) => {
+      const result = await writeHabilitations(tx, {
+        userId: created.user.id,
+        roles,
+        privileges: wanted.privileges,
+        homeRole,
+        clientId: portal && client ? client.id : null,
+        actorId: session.id,
+      });
+      if ("refusal" in result) return result;
+      const after = result.after;
+      // The ban of the creation lifted. The password to change (Q81) is
+      // written with the account by Better Auth; written here too should the
+      // auth layer ever drop that additional field.
+      const flagWritten = (created.user as { mustChangePassword?: unknown }).mustChangePassword === true;
+      await tx.user.update({
+        where: { id: created.user.id },
+        data: { banned: false, banReason: null, banExpires: null, ...(flagWritten ? {} : { mustChangePassword: true }) },
+      });
+      await logAuditInTx(tx, {
+        actorId: session.id,
+        action: "USER_CREATED",
+        entity: "User",
+        entityId: created.user.id,
+        actorRoles: session.roles,
+        metadata: {
+          username: cleanUsername,
+          role: after.role,
+          roles: after.roles,
+          privileges: after.privileges,
+          homeRole: after.homeRole,
+          source: wanted.source,
+          ...(client ? { clientId: client.id, clientName: client.name } : {}),
+        },
+      });
+      return result;
+    }, HABILITATIONS_TX);
+  } catch (error) {
+    console.error("[admin/users] casquettes non enregistrées", {
+      username: cleanUsername,
+      message: error instanceof Error ? error.message : "",
     });
   }
-  // The same for the password to change: the created row says whether it
-  // was written; otherwise it is written now (the guards read it on every
-  // request).
-  if ((created.user as { mustChangePassword?: unknown }).mustChangePassword !== true) {
-    await prisma.user.update({ where: { id: created.user.id }, data: { mustChangePassword: true } });
+  if (!written || "refusal" in written) {
+    await prisma.user
+      .update({
+        where: { id: created.user.id },
+        data: { banned: true, banReason: "Création incomplète : casquettes non enregistrées." },
+      })
+      .catch(() => undefined);
+    await logAudit({
+      actorId: session.id,
+      actorRoles: session.roles,
+      action: "USER_DISABLED",
+      entity: "User",
+      entityId: created.user.id,
+      metadata: { username: cleanUsername, reason: "CREATION_INCOMPLETE" },
+    });
+    return NextResponse.json(
+      {
+        error: written && "refusal" in written
+          ? `Le compte n'a pas pu être créé complètement (${written.refusal}) : il a été désactivé.`
+          : "Le compte n'a pas pu être créé complètement : il a été désactivé. Réessayez.",
+      },
+      { status: 500 }
+    );
   }
+  const after = written.after;
 
   await logAudit({
     actorId: session.id,
-    action: "USER_CREATED",
-    entity: "User",
-    entityId: created.user.id,
-    metadata: {
-      username: cleanUsername,
-      role,
-      ...(client ? { clientId: client.id, clientName: client.name } : {}),
-    },
-  });
-  await logAudit({
-    actorId: session.id,
+    actorRoles: session.roles,
     action: "USER_PASSWORD_CHANGE_REQUIRED",
     entity: "User",
     entityId: created.user.id,
@@ -197,7 +287,17 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json(
-    { id: created.user.id, username: cleanUsername, role, clientId: client?.id ?? null, mustChangePassword: true },
+    {
+      id: created.user.id,
+      username: cleanUsername,
+      role: after.role,
+      roles: after.roles,
+      privileges: after.privileges,
+      homeRole: after.homeRole,
+      clientId: client?.id ?? null,
+      mustChangePassword: true,
+      ...(homonym ? { warning: HOMONYM_WARNING } : {}),
+    },
     { status: 201 }
   );
 }

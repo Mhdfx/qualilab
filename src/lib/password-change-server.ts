@@ -128,7 +128,7 @@ export async function changeOwnPassword(
 
     const result = NextResponse.json(
       cleared
-        ? { ok: true, redirectTo: getDashboardPath(session.role) }
+        ? { ok: true, redirectTo: getDashboardPath(session.homeRole ?? session.role) }
         : required
           ? { ok: true, stillRequired: true }
           : { ok: true }

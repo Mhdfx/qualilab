@@ -51,7 +51,7 @@ describe("the history's guards", () => {
     }
     expect(source("app/commercial/[id]/page.tsx")).toContain("<LegacyHistoryCard");
     // Links are managed on the fiche by the administrator alone (the route refuses anyone else).
-    expect(source("app/commercial/[id]/page.tsx")).toMatch(/canManageLinks=\{canManageLegacyLinks\(session\.role\) && !client\.archived\}/);
+    expect(source("app/commercial/[id]/page.tsx")).toMatch(/canManageLinks=\{canManageLegacyLinks\(session\.via\) && !client\.archived\}/);
     expect([...LEGACY_LINK_ROLES]).toEqual(guards(source("app/api/admin/historique/liens/route.ts"))[0]);
     for (const role of ["ADMIN", "GESTIONNAIRE", "TECHNICIEN", "CLIENT"]) expect(canManageLegacyLinks(role), role).toBe(role === "ADMIN");
   });

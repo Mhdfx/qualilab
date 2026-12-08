@@ -1,4 +1,4 @@
-import type { Role } from "./roles";
+import { rolesOf, type RoleSet } from "./roles";
 
 /**
  * Sign-out after inactivity (finalversion.md: « Déconnexion automatique
@@ -40,8 +40,11 @@ export const IDLE_LOGIN_HREF = `/login?motif=${IDLE_LOGIN_MOTIF}`;
  * lose a visit to a long drive. Every other laboratory role and the portal's
  * client accounts: 30 minutes.
  */
-export function idleTimeoutFor(role: Role): number | null {
-  return role === "PRELEVEUR" ? null : IDLE_TIMEOUT_MS;
+export function idleTimeoutFor(roles: RoleSet): number | null {
+  // Lot 9 (ROLES-MULTI-CASQUETTES.md §2.5, Q2): exempt only when EVERY
+  // casquette is the préleveur's — with another one, the shortest bound wins.
+  const held = rolesOf(roles);
+  return held.length > 0 && held.every((role) => role === "PRELEVEUR") ? null : IDLE_TIMEOUT_MS;
 }
 
 export type IdleState =

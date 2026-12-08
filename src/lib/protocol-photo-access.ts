@@ -1,3 +1,4 @@
+import { actorVia, holdsAny, restrictedAs, type ActorLike, type RoleSet } from "./capacity";
 import type { Role } from "./roles";
 
 /**
@@ -34,8 +35,9 @@ export function protocolPhotoHref(serieId: string): string {
 }
 
 /** Whether a role may ever see a signed protocol — its own visits only for a préleveur. */
-export function canSeeProtocolPhoto(role: Role): boolean {
-  return (PROTOCOL_PHOTO_ROLES as readonly Role[]).includes(role);
+export function canSeeProtocolPhoto(role: RoleSet): boolean {
+  // Lot 9: a Grant.
+  return holdsAny(role, PROTOCOL_PHOTO_ROLES);
 }
 
 export type ProtocolPhotoAccess = "ALLOWED" | "FORBIDDEN" | "NOT_FOUND";
@@ -46,11 +48,13 @@ export type ProtocolPhotoAccess = "ALLOWED" | "FORBIDDEN" | "NOT_FOUND";
  * préleveur's visit — the série is not theirs, so it does not exist for them.
  */
 export function protocolPhotoAccess(
-  viewer: { id: string; role: Role },
+  viewer: ActorLike,
   serie: { createdById: string }
 ): ProtocolPhotoAccess {
-  if (!canSeeProtocolPhoto(viewer.role)) return "FORBIDDEN";
-  if (viewer.role === "PRELEVEUR" && serie.createdById !== viewer.id) return "NOT_FOUND";
+  const via = actorVia(viewer);
+  if (!canSeeProtocolPhoto(via)) return "FORBIDDEN";
+  // Lot 9: the préleveur's own-visit rule is a Restriction.
+  if (restrictedAs(via, "PRELEVEUR") && serie.createdById !== viewer.id) return "NOT_FOUND";
   return "ALLOWED";
 }
 

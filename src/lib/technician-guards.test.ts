@@ -73,7 +73,7 @@ const handlers: Handler[] = files.flatMap((file) => {
     const guards = [
       ...[...body.matchAll(/require(?:Api)?Role\(([^)]*)\)/g)].map((match) => rolesOf(match[1], file.source)),
       // A page's metadata decides with the same list as its guard.
-      ...[...body.matchAll(/roleAllowed\(session\.role,\s*\[([^\]]*)\]\)/g)].map((match) => rolesOf(match[1], file.source)),
+      ...[...body.matchAll(/roleAllowed\(session\.(?:roles|via),\s*\[([^\]]*)\]\)/g)].map((match) => rolesOf(match[1], file.source)),
     ];
     return { at: `${file.rel} ${start.name}`, rel: file.rel, name: start.name, guards };
   });

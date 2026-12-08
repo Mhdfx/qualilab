@@ -20,9 +20,10 @@ import { buildNonImportedWorkbook, nonImportedFileName, nonImportedSummary } fro
 
 /**
  * Import of the supplier invoices of the laboratory's « Journal Achat »
- * (lot 6B, RETOUR-LABO-25-11.md M16) — MAGASINIER, ADMIN, the roles of
+ * (lot 6B, RETOUR-LABO-25-11.md M16) — ACHATS, ADMIN, the roles of
  * `/api/purchase-invoices` (decision of 25/10: the magasinier keeps the
- * supplier invoices).
+ * supplier invoices; lot 9, D3 of 07/12: through the « Achats Fournisseurs »
+ * casquette, which every former magasinier holds).
  *
  * - `mode=analyse`: the suppliers to create / matched, the invoices to
  *   create (with their due day, payments and retenue), those already there
@@ -56,7 +57,7 @@ import { buildNonImportedWorkbook, nonImportedFileName, nonImportedSummary } fro
  * other mode is refused (400).
  */
 export async function POST(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   if (importRequestTooLarge(request)) return NextResponse.json({ error: "Fichier trop volumineux (8 Mo maximum)." }, { status: 413 });

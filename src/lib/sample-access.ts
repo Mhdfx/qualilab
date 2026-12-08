@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { SessionUser } from "@/lib/auth";
 import { TAKE_MESSAGES, colleagueNamed, isHeldByOther } from "@/lib/bench-access";
+import { restrictedAs } from "@/lib/capacity";
 
 /**
  * Loads a sample for the result operations of the bench (`PUT …/results`,
@@ -64,7 +65,8 @@ export async function loadAssignedSample(
     };
   }
 
-  if (session.role === "TECHNICIEN" && isHeldByOther(sample, session.id)) {
+  // Lot 9: a Restriction; the bench routes pass `benchActor(session)`.
+  if (restrictedAs(session.via, "TECHNICIEN") && isHeldByOther(sample, session.id)) {
     // Never named while J7 hides the colleagues' samples (`colleagueNamed`).
     const holder = colleagueNamed(
       sample.technician?.name ?? sample.parameters.find((line) => line.technician)?.technician?.name

@@ -1,0 +1,677 @@
+{
+ "commit": "2419a65",
+ "note": "Guard role lists of every page and route on master before lot 9 (frozen; casquettes-compat.test.ts). Never regenerate from the current code.",
+ "files": {
+  "app/admin/catalogue/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/documents/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/entreprise/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/envois/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/factures/[id]/modifier/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/factures/[id]/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/factures/nouvelle/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/factures/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/import/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/journal/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/layout.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/normes/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/onssa/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/parametres/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/profils/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/reglages/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/reglementations/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/sauvegardes/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/types-produits/[id]/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/types-produits/page.tsx": [
+   "ADMIN"
+  ],
+  "app/admin/utilisateurs/page.tsx": [
+   "ADMIN"
+  ],
+  "app/api/admin/alert-copies/[id]/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/alert-copies/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/backups/journal/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/company/email-sender/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/company/images/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/company/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/conclusion-scale/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/counters/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/documents/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/due-delays/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/historique/liens/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/import/clients/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/import/criteres/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/import/historique/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/import/legacy/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/import/memoire/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/import/prix-clients/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/import/sites/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/lab-settings/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/admin/maintenance/purge-clients/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/onssa/groups/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/onssa/groups/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/onssa/mappings/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/users/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/users/clients/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/admin/users/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/bench-sheet/route.ts": [
+   "ADMIN,DIRECTION,PROGRAMMATEUR,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/clients/[id]/attach-as-site/route.ts": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/billable/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/clients/[id]/billed-for/route.ts": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/memory/route.ts": [
+   "ADMIN,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/clients/[id]/merge/route.ts": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/prices/route.ts": [
+   "ADMIN,COMPTABLE,GESTIONNAIRE",
+   "ADMIN,COMPTABLE,GESTIONNAIRE",
+   "ADMIN,COMPTABLE,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/route.ts": [
+   "ADMIN,COMPTABLE,GESTIONNAIRE",
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/sites/[siteId]/route.ts": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/api/clients/[id]/sites/route.ts": [
+   "ADMIN,COMPTABLE,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE",
+   "ADMIN,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/clients/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR",
+   "ADMIN,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/clients/similar/route.ts": [
+   "ADMIN,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/compte/mot-de-passe/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,MAGASINIER,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/eil/[id]/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/eil/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/equipments/[id]/calibrations/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/equipments/[id]/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/equipments/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/invoices/[id]/cancel/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/[id]/credit-notes/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/[id]/issue/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/[id]/payments/[paymentId]/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/[id]/payments/route.ts": [
+   "ADMIN,COMPTABLE",
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/[id]/pdf/route.ts": [
+   "ADMIN,COMPTABLE,GESTIONNAIRE"
+  ],
+  "app/api/invoices/[id]/route.ts": [
+   "ADMIN,COMPTABLE",
+   "ADMIN,COMPTABLE",
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/export/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/route.ts": [
+   "ADMIN,COMPTABLE",
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/invoices/stats/route.ts": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/api/lab-services/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/lab-services/route.ts": [
+   "ADMIN,COMPTABLE,GESTIONNAIRE"
+  ],
+  "app/api/natures/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/norms/route.ts": [
+   "ADMIN",
+   "ADMIN,DIRECTION,PROGRAMMATEUR,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/norms/versions/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/onssa/rapport/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/parameters/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/parameters/accreditation/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/parameters/reclassify/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/parameters/route.ts": [
+   "ADMIN",
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/portail/compte/mot-de-passe/route.ts": [
+   "CLIENT"
+  ],
+  "app/api/preleveurs/route.ts": [
+   "ADMIN,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/product-types/[id]/criteria/route.ts": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/api/product-types/[id]/route.ts": [
+   "ADMIN,DIRECTION,PROGRAMMATEUR,TECHNICIEN,VALIDATEUR",
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/api/product-types/[id]/split/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/product-types/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR",
+   "ADMIN,PROGRAMMATEUR",
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/api/profiles/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/profiles/route.ts": [
+   "ADMIN",
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/programmation/queue/route.ts": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/api/purchase-invoices/[id]/attestation/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/[id]/payments/[paymentId]/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/[id]/payments/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/[id]/route.ts": [
+   "ADMIN,MAGASINIER",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/echeances/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/export/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/import/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-invoices/route.ts": [
+   "ADMIN,MAGASINIER",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/purchase-payments/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/recherche/sites/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/regulations/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/regulations/route.ts": [
+   "ADMIN",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/reports/[id]/admin-edit/route.ts": [
+   "ADMIN",
+   "ADMIN"
+  ],
+  "app/api/sample-photos/[photoId]/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,VALIDATEUR",
+   "ADMIN,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/samples/[id]/cancel/route.ts": [
+   "ADMIN,DIRECTION,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/consultation/route.ts": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/api/samples/[id]/correct/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/intake/route.ts": [
+   "ADMIN,DIRECTION,PROGRAMMATEUR,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/programme/route.ts": [
+   "ADMIN,PROGRAMMATEUR",
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/api/samples/[id]/reactivate/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/samples/[id]/release/route.ts": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/api/samples/[id]/reopen/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/report/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/report/send/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/report/versions/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,VALIDATEUR"
+  ],
+  "app/api/samples/[id]/results/route.ts": [
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/api/samples/[id]/results/submit/route.ts": [
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/api/samples/[id]/take/route.ts": [
+   "ADMIN,TECHNICIEN",
+   "TECHNICIEN",
+   "TECHNICIEN"
+  ],
+  "app/api/samples/[id]/validation/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/samples/export/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PROGRAMMATEUR,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/samples/recap/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PROGRAMMATEUR,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/samples/stats/route.ts": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/series/[id]/document/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/series/[id]/labels/route.ts": [
+   "ADMIN,DIRECTION,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/api/series/[id]/lines/[line]/photos/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,VALIDATEUR",
+   "ADMIN,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/series/[id]/protocol-photo/route.ts": [
+   "ADMIN,DIRECTION,GESTIONNAIRE,PRELEVEUR,RECEPTIONNISTE,VALIDATEUR"
+  ],
+  "app/api/series/[id]/reception/route.ts": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/api/series/[id]/reports/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/series/[id]/reports/send/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/series/[id]/route.ts": [
+   "ADMIN,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/series/[id]/validation/route.ts": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/api/series/route.ts": [
+   "ADMIN,PRELEVEUR,RECEPTIONNISTE"
+  ],
+  "app/api/stock/import/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/items/[id]/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/items/route.ts": [
+   "ADMIN,MAGASINIER",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/journal/export/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/journal/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/movements/[id]/route.ts": [
+   "ADMIN"
+  ],
+  "app/api/stock/movements/route.ts": [
+   "ADMIN,MAGASINIER",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/stock/settings/route.ts": [
+   "ADMIN",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/suppliers/[id]/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/suppliers/import/route.ts": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/suppliers/route.ts": [
+   "ADMIN,MAGASINIER",
+   "ADMIN,MAGASINIER"
+  ],
+  "app/api/temperatures/route.ts": [
+   "ADMIN,DIRECTION,TECHNICIEN,VALIDATEUR",
+   "ADMIN,DIRECTION,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/commercial/[id]/historique/[sampleId]/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/[id]/historique/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/[id]/modifier/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/[id]/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/layout.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/nouveau/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/commercial/page.tsx": [
+   "ADMIN,GESTIONNAIRE"
+  ],
+  "app/comptabilite/clients/[id]/prix/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/factures/[id]/modifier/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/factures/[id]/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/factures/nouvelle/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/factures/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/layout.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/comptabilite/page.tsx": [
+   "ADMIN,COMPTABLE"
+  ],
+  "app/compte/layout.tsx": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,MAGASINIER,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/compte/page.tsx": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,MAGASINIER,PRELEVEUR,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/magasin/factures/echeances/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/factures/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/fournisseurs/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/import/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/layout.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/paiements/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/reglages/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/stock/journal/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/magasin/stock/page.tsx": [
+   "ADMIN,MAGASINIER"
+  ],
+  "app/preleveur/layout.tsx": [
+   "PRELEVEUR"
+  ],
+  "app/preleveur/nouvelle-visite/page.tsx": [
+   "PRELEVEUR"
+  ],
+  "app/preleveur/page.tsx": [
+   "PRELEVEUR"
+  ],
+  "app/preleveur/visites/[id]/page.tsx": [
+   "PRELEVEUR"
+  ],
+  "app/programmation/[id]/page.tsx": [
+   "ADMIN,PROGRAMMATEUR",
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/programmation/familles/[id]/page.tsx": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/programmation/familles/page.tsx": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/programmation/layout.tsx": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/programmation/page.tsx": [
+   "ADMIN,PROGRAMMATEUR"
+  ],
+  "app/qualite/eil/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "EIL"
+  ],
+  "app/qualite/layout.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/qualite/metrologie/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/qualite/onssa/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/qualite/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/qualite/temperatures/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/reception/historique/page.tsx": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/reception/layout.tsx": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/reception/nouveau-depot/page.tsx": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/reception/page.tsx": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/reception/series/[id]/page.tsx": [
+   "ADMIN,RECEPTIONNISTE"
+  ],
+  "app/recherche/layout.tsx": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/recherche/page.tsx": [
+   "ADMIN,COMPTABLE,DIRECTION,GESTIONNAIRE,PROGRAMMATEUR,RECEPTIONNISTE,TECHNICIEN,VALIDATEUR"
+  ],
+  "app/technicien/[id]/page.tsx": [
+   "ADMIN,TECHNICIEN",
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/technicien/layout.tsx": [
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/technicien/page.tsx": [
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/technicien/temperatures/page.tsx": [
+   "ADMIN,TECHNICIEN"
+  ],
+  "app/validation/[id]/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR",
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/validation/layout.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "app/validation/page.tsx": [
+   "ADMIN,DIRECTION,VALIDATEUR"
+  ],
+  "lib/auth.ts": [
+   "TECHNICIEN"
+  ],
+  "lib/legacy-history-links.ts": [
+   "ADMIN"
+  ],
+  "lib/portal-server.ts": [
+   "CLIENT",
+   "CLIENT",
+   "CLIENT"
+  ]
+ }
+}

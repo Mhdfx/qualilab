@@ -1,9 +1,11 @@
+import { holdsAny } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { siegeSiteRefusal, validateSite } from "@/lib/site-input";
-import { createdSiteActive } from "@/lib/site-creation";
+import { SITE_KEEPER_ROLES, createdSiteActive } from "@/lib/site-creation";
 import { siteForRole } from "@/lib/price-access";
 
 const SITE_SELECT = {
@@ -33,11 +35,11 @@ export async function GET(
 
   const { id } = await params;
   const sites = await prisma.site.findMany({
-    where: { clientId: id, ...(session.role === "GESTIONNAIRE" || session.role === "ADMIN" ? {} : { active: true }) },
+    where: { clientId: id, ...(holdsAny(session.via, SITE_KEEPER_ROLES) ? {} : { active: true }) },
     select: SITE_SELECT,
     orderBy: [{ active: "desc" }, { name: "asc" }],
   });
-  return NextResponse.json(sites.map((site) => siteForRole(site, session.role)));
+  return NextResponse.json(sites.map((site) => siteForRole(site, session)));
 }
 
 export async function POST(
@@ -47,6 +49,9 @@ export async function POST(
   // The préleveur may create the site they are standing on (WORKFLOW.md §13).
   const session = await requireApiRole("PRELEVEUR", "RECEPTIONNISTE", "GESTIONNAIRE", "ADMIN");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Créer / modifier une fiche client ou un site ».
+  const notAllowed = privilegeRefusal(session, "FICHE_CLIENT");
+  if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
 
   const { id } = await params;
   const client = await prisma.client.findUnique({ where: { id }, select: { id: true, archived: true } });
@@ -69,7 +74,7 @@ export async function POST(
   if (siege) return NextResponse.json({ error: siege }, { status: 400 });
   // The préleveur and the reception create the site they need: always
   // active, an `active: false` from them is ignored (src/lib/site-creation.ts).
-  const value = { ...checked.value, active: createdSiteActive(session.role, checked.value.active) };
+  const value = { ...checked.value, active: createdSiteActive(session.via, checked.value.active) };
 
   // One name per client (the schema's unique index); say so instead of a 500.
   const duplicate = await prisma.site.findUnique({
@@ -98,5 +103,5 @@ export async function POST(
     metadata: { clientId: id, name: site.name, city: site.city },
   });
 
-  return NextResponse.json(siteForRole(site, session.role), { status: 201 });
+  return NextResponse.json(siteForRole(site, session), { status: 201 });
 }

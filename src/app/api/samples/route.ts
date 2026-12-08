@@ -1,3 +1,4 @@
+import { restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -48,12 +49,14 @@ export async function GET(request: Request) {
   // never matches the laboratory's N° de contrôle.
   // A technician's blind bench (re-ask 2.15, `benchHidesClient`) neither
   // filters by client or site nor reads them — exactly as /recherche.
-  const blind = benchHidesClient(session.role);
+  const blind = benchHidesClient(session.via);
+  // Lot 9: Restrictions over the request's casquettes (capacity.ts).
+  const preleveur = restrictedAs(session.via, "PRELEVEUR");
   const parsed = parseSampleSearch(params);
   const search = blind ? { ...parsed, clientId: null, siteId: null } : parsed;
   const where = {
-    ...sampleSearchWhere(search, { blind: session.role === "PRELEVEUR" }),
-    ...(session.role === "PRELEVEUR" ? { userId: session.id } : {}),
+    ...sampleSearchWhere(search, { blind: preleveur }),
+    ...(preleveur ? { userId: session.id } : {}),
     // A technician lists the samples they hold — taken (« Prendre en
     // charge », or a first result) or a legacy parameter line of theirs
     // (PROGRAMME.md §10). « À prendre » and colleagues' samples are read on
@@ -61,7 +64,7 @@ export async function GET(request: Request) {
     // bench the free text must also match what the sheet shows, never the
     // client, the site or the place alone (`benchSearchScope`).
     // Wrapped in AND so its OR never collides with the search's own.
-    ...(session.role === "TECHNICIEN" ? { AND: [benchSearchScope(session, search.q)!] } : {}),
+    ...(restrictedAs(session.via, "TECHNICIEN") ? { AND: [benchSearchScope(session, search.q)!] } : {}),
     ...(status ? { status } : {}),
   };
 
@@ -72,7 +75,7 @@ export async function GET(request: Request) {
     where,
     // The préleveur's payload deliberately excludes the laboratory numbering;
     // the blind technician's, the client and the site.
-    select: blind ? SAMPLE_BENCH_SELECT : sampleSelectFor(session.role),
+    select: blind ? SAMPLE_BENCH_SELECT : sampleSelectFor(session.via),
     orderBy: { createdAt: "desc" },
     take: take + 1,
     cursor,

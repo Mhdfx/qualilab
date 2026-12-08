@@ -54,10 +54,10 @@ export async function adminFirstSamples() {
  * visits only (`createdById`, which the route forces for a préleveur), no
  * search and no status, the newest first.
  */
-export async function preleveurFirstVisits(session: Pick<SessionUser, "id" | "role">, take: number) {
+export async function preleveurFirstVisits(session: Pick<SessionUser, "id" | "via">, take: number) {
   const rows = await prisma.serie.findMany({
     where: { createdById: session.id },
-    select: serieSelectFor(session.role),
+    select: serieSelectFor(session.via),
     orderBy: { createdAt: "desc" },
     take: take + 1,
   });

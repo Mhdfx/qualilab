@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Family, SampleStatus } from "@/generated/prisma/enums";
 import { requireApiRole } from "@/lib/auth";
+import { actorRolesValue } from "@/lib/audit";
 import { isLockConflict } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { CORRECTABLE_STATUSES } from "@/lib/sample-status";
@@ -315,11 +316,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           sourceActiveAfter,
         });
         // In the transaction: the journal is part of the split, not a later extra.
+        // Lot 9 (§4 e): the casquettes of the actor at that moment.
+        const actorRoles = actorRolesValue(session.roles);
         await tx.auditLog.createMany({
           data: [
-            { actorId: session.id, action: "PRODUCT_TYPE_CREATED", entity: "ProductType", entityId: created.id, metadata: JSON.stringify(journal.created) },
-            { actorId: session.id, action: "CRITERIA_UPDATED", entity: "ProductType", entityId: id, metadata: JSON.stringify(journal.sourceCriteria) },
-            { actorId: session.id, action: "CRITERIA_UPDATED", entity: "ProductType", entityId: created.id, metadata: JSON.stringify(journal.newCriteria) },
+            { actorId: session.id, actorRoles, action: "PRODUCT_TYPE_CREATED", entity: "ProductType", entityId: created.id, metadata: JSON.stringify(journal.created) },
+            { actorId: session.id, actorRoles, action: "CRITERIA_UPDATED", entity: "ProductType", entityId: id, metadata: JSON.stringify(journal.sourceCriteria) },
+            { actorId: session.id, actorRoles, action: "CRITERIA_UPDATED", entity: "ProductType", entityId: created.id, metadata: JSON.stringify(journal.newCriteria) },
           ],
         });
 

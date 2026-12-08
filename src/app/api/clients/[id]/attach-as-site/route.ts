@@ -1,6 +1,8 @@
+import { auditRoles } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { checkAttachAsSite, type ClientFacts } from "@/lib/client-merge-rules";
@@ -205,6 +207,9 @@ async function attach(
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await requireApiRole("GESTIONNAIRE", "ADMIN");
   if (session instanceof NextResponse) return session;
+  // Lot 9 (slice S3): the privilege « Créer / modifier une fiche client ou un site ».
+  const notAllowed = privilegeRefusal(session, "FICHE_CLIENT");
+  if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
 
   const { id } = await params;
 
@@ -264,13 +269,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         city: null,
         source: "attach",
         fromClientId: outcome.source.id,
-        role: session.role,
+        ...auditRoles(session.via),
       },
     });
   }
   // Who attached: the person (actorId) and the role, as for the merge (28/10, I5).
   const shared = {
-    role: session.role,
+    ...auditRoles(session.via),
     siteId: outcome.site.id,
     site: outcome.site.name,
     siteCreated: outcome.site.created,

@@ -2,7 +2,8 @@ import type { SampleStatus } from "@/generated/prisma/enums";
 import type { HeldInvoice, InvoiceFact } from "@/lib/billing";
 import { BILLABLE_STATUSES } from "@/lib/billing-status";
 import { heldInvoiceFor } from "@/lib/price-access";
-import type { Role } from "@/lib/roles";
+import type { PrivilegeHolder } from "@/lib/privilege-gates";
+import type { RoleSet } from "@/lib/capacity";
 import { verbsFor } from "@/lib/sample-verbs";
 import type { VerbSample } from "@/components/samples/sample-verbs-logic";
 import type { ReceivedLine, ReceptionLineData } from "./SerieReceptionForm";
@@ -30,14 +31,14 @@ import type { ReceivedLine, ReceptionLineData } from "./SerieReceptionForm";
  * changes the analyses of programmed work (16/10, Q13 / Q128), so the
  * invoice and the alert are neither read nor sent to its screen.
  */
-export function verbsReadBilling(status: SampleStatus, role: Role): boolean {
+export function verbsReadBilling(status: SampleStatus, role: RoleSet): boolean {
   if (!BILLABLE_STATUSES.includes(status)) return false;
   const verbs = verbsFor({ status }, role);
   return verbs.cancel || verbs.correctAnalyses;
 }
 
 /** The samples whose invoice `heldInvoices` reads, in one call; empty = no query. */
-export function invoiceReadIds(samples: readonly { id: string; status: SampleStatus }[], role: Role): string[] {
+export function invoiceReadIds(samples: readonly { id: string; status: SampleStatus }[], role: RoleSet): string[] {
   return samples.filter((s) => verbsReadBilling(s.status, role)).map((s) => s.id);
 }
 
@@ -65,13 +66,15 @@ export type ReceptionVerbFacts = {
 export function withVerbFacts<T extends { id: string; status: SampleStatus; alertsSentAt: Date | null; report: { id: string } | null }>(
   samples: readonly T[],
   held: ReadonlyMap<string, Pick<HeldInvoice, "number">>,
-  role: Role
+  role: RoleSet,
+  /** Lot 9 (S3): who is told the invoice's number — the session (its PRIX privilege); `role` by default. */
+  viewer: PrivilegeHolder = role
 ): (Omit<T, "alertsSentAt" | "report"> & ReceptionVerbFacts)[] {
   return samples.map(({ alertsSentAt, report, ...line }) => {
     const facts: ReceptionVerbFacts = { hasReport: report !== null };
     if (verbsReadBilling(line.status, role)) {
       const invoice = held.get(line.id);
-      facts.invoiced = invoice ? heldInvoiceFor(invoice, role) : null;
+      facts.invoiced = invoice ? heldInvoiceFor(invoice, viewer) : null;
       facts.alertsSentAt = alertsSentAt?.toISOString() ?? null;
     }
     return { ...line, ...facts };

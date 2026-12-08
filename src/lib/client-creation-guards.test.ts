@@ -65,7 +65,7 @@ describe("POST /api/clients — creation, open to the counter roles (16/10, E1)"
   });
 
   it("reads the body for the caller's role (e-mail fields dropped, « À compléter » for the counter roles)", () => {
-    expect(read("api/clients/route.ts")).toMatch(/clientCreationInput\(body, session\.role\)/);
+    expect(read("api/clients/route.ts")).toMatch(/clientCreationInput\(body, session\.via\)/);
   });
 
   it("« Utiliser ce client » and the next sample read the client's sites and memory, open to both counter roles", () => {

@@ -95,6 +95,7 @@ export function SitePicker({
   onCreated,
   onDraftChange,
   labelClassName = "section-title mb-2",
+  canCreate = true,
 }: {
   /** The field's id: the label points at the select, or at the name being typed. */
   id: string;
@@ -111,6 +112,12 @@ export function SitePicker({
    */
   onDraftChange?: (pending: boolean) => void;
   labelClassName?: string;
+  /**
+   * Lot 9 (slice S3): « + Nouveau site… » only for a person holding the
+   * privilege « Créer / modifier une fiche client ou un site »
+   * (`POST /api/clients/[id]/sites` decides again).
+   */
+  canCreate?: boolean;
 }) {
   const clientId = client?.id ?? "";
   const sites = client?.sites ?? [];
@@ -323,7 +330,7 @@ export function SitePicker({
               {site.name}
             </option>
           ))}
-          <option value={NEW_SITE}>+ Nouveau site…</option>
+          {canCreate && <option value={NEW_SITE}>+ Nouveau site…</option>}
         </select>
       )}
       {!client && (

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { SERIES_VALIDATION } from "@/lib/lab-proposals";
-import { approvalDispatch } from "@/lib/report-actions";
+import { approvalDispatch, sendsReports } from "@/lib/report-actions";
+import { PRIVILEGE_REFUSALS } from "@/lib/privilege-gates";
 import {
   readSerieValidationAction,
   readSerieValidationRequest,
@@ -43,7 +44,7 @@ export async function GET(
   const { id } = await params;
   const action = readSerieValidationAction(new URL(request.url).searchParams.get("action"));
   if (!action) return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
-  const refusal = serieActionRefusal(action, session.role);
+  const refusal = serieActionRefusal(action, session);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
   const serie = await serieHeader(id);
@@ -73,12 +74,18 @@ export async function POST(
   const input = readSerieValidationRequest(body);
   if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
   const { action, samples } = input.value;
-  const refusal = serieActionRefusal(action, session.role);
+  const refusal = serieActionRefusal(action, session);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   // « Valider » or « Valider et envoyer »: read before anything is written;
   // a technical validation never sends anything.
   const dispatch = action === "approve" ? approvalDispatch(body) : { ok: true as const, sendReport: false, accreditationLogo: null };
   if (!dispatch.ok) return NextResponse.json({ error: dispatch.error }, { status: 400 });
+  // Lot 9 (slice S3): « Valider et envoyer » needs the privilege « Envoyer /
+  // renvoyer les rapports »; without it the screen offers « Valider » only,
+  // and a request asking to send is refused before anything is signed.
+  if (dispatch.sendReport && !sendsReports(session)) {
+    return NextResponse.json({ error: PRIVILEGE_REFUSALS.ENVOI_RAPPORTS }, { status: 403 });
+  }
 
   const serie = await serieHeader(id);
   if (!serie) return NextResponse.json({ error: "Série introuvable." }, { status: 404 });

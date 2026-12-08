@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { privilegeRefusal } from "@/lib/privilege-gates";
 import { logAudit } from "@/lib/audit";
 import { formatDecimal } from "@/lib/labels";
 import { labDayOf } from "@/lib/lab-time";
@@ -18,11 +19,17 @@ import { MAX_DUE_WINDOW_ROWS, loadDueWindow } from "@/lib/purchase-invoices-serv
  * supplier invoices.
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   const now = new Date();
   const params = new URL(request.url).searchParams;
+  // Lot 9 (slice S3): the Excel file needs the privilege « Exporter les
+  // journaux et récapitulatifs Excel »; the list on screen does not.
+  if (params.get("format") === "xlsx") {
+    const notAllowed = privilegeRefusal(session, "EXPORTS");
+    if (notAllowed) return NextResponse.json({ error: notAllowed }, { status: 403 });
+  }
   const parsed = dueWindowOptions(params, labDayOf(now));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { options } = parsed;

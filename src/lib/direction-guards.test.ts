@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { LAB_ROLES, ROLES, ROLE_HOME, roleAllowed } from "./roles";
+import { LAB_ROLES, LEGACY_CASQUETTES, ROLES, ROLE_HOME, roleAllowed } from "./roles";
 import {
   FICHE_CORRECTION_ROLES,
   VALIDATION_PAGE_ROLES,
@@ -71,7 +71,7 @@ const guards: Guard[] = files.flatMap((file) => {
   const calls = [
     ...file.source.matchAll(/require(?:Api)?Role\(([^)]*)\)/g),
     // A page's metadata decides with the same list as its guard.
-    ...file.source.matchAll(/roleAllowed\(session\.role,\s*\[([^\]]*)\]\)/g),
+    ...file.source.matchAll(/roleAllowed\(session\.(?:roles|via),\s*\[([^\]]*)\]\)/g),
   ];
   return calls.map((match) => ({ at: `${file.rel} ${where(match.index)}`, roles: rolesOf(match[1], file.source) }));
 });
@@ -235,7 +235,17 @@ describe("the Direction's guards (12/10) — read from every page and route", ()
   });
 
   it("admits the Direction at exactly the places the laboratory's answer gives it", () => {
-    expect([...new Set(admits("DIRECTION"))].sort()).toEqual([...DIRECTION_ADMITTED].sort());
+    // Lot 9 (slice S3, pôle 3 of the lab's PDF of 06/12): the quality
+    // system is the « Qualité & Reporting ONSSA » casquette's (QUALITE),
+    // which every Direction account holds since the migration
+    // (`LEGACY_CASQUETTES.DIRECTION`): the account reaches exactly the same
+    // places — read through its bundle.
+    const reached = guards
+      .filter((guard) => LEGACY_CASQUETTES.DIRECTION.some((role) => guard.roles.includes(role)))
+      .map((guard) => guard.at);
+    expect([...new Set(reached)].sort()).toEqual([...DIRECTION_ADMITTED].sort());
+    // …and the Direction's casquette alone no longer opens the quality system.
+    expect(admits("DIRECTION").filter((at) => at.startsWith("qualite/") || /^api\/(equipments|eil|onssa)\//.test(at))).toEqual([]);
   });
 
   it("keeps every system power the administrator's alone", () => {
@@ -276,11 +286,11 @@ describe("the approval route lets the Direction sign step 2 — under the same r
   const route = readFileSync(fileURLToPath(new URL("./validation-server.ts", import.meta.url)), "utf8");
 
   it("decides the approval with canApprove and the signer's own id (two different people)", () => {
-    expect(route).toMatch(/canApprove\(sample, session\.role, session\.id\)/);
+    expect(route).toMatch(/canApprove\(sample, via, session\.id\)/);
   });
 
   it("answers 409 to a signatory of step 2 the state refuses, 403 to any other role", () => {
-    expect(route).toMatch(/status: signsAdministratively\(session\.role\) \? 409 : 403/);
+    expect(route).toMatch(/status: signsAdministratively\(via\) \? 409 : 403/);
     expect(route).not.toMatch(/session\.role === "ADMIN"/);
   });
 
@@ -380,7 +390,7 @@ describe("the decisions behind the screens, for the Direction", () => {
     }
     for (const role of VALIDATION_PAGE_ROLES) expect(sampleLinkFor(role, "s1")?.href, role).toBe("/validation/s1");
     const recherche = files.find((file) => file.rel === "recherche/page.tsx");
-    expect(recherche?.source).toMatch(/const linkOf = \(id: string, serieId: string \| null\) => sampleLinkFor\(session\.role, id, serieId\)/);
+    expect(recherche?.source).toMatch(/const linkOf = \(id: string, serieId: string \| null\) => sampleLinkFor\(session\.via, id, serieId\)/);
     expect(recherche?.source).toMatch(/const open = linkOf\(row\.id, row\.serieId\);/);
     expect(recherche?.source).toMatch(/href=\{open\.href\}/);
   });

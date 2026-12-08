@@ -87,7 +87,7 @@ describe("cursor", () => {
 describe("referenceTargets", () => {
   it("brings a sample's report, and the sample id under Report (downloads before 08/10)", () => {
     expect(
-      referenceTargets({ samples: [{ id: "s1", reportId: "r1" }], series: [], clients: [], invoices: [] })
+      referenceTargets({ samples: [{ id: "s1", reportId: "r1" }], series: [], clients: [], invoices: [], users: [] })
     ).toEqual([
       { entity: "Sample", entityId: "s1" },
       { entity: "Report", entityId: "r1" },
@@ -102,6 +102,7 @@ describe("referenceTargets", () => {
         series: [{ id: "se1" }],
         clients: [{ id: "c1" }, { id: "c2" }, { id: "c1" }],
         invoices: [{ id: "i1" }],
+        users: [{ id: "u1" }, { id: "u1" }],
       })
     ).toEqual([
       { entity: "Sample", entityId: "s1" },
@@ -110,11 +111,12 @@ describe("referenceTargets", () => {
       { entity: "Client", entityId: "c1" },
       { entity: "Client", entityId: "c2" },
       { entity: "Invoice", entityId: "i1" },
+      { entity: "User", entityId: "u1" },
     ]);
   });
 
   it("is empty when nothing matched", () => {
-    expect(referenceTargets({ samples: [], series: [], clients: [], invoices: [] })).toEqual([]);
+    expect(referenceTargets({ samples: [], series: [], clients: [], invoices: [], users: [] })).toEqual([]);
   });
 });
 
@@ -200,6 +202,9 @@ describe("entry metadata", () => {
     expect(entryReference({ name: "Client", number: "FAC-2026-0001" })).toBe("FAC-2026-0001");
     expect(entryReference({ name: "  " })).toBeNull();
     expect(entryReference({ code: 12 })).toBeNull();
+    // Lot 9 (ISO e): an entry about an account names the account changed.
+    expect(entryReference({ username: "tui.cible", before: {}, after: {} }, "User")).toBe("tui.cible");
+    expect(entryReference({ username: "tui.cible", code: "V-1" }, "Sample")).toBe("V-1");
   });
 });
 

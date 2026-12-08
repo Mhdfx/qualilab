@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { holdsExports } from "@/lib/privilege-gates";
 import { prisma } from "@/lib/prisma";
 import { labDayOf } from "@/lib/lab-time";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
@@ -21,7 +22,7 @@ export default async function StockJournalPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("MAGASINIER", "ADMIN");
   const query = await searchParams;
   const text = (key: string) => (typeof query[key] === "string" ? (query[key] as string) : null);
   const parsed = stockJournalFilters({ du: text("du"), au: text("au"), article: text("article"), type: text("type") });
@@ -58,6 +59,7 @@ export default async function StockJournalPage({
         initialError={parsed.ok ? "" : parsed.error}
         items={items}
         today={labDayOf(new Date())}
+        canExport={holdsExports(session)}
       />
     </div>
   );

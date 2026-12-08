@@ -33,7 +33,10 @@ export function StockJournalView({
   initialError,
   items,
   today,
+  canExport = true,
 }: {
+  /** Lot 9 (slice S3): the privilege « Exporter les journaux et récapitulatifs Excel » — the export button (its route decides again). */
+  canExport?: boolean;
   initialRows: StockJournalRow[];
   initialCursor: string | null;
   initialFilters: Filters;
@@ -106,6 +109,7 @@ export function StockJournalView({
             ))}
           </select>
         </label>
+        {canExport && (
         <div className="flex items-end">
           <a
             href={stockJournalHref(filters)}
@@ -115,6 +119,7 @@ export function StockJournalView({
             Exporter (Excel)
           </a>
         </div>
+        )}
       </div>
 
       {error && (

@@ -1,3 +1,4 @@
+import { benchActor, restrictedAs } from "@/lib/capacity";
 import type { ReactNode } from "react";
 import Link from "@/components/ui/AppLink";
 import { FlaskConical, ClipboardCheck, AlertTriangle, CheckCircle2, Inbox, type LucideIcon } from "lucide-react";
@@ -151,10 +152,11 @@ export default async function TechnicienPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireRole("TECHNICIEN", "ADMIN");
-  const isTechnician = session.role === "TECHNICIEN";
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(await requireRole("TECHNICIEN", "ADMIN"));
+  const isTechnician = restrictedAs(session.via, "TECHNICIEN");
   // The technician's bench names no client (re-ask 2.15): not even loaded.
-  const blind = benchHidesClient(session.role);
+  const blind = benchHidesClient(session.via);
   // A tile is a sort (« comme un tri »): `?vue=` narrows the page to exactly
   // the list that tile counts — one definition each, `circuit-views.ts`.
   const params = await searchParams;
@@ -177,7 +179,7 @@ export default async function TechnicienPage({
     moreHref: moreHref(PATH, { [VIEW_PARAM]: view, [RECEIVED_AGE_PARAM]: age === null ? null : String(age), ...kept }, shown),
   };
   // A technician lists their colleagues' samples only while J7 is off (2.14 of 20/11, « pas visible »).
-  const listColleagues = colleaguesListed(session.role);
+  const listColleagues = colleaguesListed(session.via);
   const now = new Date();
   const aged = (where: Prisma.SampleWhereInput): Prisma.SampleWhereInput =>
     age === null ? where : { AND: [where, { receivedAt: { lt: receivedBefore(age, now) } }] };

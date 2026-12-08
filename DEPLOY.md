@@ -2132,49 +2132,79 @@ unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_S
 (off, Q3), `LIVE_CAMERA` (off: needs HTTPS + a domain, then `camera=(self)` in
 `next.config.ts`).
 
-## Lot 9 (07–08/12) — everything that needs no answer from the laboratory (sweep, fixes, hostile review)
+## Lot 9 (07–08/12) — the sweep's fixes + the multi-casquettes system
 
-> **NOT DEPLOYED.** Built and verified locally on `lot2-retour-16-10` (tracker `LOT9-AVANCEMENT.md`,
-> `HANDOFF.md` §8 « 2026-12-08 — lot 9 »). Production runs `3597b4f` (lot 8) plus docs commits.
-> **Code only:** no migration, no new environment variable, no host step.
+> **NOT DEPLOYED.** Built and verified locally on `lot2-retour-16-10`: the sweep's fixes (tracker
+> `LOT9-AVANCEMENT.md`, `HANDOFF.md` §8 « 2026-12-08 — lot 9 ») merged with the multi-casquettes
+> branch `lot9-roles` (design and « as built » `ROLES-MULTI-CASQUETTES.md`, §10 wins; `HANDOFF.md`
+> §8 « 2026-12-08 — multi-casquettes ») in « Lot 9 : intégration du système Multi-casquettes ».
+> Production runs `3597b4f` (lot 8) plus docs commits. **One** window deploys both; there is no
+> order between them on the server.
+
+**Two additive migrations**, code otherwise; no new environment variable, no host change.
+`User.role` is never rewritten: every existing account keeps exactly its accesses until an
+administrator changes it in « Modifier les habilitations ». **After the deploy the administrator
+has nothing to do.**
 
 | Migration | What | Touches existing rows? |
 |---|---|---|
-| — aucune — | | |
+| `20261208010000_lot9_casquettes` | table `UserRole` (unique `userId, role`; FK `User` ON DELETE CASCADE, `grantedById` ON DELETE SET NULL); `User.homeRole`, `privPrices`, `privClientRecords`, `privReportSend`, `privExports` (nullable); `AuditLog.actorRoles` (nullable) | **yes, data only:** one `UserRole` row per account = its role, plus `ACHATS` for each MAGASINIER and `QUALITE` for each VALIDATEUR / DIRECTION; the 4 privilege columns = what the role allows today |
+| `20261208020000_lot9_habilitations_role` | `User.habilitationsRole` (nullable) | **yes, data only:** `habilitationsRole = role` for every account whose role is among its rows (all of them right after the first one) |
+
+After them, the last migration is `20261208020000_lot9_habilitations_role` (63 in all).
 
 ### Lot 9 — 0. Before the window
 
-- Gates on the final head (`LOT9-AVANCEMENT.md` §8): tsc 0, eslint 0 in tracked code, vitest all
-  green, `npm run build` OK on next 16.4.6, `npm run scan:labo -- --range 2419a65..HEAD` → 0.
-- **Read only on production, written down** (the answers decide what to tell the laboratory, nothing
-  is changed by these queries):
-  - Negative readings saved before lot 9 on a parameter **not** in °C now block the submission of
-    their sample (« ne peut pas être négative »). A reading in °C (`°C`, `degC`, « degré Celsius »)
-    may stay negative.
-    ```sql
-    SELECT s.code, p.name, p.unit, r.value FROM Result r
-      JOIN Sample s ON s.id = r.sampleId JOIN AnalysisParameter p ON p.id = r.parameterId
-     WHERE TRIM(r.value) REGEXP '^[-−–]' AND s.status NOT IN ('VALIDE','RAPPORT_ENVOYE','ANNULE');
-    ```
-    and the same on the per-unit readings (`ResultUnit.rawValue`). Each row: the technician
-    corrects it (a typo) or, if it is a real temperature in a unit spelled otherwise, tell us the
-    spelling.
-  - EIL campaigns that carry a verdict while « Prévue » / « En cours »: the screen now shows
-    « verdict à revoir » and refuses to save until the user chooses « Résultats reçus » /
-    « Clôturée » or ticks « Retirer le verdict »; a status-only API PATCH still answers 400.
-    ```sql
-    SELECT id, name, status, satisfactory FROM EilCampaign
-     WHERE satisfactory IS NOT NULL AND status IN ('PREVUE','EN_COURS');
-    ```
-- **Behaviour changes to tell the users:** a sheet saved from another tab or by a colleague is
-  refused (409) instead of erasing; programme saved from a stale version → 409; client sheet saved
-  by two people → « modifiée entre-temps »; role change and deactivation ask for confirmation;
-  passwords made only of spaces are refused; after the reception the préleveur can still **add** a
-  missing protocol photo (journalled « ajoutée après la réception ») but cannot replace or remove
-  it, nor change interlocutor / reference / notes, and cannot add one once the paper protocol is
-  noted received; the GESTIONNAIRE (commercial) and the COMPTABLE get the « bureau » payload of
-  samples and séries (no technician, bench or validation fields); touch targets are 44 px up to
-  1023 px wide (phones **and tablets**), compact from 1024 px; secondary grey text is darker.
+- **Gates on the merged head** (`LOT9-AVANCEMENT.md` §9): tsc 0, eslint 0 errors, vitest all green,
+  `npm run build` OK on next 16.4.6, `npm run scan:labo -- --range 2419a65..HEAD` → 0; the full
+  local regression (desktop, Android, iPhone emulation) on the merged build.
+- **Read only on production, written down** (nothing is changed by these queries; the answers
+  decide what to tell the laboratory and give the « before » of the data check of step 3):
+  1. **Roles before the migration** — the « before » of the data check:
+     ```sql
+     SELECT role, COUNT(*) FROM `User` GROUP BY role;
+     SELECT COUNT(*) FROM `User` WHERE role NOT IN ('PRELEVEUR','RECEPTIONNISTE','PROGRAMMATEUR',
+       'TECHNICIEN','VALIDATEUR','DIRECTION','GESTIONNAIRE','COMPTABLE','ADMIN','CLIENT','MAGASINIER');
+     ```
+     The second must read **0** (an unknown role gets no casquette — such an account cannot sign
+     in today either). Expected after the migration: `COUNT(UserRole)` = `COUNT(User)` +
+     MAGASINIER + VALIDATEUR + DIRECTION of the first query.
+  2. **Negative readings** saved before lot 9 on a parameter **not** in °C now block the
+     submission of their sample (« ne peut pas être négative »). A reading in °C (`°C`, `degC`,
+     « degré Celsius ») may stay negative.
+     ```sql
+     SELECT s.code, p.name, p.unit, r.value FROM Result r
+       JOIN Sample s ON s.id = r.sampleId JOIN AnalysisParameter p ON p.id = r.parameterId
+      WHERE TRIM(r.value) REGEXP '^[-−–]' AND s.status NOT IN ('VALIDE','RAPPORT_ENVOYE','ANNULE');
+     ```
+     and the same on the per-unit readings (`ResultUnit.rawValue`). Each row: the technician
+     corrects it (a typo) or, if it is a real temperature in a unit spelled otherwise, tell us the
+     spelling.
+  3. **EIL campaigns** that carry a verdict while « Prévue » / « En cours »: the screen now shows
+     « verdict à revoir » and refuses to save until the user chooses « Résultats reçus » /
+     « Clôturée » or ticks « Retirer le verdict »; a status-only API PATCH still answers 400.
+     ```sql
+     SELECT id, name, status, satisfactory FROM EilCampaign
+      WHERE satisfactory IS NOT NULL AND status IN ('PREVUE','EN_COURS');
+     ```
+- **Behaviour changes to tell the users.**
+  - *Sweep:* a sheet saved from another tab or by a colleague is refused (409) instead of
+    erasing; programme saved from a stale version → 409; client sheet saved by two people →
+    « modifiée entre-temps »; deactivation asks for confirmation; passwords made only of spaces
+    are refused; after the reception the préleveur can still **add** a missing protocol photo
+    (journalled « ajoutée après la réception ») but cannot replace or remove it, nor change
+    interlocutor / reference / notes, and cannot add one once the paper protocol is noted
+    received; the GESTIONNAIRE (commercial) and the COMPTABLE get the « bureau » payload of
+    samples and séries (no technician, bench or validation fields); touch targets are 44 px up to
+    1023 px wide (phones **and tablets**), compact from 1024 px; secondary grey text is darker.
+  - *Multi-casquettes:* nothing changes for existing accounts (same landing page, same menu, same
+    rights). For the administrator: « Modifier les habilitations » replaces the per-row role list
+    on /admin/utilisateurs (casquettes, 4 privileges, accueil; a casquette Administrateur or
+    Direction newly ticked is said once more before « Enregistrer »); new journal entries
+    `USER_ROLES_CHANGED` / `USER_PRIVILEGES_CHANGED`, every `USER_*` entry names the account
+    (« Compte : Nom (identifiant) ») and « Référence » finds an account by identifier, exact name
+    or id. `/api/auth/admin/*` (Better Auth's own admin endpoints, never used by the app) answer
+    404 instead of 403.
 
 ### Lot 9 — 1. Restore point
 
@@ -2184,32 +2214,82 @@ unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_S
 - **Database:** `/var/backups/qualilab/qualilab_avant-lot9.sql.gz`, **the app stopped**, right
   before `deploy.sh` (the commands of « Lot 2 du 16/10 » step 2 with this name: `gzip -t`,
   « -- Dump completed », ownership). The backup cron runs as root on this VPS (« Lot 8 » step 2):
-  run the manual dump as root with the `.env` environment.
+  run the manual dump as root with the `.env` environment. **This dump is the only way back for the
+  data**: the migrations write `UserRole` rows and the privilege columns.
 
 ### Lot 9 — 2. Host
 
 Nothing: no folder, no variable, no nginx change.
 
-### Lot 9 — 3. Deploy and check (on the VPS, as root)
+### Lot 9 — 3. Deploy and check the migrations (on the VPS, as root)
 
-- Read only, written down: `SELECT COUNT(*)` of `Serie`, `Sample`, `Result`, `ResultUnit`,
+- Read only, written down: `SELECT COUNT(*)` of `User`, `Serie`, `Sample`, `Result`, `ResultUnit`,
   `EilCampaign`, `AuditLog`; the last migration `20261207020000_lot8_photos_prelevement`, none
-  unfinished.
+  unfinished; the two queries of step 0.1.
 - `sudo -u qualilab git pull --ff-only`; `docker compose build`; `docker compose stop app`; the
   dump of step 1; `bash scripts/deploy.sh`.
 
 ```bash
 docker compose ps -a migrate                     # Exited (0)
-docker compose logs migrate | tail -5            # « No pending migrations to apply »
+docker compose logs migrate | tail -8            # applied: 20261208010000_lot9_casquettes,
+                                                 #          20261208020000_lot9_habilitations_role
 curl -s localhost:3000/api/health                # {"status":"ok","database":"connected"}
 docker compose exec app id                       # uid=997
-docker compose logs app --since 10m              # no error
+docker compose logs app --since 10m              # no error, no « désynchronisé » warning
 ```
 
-- The counts written down unchanged (`AuditLog` grows only by the deploy's own sign-ins).
+- The counts written down unchanged (`AuditLog` grows only by the deploy's own sign-ins);
+  `SELECT COUNT(*) FROM UserRole` = the expected value of step 0.1.
+- **The roles data check — run it right after the migration and again after the recette.**
+  Every line must read **0** (on production, before anyone edits habilitations):
+
+```sql
+SELECT 'rows_mismatch' AS chk, COUNT(*) AS n FROM (
+  SELECT u.id, u.role, GROUP_CONCAT(ur.role ORDER BY ur.role SEPARATOR ',') AS casquettes
+  FROM `User` u LEFT JOIN `UserRole` ur ON ur.userId = u.id
+  GROUP BY u.id, u.role
+  HAVING casquettes IS NULL OR casquettes <> CASE u.role
+    WHEN 'MAGASINIER' THEN 'ACHATS,MAGASINIER'
+    WHEN 'VALIDATEUR' THEN 'QUALITE,VALIDATEUR'
+    WHEN 'DIRECTION'  THEN 'DIRECTION,QUALITE'
+    ELSE u.role END
+) x
+UNION ALL
+SELECT 'stamp_mismatch', COUNT(*) FROM `User` WHERE habilitationsRole IS NULL OR habilitationsRole <> role
+UNION ALL
+SELECT 'privileges_mismatch', COUNT(*) FROM `User` WHERE NOT (
+      privPrices        <=> (role IN ('COMPTABLE','ADMIN','DIRECTION','GESTIONNAIRE'))
+  AND privClientRecords <=> (role IN ('PRELEVEUR','RECEPTIONNISTE','GESTIONNAIRE','ADMIN'))
+  AND privReportSend    <=> (role IN ('VALIDATEUR','DIRECTION','ADMIN','GESTIONNAIRE'))
+  AND privExports       <=> (role IN ('RECEPTIONNISTE','PROGRAMMATEUR','VALIDATEUR','DIRECTION',
+                                      'GESTIONNAIRE','COMPTABLE','MAGASINIER','ADMIN')))
+UNION ALL
+SELECT 'homeRole_set', COUNT(*) FROM `User` WHERE homeRole IS NOT NULL
+UNION ALL
+SELECT 'principal_new_casquette', COUNT(*) FROM `User` WHERE role IN ('ACHATS','QUALITE');
+```
+
+(`rows_mismatch` = an account whose casquettes are not exactly its role's `LEGACY_CASQUETTES`;
+`stamp_mismatch` = rows not stamped; `privileges_mismatch` = privileges other than today's.
+Checked on the local copy: the 11 demo accounts and the portal account read exactly their role's
+bundle and privileges.) Any non-zero line before the recette: stop, keep the app on the old code
+(step 5) and investigate — never fix by hand. After administrators start editing habilitations the
+lines count those edits: that is expected.
 
 ### Lot 9 — 4. Production recette (« TEST UI » client only, demo panel — never a password typed)
 
+- **Smoke per demo account** — `demo-login-all-prod.mjs` → 11/11: each demo account lands on **the
+  same page as before** with **the same menu** and caption, and no « Tous mes espaces » filter
+  (only accounts with several spaces get one). Then one allowed screen and one refused one each:
+  `pre1` /preleveur, /reception → redirect; `recep1` /reception, /validation → redirect; `param1`
+  /programmation; `tech1` /technicien (no client name, no price), `/api/clients` → 403; `valid1`
+  /validation and /qualite; `direction1` /validation and /qualite; `commercial1` /commercial,
+  `/api/samples` carries no `technician` field (ADMIN's still does); `compta1` /comptabilite,
+  `/api/stock/items` → 403; `magasin1` /magasin, /magasin/fournisseurs; `admin`
+  /admin/utilisateurs: **no « désynchronisé » badge**, « Modifier les habilitations » on every row
+  but the admin's own (greyed); the portal test account: /portail only.
+- **/admin/journal:** the deploy wrote no `USER_ROLES_CHANGED` entry (the migration is not an
+  action of a person).
 - TESTPLAN §0 on desktop + phone emulation: sign in / out, a préleveur visit end to end on the
   « TEST UI » client, an invoice PDF, no horizontal overflow, no error overlay.
 - On a « TEST UI » sample only: programme a count + a °C parameter; « -5 » on the count is refused
@@ -2218,19 +2298,39 @@ docker compose logs app --since 10m              # no error
 - On a « TEST UI » visit after its reception (préleveur): interlocutor change → refused; a missing
   photo can be added once, then neither replaced nor removed; the journal shows « avant → après »
   for a reception correction.
-- As `commercial1`-like GESTIONNAIRE (demo panel): /api/samples carries no `technician` field;
-  as ADMIN it still does.
 - /qualite/eil: no campaign of the laboratory is saved during the recette — only look.
 - Phone: /admin/types-produits on a « TEST UI » family (44 px buttons), /validation of a
   « TEST UI » sample (table fits, « Indénombrable » wraps), the préleveur step indicator.
-- Then the 5-minute check below and the regression smoke (`demo-login-all-prod.mjs`,
-  `v25-lot7-prod.mjs`); purge only the « TEST UI » data the recette created.
+- No habilitation of a real account is edited during the recette.
+- Then the roles data check of step 3 again (all 0), the 5-minute check below and the regression
+  smoke (`v25-lot7-prod.mjs`); purge only the « TEST UI » data the recette created.
 
 ### Lot 9 — 5. Rollback
 
-`git checkout v1.14-avant-lot9` + `docker compose build` + `bash scripts/deploy.sh`. No schema
-change: the dump of step 1 is needed only if data written under lot 9 must be undone (lot 9 writes
-nothing the old code cannot read).
+- **Code rollback** (`git checkout v1.14-avant-lot9` + `docker compose build` +
+  `bash scripts/deploy.sh`, no dump restore). The sweep's part writes nothing the old code cannot
+  read. The old code ignores `UserRole` and the new columns and reads `User.role` only, so the
+  rollback is **safe only while no account holds more than one casquette** — more exactly, while
+  every account still holds exactly its role's casquettes and privileges. Run the data check of
+  step 3 first: `rows_mismatch`, `privileges_mismatch` and `principal_new_casquette` must read 0
+  (`homeRole_set` may not: only the landing page differs; `stamp_mismatch` is about the new code).
+  Otherwise, under the old code:
+  - a multi-casquette person loses every casquette but the principal one until the redeploy
+    (tell them);
+  - an account narrowed by the administrator gets its role's whole bundle back — **an
+    over-grant**: a Magasinier without « Achats » sees the suppliers again, a Direction without
+    PRIX sees the prices again. Ban such accounts for the window, or do not roll back;
+  - an account whose principal is ACHATS or QUALITE cannot sign in (fails closed).
+  **During a rollback, never create a second account for one person** (it would reopen the
+  two-signature loophole).
+- **Changes made by the old code during the window are honoured at the redeploy:** an account it
+  created has no rows and reads its role's casquettes; an account whose role it changed reads its
+  **new** role's casquettes and standard privileges (the stamp no longer matches) and shows
+  « désynchronisé » on /admin/utilisateurs until an administrator saves its habilitations again.
+- **Restoring the dump** of step 1 also removes every habilitation change and journal entry made
+  since — only if the data check of step 3 failed. The migrations' columns and table are additive:
+  the old code runs on them without a restore.
+
 
 ## After every deploy — 5-minute check
 

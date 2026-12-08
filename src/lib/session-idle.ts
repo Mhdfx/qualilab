@@ -73,7 +73,10 @@ export const SESSION_COOKIE_NAMES: readonly string[] = [
  * only the préleveur is exempt.
  */
 export function serverIdleLimitFor(role: unknown): number | null {
-  const browserLimit = isRole(role) ? idleTimeoutFor(role) : IDLE_TIMEOUT_MS;
+  // Lot 9: a role or the account's casquettes (`idleTimeoutFor`: exempt only
+  // when every one is the préleveur's). Anything unreadable is bounded.
+  const roles = Array.isArray(role) ? role.filter(isRole) : isRole(role) ? [role] : [];
+  const browserLimit = roles.length > 0 ? idleTimeoutFor(roles) : IDLE_TIMEOUT_MS;
   return browserLimit === null ? null : browserLimit + SERVER_IDLE_MARGIN_MS;
 }
 

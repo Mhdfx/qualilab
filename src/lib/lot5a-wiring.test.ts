@@ -79,7 +79,7 @@ describe("K11 — the issue and the routes", () => {
   it("the route keeps the roles of the reopening", () => {
     const route = read("../app/api/samples/[id]/correct/route.ts");
     expect(route).toContain('const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");');
-    expect(route).toContain("correctBeforeSend(id, { id: session.id, role: session.role, name: session.name }, reason)");
+    expect(route).toContain("correctBeforeSend(id, session, reason)");
   });
 });
 

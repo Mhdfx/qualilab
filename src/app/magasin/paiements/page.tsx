@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import Link from "@/components/ui/AppLink";
 import { requireRole } from "@/lib/auth";
+import { holdsExports } from "@/lib/privilege-gates";
 import { prisma } from "@/lib/prisma";
 import { labDayOf } from "@/lib/lab-time";
 import { formatCurrency, formatDecimal } from "@/lib/labels";
@@ -39,7 +40,7 @@ export default async function PaiementsFournisseursPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Belt and braces with the layout guard: a page must be safe on its own.
-  await requireRole("MAGASINIER", "ADMIN");
+  const session = await requireRole("ACHATS", "ADMIN");
   const query = await searchParams;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
@@ -128,7 +129,7 @@ export default async function PaiementsFournisseursPage({
             <button type="submit" className={primaryButton}>
               Afficher
             </button>
-            {list && (
+            {list && holdsExports(session) && (
               <a href={exportHref} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-brand bg-white px-4 text-sm font-semibold text-brand transition hover:bg-brand/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[40px]" download>
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Exporter (Excel)

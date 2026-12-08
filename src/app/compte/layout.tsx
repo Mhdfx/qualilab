@@ -1,5 +1,6 @@
 import { passwordChangeGuards } from "@/lib/auth";
 import { RoleShell } from "@/components/layout/RoleShell";
+import { shellUserOf } from "@/lib/shell-user";
 
 /**
  * « Mon compte » of the laboratory's staff: every laboratory role, named one
@@ -19,10 +20,13 @@ export default async function CompteLayout({ children }: { children: React.React
     "GESTIONNAIRE",
     "COMPTABLE",
     "MAGASINIER",
-    "ADMIN"
+    "ADMIN",
+    // Lot 9, ROLES-MULTI-CASQUETTES.md §2.2: the two new casquettes.
+    "ACHATS",
+    "QUALITE"
   );
   return (
-    <RoleShell role={session.role} userName={session.name}>
+    <RoleShell user={await shellUserOf(session)}>
       {children}
     </RoleShell>
   );

@@ -78,12 +78,13 @@ export { verbsFor };
 
 export function SampleVerbs({
   sample,
-  role,
+  roles: role,
   compact = false,
   onChanged,
 }: {
   sample: VerbSample;
-  role: Role;
+  /** Lot 9: the casquettes admitting the page (`session.via`) — every verb is a Grant over them. */
+  roles: readonly Role[];
   compact?: boolean;
   onChanged?: () => void;
 }) {

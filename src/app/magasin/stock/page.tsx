@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { History } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -38,7 +39,7 @@ export default async function StockPage() {
         locations={knownLocations(rows)}
         today={labDayOf(now)}
         expiryWarningDays={settings.expiryWarningDays}
-        canCorrect={session.role === "ADMIN"}
+        canCorrect={holdsAny(session.via, ["ADMIN"])}
       />
     </div>
   );

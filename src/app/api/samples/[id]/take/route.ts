@@ -1,3 +1,4 @@
+import { benchActor, holdsAny } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -77,8 +78,10 @@ async function inTakeTransaction(work: (tx: Prisma.TransactionClient) => Promise
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   // Only a technician takes: the admin stands in on a taken sample, the
   // other roles never type results.
-  const session = await requireApiRole("TECHNICIEN");
-  if (session instanceof NextResponse) return session;
+  const admitted = await requireApiRole("TECHNICIEN");
+  if (admitted instanceof NextResponse) return admitted;
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(admitted);
   const { id } = await params;
   const now = new Date();
 
@@ -121,8 +124,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   // Only a technician takes over: the admin stands in on any sample
   // without taking it (`takeOverRefusal` says it again).
-  const session = await requireApiRole("TECHNICIEN");
-  if (session instanceof NextResponse) return session;
+  const admitted = await requireApiRole("TECHNICIEN");
+  if (admitted instanceof NextResponse) return admitted;
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(admitted);
   const { id } = await params;
   // The holder the confirmation named (`TakeOverButton`): the one taken from.
   const body: unknown = await request.json().catch(() => null);
@@ -183,8 +188,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 }
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireApiRole("TECHNICIEN", "ADMIN");
-  if (session instanceof NextResponse) return session;
+  const admitted = await requireApiRole("TECHNICIEN", "ADMIN");
+  if (admitted instanceof NextResponse) return admitted;
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(admitted);
   const { id } = await params;
 
   const outcome: Outcome = await inTakeTransaction(async (tx) => {
@@ -221,7 +228,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
       clearedParameters: outcome.clearedParameters ?? 0,
       // Lot 5A, J7: how many readings the sample carried when the admin freed it.
       typedResults: outcome.typedResults ?? 0,
-      byAdmin: session.role === "ADMIN",
+      byAdmin: holdsAny(session.via, ["ADMIN"]),
     },
   });
   return NextResponse.json({ id, technicianId: null, assignedAt: null });

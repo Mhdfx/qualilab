@@ -115,9 +115,9 @@ export async function PATCH(
   }
   // Nothing of this fiche is this person's at this step (the responsable des
   // paramètres before the bench: his programme sheet is open).
-  const rights = correctionRights(session.role, sample.status);
+  const rights = correctionRights(session.via, sample.status);
   if (!rights.identification && !rights.analyses) {
-    const refusal = correctionRefusal(session.role, sample.status, { identification: true, analyses: true });
+    const refusal = correctionRefusal(session.via, sample.status, { identification: true, analyses: true });
     return NextResponse.json({ error: refusal }, { status: 403 });
   }
 
@@ -159,7 +159,7 @@ export async function PATCH(
   const { parameterIds, reason } = checked.value;
   // Field by field: the analyses' half and the identification's half each
   // belong to their own people at this step.
-  const refusal = correctionRefusal(session.role, sample.status, correctionTouches(body, checked.value));
+  const refusal = correctionRefusal(session.via, sample.status, correctionTouches(body, checked.value));
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   // The responsable des paramètres writes the analyses only — an old row's
   // field the line rules would tidy on the way stays as it was.
@@ -315,6 +315,6 @@ export async function PATCH(
   return NextResponse.json({
     ...updated,
     parameterIds: updated.parameters.map((p) => p.parameterId),
-    ...(held ? { billing: billingAnswer(held, session.role) } : {}),
+    ...(held ? { billing: billingAnswer(held, session) } : {}),
   });
 }

@@ -9,6 +9,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { CASQUETTES_SELECT, casquettesOf } from "@/lib/casquettes";
 import { billingFigures } from "@/components/invoices/invoice-queries";
 import { formatCurrency, formatDecimal, SAMPLE_STATUS_LABELS, SAMPLE_TYPE_LABELS } from "@/lib/labels";
 import { OPEN_STATUSES, rechercheHref } from "@/lib/sample-search";
@@ -109,7 +110,7 @@ export async function DirectionStats() {
     holderIds.length > 0
       ? await prisma.user.findMany({
           where: { id: { in: holderIds } },
-          select: { id: true, name: true, role: true, banned: true },
+          select: { id: true, name: true, banned: true, ...CASQUETTES_SELECT },
         })
       : [];
   const accountById = new Map(holderAccounts.map((account) => [account.id, account]));
@@ -354,7 +355,7 @@ export async function DirectionStats() {
                 ? null
                 : account.banned
                   ? "compte désactivé"
-                  : account.role !== "TECHNICIEN"
+                  : !casquettesOf(account).includes("TECHNICIEN")
                     ? "n'est plus technicien"
                     : null;
               return (

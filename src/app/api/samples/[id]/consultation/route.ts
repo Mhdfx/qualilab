@@ -55,7 +55,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   });
   if (!sample) return NextResponse.json({ error: "Échantillon introuvable." }, { status: 404 });
 
-  const refusal = consultationEditRefusal(session.role, sample);
+  const refusal = consultationEditRefusal(session.via, sample);
   if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
   let body: unknown;

@@ -16,7 +16,7 @@ describe("préleveur × réception", () => {
   const route = read("../app/api/series/[id]/route.ts");
 
   it("refuses the end of the sampling and the cooler temperature to the préleveur once the série is received", () => {
-    expect(route).toContain('const receivedLock = session.role === "PRELEVEUR" && serie.receivedAt !== null;');
+    expect(route).toContain('const receivedLock = restrictedAs(session.via, "PRELEVEUR") && serie.receivedAt !== null;');
     expect(route).toMatch(/if \(endedChanged\) \{\n\s+if \(receivedLock\) return fail\("La série est réceptionnée : le laboratoire seul peut changer l'heure de fin\."\);/);
     expect(route).toMatch(/if \(coolerChanged\) \{\n\s+if \(receivedLock\) \{\n\s+return fail\("La série est réceptionnée : le laboratoire seul peut changer la température à l'arrivée\."\);/);
     // Journalled before / after, as the arrival.

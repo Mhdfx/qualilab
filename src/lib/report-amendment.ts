@@ -40,12 +40,14 @@ export function amendedNumber(base: string, version: number): string {
  * and the technical validator (16/10, Q13 — `REPORT_REOPEN_ROLES`, the roles
  * of the state machine's way back and of `POST /api/samples/[id]/reopen`).
  */
-export function reopensReports(role: string): boolean {
-  return (REPORT_REOPEN_ROLES as readonly string[]).includes(role);
+export function reopensReports(role: string | readonly string[]): boolean {
+  // Lot 9: a Grant over the request's casquettes.
+  const held: readonly string[] = typeof role === "string" ? [role] : role;
+  return held.some((r) => (REPORT_REOPEN_ROLES as readonly string[]).includes(r));
 }
 
 /** Those roles only, and only on an approved report. */
-export function canReopen(status: SampleStatus, role: string): boolean {
+export function canReopen(status: SampleStatus, role: string | readonly string[]): boolean {
   return reopensReports(role) && REOPENABLE_STATUSES.includes(status);
 }
 
@@ -59,7 +61,7 @@ export const REOPEN_ROLE_REFUSAL =
  */
 export function reopenRefusal(input: {
   status: SampleStatus;
-  role: string;
+  role: string | readonly string[];
   reason: unknown;
   amendmentPending?: boolean;
 }): string | null {
@@ -377,7 +379,7 @@ export const CORRECTION_MESSAGES = {
  * reason of at least 3 characters (internal: never printed).
  */
 export function correctionRefusal(
-  input: { status: SampleStatus; role: string; reason: unknown; sent: boolean; amendmentPending: boolean },
+  input: { status: SampleStatus; role: string | readonly string[]; reason: unknown; sent: boolean; amendmentPending: boolean },
   enabled: boolean = UNSENT_REPORT_CORRECTED_IN_PLACE
 ): string | null {
   if (!enabled) return CORRECTION_MESSAGES.disabled;

@@ -22,9 +22,68 @@ export const ROLES = [
   "ADMIN",
   "CLIENT",
   "MAGASINIER",
+  // Lot 9 (ROLES-MULTI-CASQUETTES.md §1.1) — two casquettes taken out of a
+  // bundle of today: « Achats Fournisseurs » (D3, the supplier side of
+  // MAGASINIER) and « Qualité & Reporting ONSSA » (pôle 3, the /qualite
+  // screens of VALIDATEUR and DIRECTION). Appended last: every list that
+  // walks ROLES keeps its order.
+  "ACHATS",
+  "QUALITE",
 ] as const;
 
 export type Role = (typeof ROLES)[number];
+
+/**
+ * The roles that existed before lot 9: the only values the previous version
+ * of the application reads in `User.role` (rollback, DEPLOY.md).
+ * `principalRoleFor` (casquettes.ts) keeps `User.role` inside this list
+ * whenever the account holds one of them.
+ */
+export const PRE_LOT9_ROLES = [
+  "PRELEVEUR",
+  "RECEPTIONNISTE",
+  "PROGRAMMATEUR",
+  "TECHNICIEN",
+  "VALIDATEUR",
+  "DIRECTION",
+  "GESTIONNAIRE",
+  "COMPTABLE",
+  "ADMIN",
+  "CLIENT",
+  "MAGASINIER",
+] as const satisfies readonly Role[];
+
+/**
+ * Lot 9 — the casquettes each pre-lot-9 role stands for (§1.5): today's
+ * accesses of that role, split into casquettes. The migration wrote exactly
+ * these rows; an account with no `UserRole` row reads them (`getSession`'s
+ * fallback); the legacy `{ role }` body of the admin routes means them.
+ */
+export const LEGACY_CASQUETTES: Record<Role, readonly Role[]> = {
+  PRELEVEUR: ["PRELEVEUR"],
+  RECEPTIONNISTE: ["RECEPTIONNISTE"],
+  PROGRAMMATEUR: ["PROGRAMMATEUR"],
+  TECHNICIEN: ["TECHNICIEN"],
+  VALIDATEUR: ["VALIDATEUR", "QUALITE"],
+  DIRECTION: ["DIRECTION", "QUALITE"],
+  GESTIONNAIRE: ["GESTIONNAIRE"],
+  COMPTABLE: ["COMPTABLE"],
+  ADMIN: ["ADMIN"],
+  CLIENT: ["CLIENT"],
+  MAGASINIER: ["MAGASINIER", "ACHATS"],
+  ACHATS: ["ACHATS"],
+  QUALITE: ["QUALITE"],
+};
+
+/** One role or the set of an account's casquettes — what every access helper takes (capacity.ts). */
+export type RoleSet = Role | readonly Role[];
+
+/** The casquettes of a `RoleSet`, unknown values dropped. */
+export function rolesOf(x: RoleSet | null | undefined): readonly Role[] {
+  if (x == null) return [];
+  if (typeof x === "string") return isRole(x) ? [x] : [];
+  return x.filter(isRole);
+}
 
 export const ROLE_LABELS: Record<Role, string> = {
   PRELEVEUR: "Préleveur",
@@ -40,6 +99,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Administrateur",
   CLIENT: "Client (portail)",
   MAGASINIER: "Magasinier",
+  ACHATS: "Achats fournisseurs",
+  QUALITE: "Qualité & reporting ONSSA",
 };
 
 /**
@@ -116,6 +177,9 @@ export const ROLE_HOME: Record<Role, string> = {
   ADMIN: "/admin",
   CLIENT: "/portail",
   MAGASINIER: "/magasin",
+  // Lot 9: the supplier screens live under /magasin; the quality ones under /qualite.
+  ACHATS: "/magasin",
+  QUALITE: "/qualite",
 };
 
 /**
@@ -149,10 +213,21 @@ export function getDashboardPath(role: unknown): string {
 
 /**
  * The authorization decision of every guard (`requireRole`, `requireApiRole`
- * in auth.ts): the role must be one of `allowed`. An empty list means « any
+ * in auth.ts): ANY of the account's casquettes must be one of `allowed`
+ * (lot 9 — a single role still works). An empty list means « any
  * laboratory account » — never the portal (PORTAIL.md §3): a guard written
  * without roles must not open a laboratory screen to a client's account.
  */
-export function roleAllowed(role: Role, allowed: readonly Role[]): boolean {
-  return (allowed.length > 0 ? allowed : LAB_ROLES).includes(role);
+export function roleAllowed(roles: RoleSet, allowed: readonly Role[]): boolean {
+  return admittedBy(roles, allowed).length > 0;
+}
+
+/**
+ * Lot 9 — the casquettes through which a guard admits the account:
+ * `roles ∩ allowed` (`allowed` empty = LAB_ROLES). The request's `via`
+ * (auth.ts): every decision of the page or route reads it.
+ */
+export function admittedBy(roles: RoleSet, allowed: readonly Role[]): readonly Role[] {
+  const list = allowed.length > 0 ? allowed : LAB_ROLES;
+  return rolesOf(roles).filter((role) => list.includes(role));
 }

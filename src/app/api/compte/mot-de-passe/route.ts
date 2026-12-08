@@ -28,7 +28,10 @@ export async function POST(request: Request) {
     "GESTIONNAIRE",
     "COMPTABLE",
     "MAGASINIER",
-    "ADMIN"
+    "ADMIN",
+    // Lot 9, ROLES-MULTI-CASQUETTES.md §2.2: the two new casquettes.
+    "ACHATS",
+    "QUALITE"
   );
   if (session instanceof NextResponse) return session;
   return changeOwnPassword(request, session, { portal: false });

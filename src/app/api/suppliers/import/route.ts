@@ -14,7 +14,7 @@ import { importRequestTooLarge, readImportFile } from "@/lib/stock-import-file";
  * by its name is reported, never changed. Journalled (SUPPLIERS_IMPORTED).
  */
 export async function POST(request: Request) {
-  const session = await requireApiRole("MAGASINIER", "ADMIN");
+  const session = await requireApiRole("ACHATS", "ADMIN");
   if (session instanceof NextResponse) return session;
 
   if (importRequestTooLarge(request)) return NextResponse.json({ error: "Fichier trop volumineux (8 Mo maximum)." }, { status: 413 });

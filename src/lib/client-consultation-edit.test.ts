@@ -94,7 +94,7 @@ describe("PUT /api/samples/[id]/consultation", () => {
   it("is guarded server-side for the reception and the administrator, behind its switch", () => {
     expect(route).toMatch(/if \(!CONSULTATION_AFTER_RECEPTION\) return NextResponse\.json\(\{ error: "Introuvable\." \}, \{ status: 404 \}\)/);
     expect(route).toMatch(/requireApiRole\("RECEPTIONNISTE", "ADMIN"\)/);
-    expect(route).toMatch(/consultationEditRefusal\(session\.role, sample\)/);
+    expect(route).toMatch(/consultationEditRefusal\(session\.via, sample\)/);
   });
 
   it("re-checks the state in the UPDATE and journals before → after", () => {

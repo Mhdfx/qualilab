@@ -1,3 +1,4 @@
+import { restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import type { Cadre } from "@/generated/prisma/enums";
 import { requireApiRole } from "@/lib/auth";
@@ -39,16 +40,16 @@ export async function GET(
 
   const { id } = await params;
   // The photo's existence only for the roles that may open it (never the bench).
-  const showPhoto = canSeeProtocolPhoto(session.role);
+  const showPhoto = canSeeProtocolPhoto(session.via);
   const [serie, photo] = await Promise.all([
     prisma.serie.findUnique({
       where: { id },
-      select: serieSelectFor(session.role),
+      select: serieSelectFor(session.via),
     }),
     showPhoto ? hasSignedProtocol(id) : Promise.resolve(false),
   ]);
   if (!serie) return NextResponse.json({ error: "Série introuvable." }, { status: 404 });
-  if (session.role === "PRELEVEUR" && serie.createdBy.id !== session.id) {
+  if (restrictedAs(session.via, "PRELEVEUR") && serie.createdBy.id !== session.id) {
     return NextResponse.json({ error: "Série introuvable." }, { status: 404 });
   }
   return NextResponse.json({
@@ -99,7 +100,7 @@ export async function PATCH(
       notes: true,
     },
   });
-  if (!serie || (session.role === "PRELEVEUR" && serie.createdById !== session.id)) {
+  if (!serie || (restrictedAs(session.via, "PRELEVEUR") && serie.createdById !== session.id)) {
     return NextResponse.json({ error: "Série introuvable." }, { status: 404 });
   }
 
@@ -152,7 +153,7 @@ export async function PATCH(
     const refusal = arrivalChangeRefusal({
       next: finalArrived,
       receivedAt: serie.receivedAt,
-      byPreleveur: session.role === "PRELEVEUR",
+      byPreleveur: restrictedAs(session.via, "PRELEVEUR"),
     });
     if (refusal) return fail(refusal);
   }
@@ -160,7 +161,7 @@ export async function PATCH(
   // printed on the protocol and the report — once the série is received, the
   // laboratory's only (as the arrival and the cadre). Sent unchanged (the
   // préleveur's form posts every field), they are not written.
-  const receivedLock = session.role === "PRELEVEUR" && serie.receivedAt !== null;
+  const receivedLock = restrictedAs(session.via, "PRELEVEUR") && serie.receivedAt !== null;
   const endedChanged =
     (endedAt as unknown) !== "skip" && (finalEnded?.getTime() ?? null) !== (serie.endedAt?.getTime() ?? null);
   if (endedChanged) {
@@ -259,7 +260,7 @@ export async function PATCH(
   const cadreChanged = nextCadre !== serie.cadre;
   const noteChanged = nextNote !== serie.cadreNote;
   if (cadreChanged || noteChanged) {
-    if (session.role === "PRELEVEUR" && serie.receivedAt) {
+    if (restrictedAs(session.via, "PRELEVEUR") && serie.receivedAt) {
       return fail("La série est réceptionnée : le laboratoire seul peut changer le cadre.");
     }
     if (cadreChanged) data.cadre = nextCadre;
@@ -276,7 +277,7 @@ export async function PATCH(
   const onssa = patchOnssaControl(onssaBefore, input);
   if (!onssa.ok) return fail(onssa.error);
   if (onssa.changed) {
-    if (session.role === "PRELEVEUR" && serie.receivedAt) {
+    if (restrictedAs(session.via, "PRELEVEUR") && serie.receivedAt) {
       return fail("La série est réceptionnée : le laboratoire seul peut changer le contrôle officiel.");
     }
     for (const key of onssa.fields) data[key] = onssa.value[key];
@@ -287,7 +288,7 @@ export async function PATCH(
   const updated = await prisma.serie.update({
     where: { id: serie.id },
     data,
-    select: serieSelectFor(session.role),
+    select: serieSelectFor(session.via),
   });
 
   await logAudit({

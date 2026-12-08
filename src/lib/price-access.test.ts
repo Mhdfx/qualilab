@@ -19,7 +19,18 @@ import {
  */
 
 const BILLING: Role[] = ["COMPTABLE", "ADMIN", "DIRECTION", "GESTIONNAIRE"];
-const OUTSIDE: Role[] = ["PROGRAMMATEUR", "TECHNICIEN", "VALIDATEUR", "PRELEVEUR", "MAGASINIER", "RECEPTIONNISTE", "CLIENT"];
+// Lot 9: the two new casquettes see no price of the laboratory (ACHATS: supplier invoices only).
+const OUTSIDE: Role[] = [
+  "PROGRAMMATEUR",
+  "TECHNICIEN",
+  "VALIDATEUR",
+  "PRELEVEUR",
+  "MAGASINIER",
+  "RECEPTIONNISTE",
+  "CLIENT",
+  "ACHATS",
+  "QUALITE",
+];
 
 describe("seesBilling / seesAdvance — who sees what the laboratory charges", () => {
   it("covers every role of the application, each on one side", () => {

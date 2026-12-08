@@ -4,6 +4,21 @@ import { createAuthMiddleware } from "better-auth/api";
 import { serverIdleExpired, withoutCookie } from "./session-idle";
 import { revokedTokenCause } from "./session-revocation-server";
 
+/**
+ * The casquettes of a préleveur principal (lot 9): its `UserRole` rows while
+ * they are in force, else its role's legacy casquettes (§1.6,
+ * `readCasquettes`). Imported on demand: seed.ts loads this file outside
+ * Next.js, and the tests stub the store.
+ */
+async function casquettesOfPreleveur(userId: string): Promise<string[]> {
+  const [{ prisma }, { CASQUETTES_SELECT, casquettesOf }] = await Promise.all([
+    import("./prisma"),
+    import("./casquettes"),
+  ]);
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: CASQUETTES_SELECT });
+  return account ? casquettesOf(account) : ["PRELEVEUR"];
+}
+
 /** What the idle check reads of a session, and how it closes one (Better Auth's adapter; a stub in the tests). */
 export type IdleSessionStore = {
   find(token: string): Promise<{ lastActivity: unknown; role: unknown } | null>;
@@ -81,7 +96,12 @@ export const closeIdleSessionHook = createAuthMiddleware(async (ctx) => {
             gone = true;
             return null;
           }
-          return { lastActivity: found.session.updatedAt, role: (found.user as { role?: unknown }).role };
+          const role = (found.user as { role?: unknown }).role;
+          // Lot 9 (§2.5): only a préleveur principal may be exempt — and only
+          // when every casquette is the préleveur's. Any other principal is
+          // bounded already: no query for them.
+          if (role !== "PRELEVEUR") return { lastActivity: found.session.updatedAt, role };
+          return { lastActivity: found.session.updatedAt, role: await casquettesOfPreleveur(found.user.id) };
         },
         close: (sessionToken) => adapter.deleteSession(sessionToken),
       },

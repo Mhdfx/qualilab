@@ -62,7 +62,7 @@ export async function POST(
     return NextResponse.json({ error: "Échantillon introuvable." }, { status: 404 });
   }
 
-  const refusal = releaseRefusal(session.role, sample);
+  const refusal = releaseRefusal(session.via, sample);
   if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
 
   let body: unknown;
@@ -158,7 +158,7 @@ export async function POST(
   // DETRUIRE or REJETER: a cancellation, through the state machine.
   const cancelReason = receptionCancelReason(decision);
   if (!cancelReason) return NextResponse.json({ error: RELEASE_MESSAGES.decision }, { status: 400 });
-  const transition = canTransition("RECU", "ANNULE", session.role);
+  const transition = canTransition("RECU", "ANNULE", session.via);
   if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: 403 });
   const destroyed = await claim({
     status: "ANNULE",

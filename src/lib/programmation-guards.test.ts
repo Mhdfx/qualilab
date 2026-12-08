@@ -110,7 +110,7 @@ describe("the familles de produits and their criteria (16/10, Q125) — read fro
 
   it("opens the archived families and every client's own (`?all=1`) to exactly the same two roles", () => {
     const get = at("api/product-types/route.ts GET");
-    const all = get.body.match(/const all = params\.get\("all"\) === "1" && roleAllowed\(session\.role, \[([^\]]*)\]\);/);
+    const all = get.body.match(/const all = params\.get\("all"\) === "1" && roleAllowed\(session\.via, \[([^\]]*)\]\);/);
     expect(all, "the ?all=1 gate").not.toBeNull();
     expect(sorted(literals(all![1]))).toEqual(["ADMIN", "PROGRAMMATEUR"]);
     // Nothing else in the handler reads `all=1`.

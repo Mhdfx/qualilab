@@ -571,10 +571,10 @@ describe("the bench screens read these rules", () => {
 
   it("the list API: a blind technician neither filters by, matches nor reads the client", () => {
     const route = read("../app/api/samples/route.ts");
-    expect(route).toContain("const blind = benchHidesClient(session.role);");
+    expect(route).toContain("const blind = benchHidesClient(session.via);");
     expect(route).toContain("blind ? { ...parsed, clientId: null, siteId: null } : parsed");
     expect(route).toContain("AND: [benchSearchScope(session, search.q)!]");
-    expect(route).toContain("select: blind ? SAMPLE_BENCH_SELECT : sampleSelectFor(session.role),");
+    expect(route).toContain("select: blind ? SAMPLE_BENCH_SELECT : sampleSelectFor(session.via),");
     expect(route).not.toContain("benchWhereFor(");
   });
 
@@ -582,7 +582,7 @@ describe("the bench screens read these rules", () => {
     const page = read("../app/technicien/page.tsx");
     const blindSelect = page.slice(page.indexOf("const BLIND_WORK_ITEM_SELECT"), page.indexOf("const WORK_ITEM_SELECT"));
     expect(blindSelect).not.toContain("client: {");
-    expect(page).toContain("const blind = benchHidesClient(session.role);");
+    expect(page).toContain("const blind = benchHidesClient(session.via);");
     expect(page).toContain("select: BLIND_WORK_ITEM_SELECT");
   });
 
@@ -601,7 +601,7 @@ describe("the bench screens read these rules", () => {
 
   it("the search: no client column, filter or text match for a blind technician", () => {
     const page = read("../app/recherche/page.tsx");
-    expect(page).toContain("const blind = benchHidesClient(session.role);");
+    expect(page).toContain("const blind = benchHidesClient(session.via);");
     expect(page).toContain("blind ? { ...parsed, clientId: null, siteId: null } : parsed");
     expect(page).toContain("scope: benchSearchScope(session, search.q),");
     // …nor loads them: `searchSamples` reads neither the client, the site nor the place.
@@ -621,7 +621,7 @@ describe("blind bench — the client list (production recette 24/10)", () => {
   it("GET /api/clients refuses a technician while the bench is blind", () => {
     const source = readFileSync(`${process.cwd()}/src/app/api/clients/route.ts`, "utf8");
     const get = source.slice(source.indexOf("export async function GET"));
-    expect(get).toMatch(/if \(benchHidesClient\(session\.role\)\) \{\s*return NextResponse\.json\(\{ error: "Accès refusé\." \}, \{ status: 403 \}\);/);
+    expect(get).toMatch(/if \(benchHidesClient\(session\.via\)\) \{\s*return NextResponse\.json\(\{ error: "Accès refusé\." \}, \{ status: 403 \}\);/);
     expect(get.indexOf("benchHidesClient")).toBeLessThan(get.indexOf("searchParams"));
   });
 });
