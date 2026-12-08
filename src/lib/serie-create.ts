@@ -13,7 +13,8 @@ import {
   type ParameterRef,
   type PlannedSample,
 } from "./serie-input";
-import type { Role } from "./roles";
+import type { ActorLike } from "./capacity";
+import { casquettesFromRows } from "./casquettes";
 import { qualilabSampler, SAMPLER_MESSAGES } from "./serie-sampler";
 
 /**
@@ -167,7 +168,7 @@ export async function planSerieSamples(lines: CleanSerie["lines"]): Promise<Plan
 
 export async function createSerie(
   input: CleanSerie,
-  actor: { id: string; role: Role }
+  actor: ActorLike
 ): Promise<CreateSerieResult> {
   const client = await prisma.client.findUnique({
     where: { id: input.clientId },
@@ -208,9 +209,14 @@ export async function createSerie(
     if (sampler.checkAccount) {
       const preleveur = await prisma.user.findUnique({
         where: { id: samplerUserId },
-        select: { id: true, role: true, banned: true },
+        select: { id: true, role: true, banned: true, roleGrants: { select: { role: true } } },
       });
-      if (!preleveur || preleveur.banned || preleveur.role !== "PRELEVEUR") {
+      // Lot 9: any account holding the PRELEVEUR casquette is a sampler.
+      if (
+        !preleveur ||
+        preleveur.banned ||
+        !casquettesFromRows(preleveur.role, preleveur.roleGrants).includes("PRELEVEUR")
+      ) {
         throw new SerieCreationError(SAMPLER_MESSAGES.invalid);
       }
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ESPACE_HEADER } from "@/lib/capacity";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -472,7 +473,7 @@ export function VisitForm({ me }: { me: Preleveur }) {
   async function sendPhotos(serieId: string, queue: PhotoUpload[]) {
     for (const item of queue) {
       setUploads((all) => all.map((u) => (u.key === item.key ? { ...u, state: "sending", error: undefined } : u)));
-      const result = await uploadLinePhoto(serieId, item.lineNumber, item.photo);
+      const result = await uploadLinePhoto(serieId, item.lineNumber, item.photo, "preleveur");
       if (result.ok) void deleteStoredPhotos([item.key]);
       setUploads((all) =>
         all.map((u) =>
@@ -624,7 +625,8 @@ export function VisitForm({ me }: { me: Preleveur }) {
     try {
       const res = await fetch("/api/series", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Lot 9: the préleveur's screen — sampler = self, kind VISITE.
+        headers: { "Content-Type": "application/json", [ESPACE_HEADER]: "preleveur" },
         body: JSON.stringify({
           clientId,
           siteId: siteId || undefined,

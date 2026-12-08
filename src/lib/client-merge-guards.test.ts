@@ -46,7 +46,7 @@ describe("« Fusionner avec… » — the gestionnaire commercial and the admin 
   });
 
   it("journals the role of who merged, beside the person", () => {
-    expect(read("api/clients/[id]/merge/route.ts")).toMatch(/role: session\.role/);
+    expect(read("api/clients/[id]/merge/route.ts")).toMatch(/\.\.\.auditRoles\(session\.via\)/);
   });
 
   it("never moves B's portal accounts (the administrator's), and the preview warns about them and A's unfrozen invoices", () => {
@@ -74,8 +74,8 @@ describe("« Rattacher comme site de… » — the gestionnaire commercial and t
 
   it("journals the role of who attached, beside the person", () => {
     const route = read("api/clients/[id]/attach-as-site/route.ts");
-    expect(route).toMatch(/const shared = \{\s*role: session\.role,/);
-    expect(route).toMatch(/source: "attach",[\s\S]{0,80}role: session\.role,/);
+    expect(route).toMatch(/const shared = \{\s*\.\.\.auditRoles\(session\.via\),/);
+    expect(route).toMatch(/source: "attach",[\s\S]{0,80}\.\.\.auditRoles\(session\.via\),/);
   });
 });
 
@@ -92,8 +92,8 @@ describe("the client fiche offers what the routes allow", () => {
 
   it("/commercial/[id] shows the actions with canMergeClients, the attachment with canAttachAsSite", () => {
     const page = read("commercial/[id]/page.tsx");
-    expect(page).toMatch(/canMergeClients\(session\.role\) && !client\.archived/);
-    expect(page).toMatch(/canAttach=\{canAttachAsSite\(session\.role\)\}/);
+    expect(page).toMatch(/canMergeClients\(session\.via\) && !client\.archived/);
+    expect(page).toMatch(/canAttach=\{canAttachAsSite\(session\.via\)\}/);
     expect(page).not.toMatch(/session\.role === "ADMIN" && !client\.archived/);
   });
 });

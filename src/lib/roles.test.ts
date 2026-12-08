@@ -45,6 +45,8 @@ describe("assignable roles", () => {
       "/magasin",
       // PORTAIL.md §2: the client portal.
       "/portail",
+      // Lot 9 (ROLES-MULTI-CASQUETTES.md §1.1): the QUALITE casquette's home.
+      "/qualite",
     ]);
     for (const role of ASSIGNABLE_ROLES) {
       expect(built.has(ROLE_HOME[role]), role).toBe(true);

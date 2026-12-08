@@ -1,7 +1,8 @@
+import { benchActor, holdsAny, restrictedAs } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Building2, Package, Hash, Calendar, ClipboardList, Hourglass, Undo2, UserCheck, Eye, FlaskConical } from "lucide-react";
-import { requireRole, getSession } from "@/lib/auth";
+import { requireRole, getSession, landingPath } from "@/lib/auth";
 import { roleAllowed } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { labReference } from "@/lib/sample-select";
@@ -37,7 +38,6 @@ import { judgingLimit, judgingThreshold, resultUnit, surfaceUnitChoices } from "
 import { formatDate, formatDateTime, PROGRAMME_PRIORITY_LABELS, surfaceAreaText } from "@/lib/labels";
 import { sampleRef } from "@/lib/reception-input";
 import { lineDesignation } from "@/components/preleveur/visit-types";
-import { getDashboardPath } from "@/lib/roles";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -57,13 +57,15 @@ import { newRenderId } from "@/lib/restored-render";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   // Metadata renders alongside the layout's redirect: the sample's blind
   // reference goes in the title only for a role that may open the page.
-  const session = await getSession();
-  if (!session || session.mustChangePassword || !roleAllowed(session.role, ["TECHNICIEN", "ADMIN"])) return { title: "Analyse" };
+  const signedIn = await getSession();
+  if (!signedIn || signedIn.mustChangePassword || !roleAllowed(signedIn.roles, ["TECHNICIEN", "ADMIN"])) return { title: "Analyse" };
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(signedIn);
   const { id } = await params;
   const select = { code: true, controlCode: true, technicianId: true, parameters: { select: { technicianId: true } } } as const;
   const sample = await prisma.sample.findUnique({ where: { id }, select });
   // Nor for a colleague's sample hidden from a technician (J7): it answers 404.
-  if (!sample || (session.role === "TECHNICIEN" && colleagueSampleHidden(sample, session.id))) return { title: "Analyse" };
+  if (!sample || (restrictedAs(session.via, "TECHNICIEN") && colleagueSampleHidden(sample, session.id))) return { title: "Analyse" };
   return { title: `Analyse ${labReference(sample)}` };
 }
 
@@ -72,7 +74,8 @@ export default async function AnalysePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireRole("TECHNICIEN", "ADMIN");
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(await requireRole("TECHNICIEN", "ADMIN"));
   const { id } = await params;
   // Before anything is read: a reading a colleague saves from here on is one
   // this sheet never showed — its save is refused, never written over it
@@ -172,16 +175,16 @@ export default async function AnalysePage({
   // bench: « À prendre » and their colleagues' samples, read-only
   // (PROGRAMME.md §10.4). A colleague's submitted or validated sample stays
   // out of reach.
-  const isTechnician = session.role === "TECHNICIEN";
+  const isTechnician = restrictedAs(session.via, "TECHNICIEN");
   // A sample a colleague holds is not visible (lot 5A, J7 — 2.14 of 20/11,
   // « pas visible »; hypothèse D-1): answered as a sample that does not
   // exist, nothing said of what it holds.
   if (isTechnician && colleagueSampleHidden(sample, session.id)) notFound();
   if (isTechnician && !canReadAtBench(sample, session.id)) {
-    redirect(getDashboardPath(session.role));
+    redirect(landingPath(session));
   }
   // The technician's sheet names no client (re-ask 2.15, `benchHidesClient`).
-  const blind = benchHidesClient(session.role);
+  const blind = benchHidesClient(session.via);
   // A send-back is current until the next submission (B2): the journal is
   // read only for a sample that may show one. The last bench row of the
   // journal says whether the holder took it over from a colleague (C3).
@@ -250,12 +253,12 @@ export default async function AnalysePage({
   );
   // While J7 hides the colleagues' samples, the admin frees one with readings
   // too — the way a sample is handed over (`adminReleasesTypedSample`).
-  const releasesTyped = typed && adminReleasesTypedSample(session.role);
+  const releasesTyped = typed && adminReleasesTypedSample(session.via);
   const canRelease =
     !free &&
     onBench &&
     (!typed || releasesTyped) &&
-    (session.role === "ADMIN" || sample.technicianId === session.id);
+    (holdsAny(session.via, ["ADMIN"]) || sample.technicianId === session.id);
   // « Reprendre » a colleague's sample (re-ask 2.13, C3, `TAKE_OVER_COLLEAGUE`):
   // any technician, on the bench, not on a line split before 13/10.
   const takeOver = heldByOther ? takeOverRefusal(takeStateOf(sample), session) : undefined;
@@ -570,7 +573,7 @@ export default async function AnalysePage({
             initialLines={lines}
             loadedAt={loadedAt}
             submitBlocked={
-              session.role === "ADMIN" && free
+              holdsAny(session.via, ["ADMIN"]) && free
                 ? "Un technicien doit prendre cet échantillon en charge avant sa soumission."
                 : null
             }

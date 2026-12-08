@@ -72,7 +72,7 @@ const handlers: Handler[] = files.flatMap((file) => {
     const body = file.source.slice(start.index, starts[i + 1]?.index ?? file.source.length);
     const guards = [
       ...[...body.matchAll(/require(?:Api)?Role\(([^)]*)\)/g)].map((match) => rolesOf(match[1], file.source)),
-      ...[...body.matchAll(/roleAllowed\(session\.role,\s*\[([^\]]*)\]\)/g)].map((match) => rolesOf(match[1], file.source)),
+      ...[...body.matchAll(/roleAllowed\(session\.(?:roles|via),\s*\[([^\]]*)\]\)/g)].map((match) => rolesOf(match[1], file.source)),
     ];
     return { at: `${file.rel} ${start.name}`, rel: file.rel, name: start.name, guards };
   });
@@ -139,26 +139,26 @@ function isReader(rel: string): boolean {
 const REDACTED_PER_ROLE: Record<string, string[]> = {
   // The responsable des paramètres: no catalogue price in his referential, no invoice number.
   "programmation/[id]/page.tsx": [
-    "loadProgrammeReferential(row, { withPrices: seesBilling(session.role) })",
-    "const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.role) : null;",
+    "loadProgrammeReferential(row, { withPrices: seesBilling(session.via) })",
+    "const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null;",
   ],
-  "api/samples/[id]/programme/route.ts": ["withPrices: seesBilling(session.role),", "...(held ? { billing: billingAnswer(held, session.role) } : {}),"],
+  "api/samples/[id]/programme/route.ts": ["withPrices: seesBilling(session.via),", "...(held ? { billing: billingAnswer(held, session.via) } : {}),"],
   // « Corriger la fiche / les analyses »: the réception, the validation desks, the responsable des paramètres.
-  "api/samples/[id]/intake/route.ts": ["...(held ? { billing: billingAnswer(held, session.role) } : {}),"],
+  "api/samples/[id]/intake/route.ts": ["...(held ? { billing: billingAnswer(held, session.via) } : {}),"],
   // The validateur's « Annuler »: « Déjà facturé : la comptabilité établira un avoir. »
-  "validation/[id]/page.tsx": ["invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session.role) : null,"],
+  "validation/[id]/page.tsx": ["invoiced: heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null,"],
   // The réception's « Annuler »: the invoice is read for the administrator's verbs only, then told through `heldInvoiceFor`.
-  "reception/series/[id]/page.tsx": ["heldInvoices(invoiceReadIds(serie.samples, session.role))", "withVerbFacts(serie.samples, held, session.role)"],
+  "reception/series/[id]/page.tsx": ["heldInvoices(invoiceReadIds(serie.samples, session.via))", "withVerbFacts(serie.samples, held, session.via)"],
   // A new série: the counter's advance is written on a deposit only (`createSerie`), which the préleveur never makes —
   // his série is always a visit; the answer's select (`serieSelectFor`) carries no advance.
   "api/series/route.ts": [
-    'session.role === "PRELEVEUR" ? "VISITE" : requested === "DEPOT" ? "DEPOT" : "VISITE";',
-    "select: serieSelectFor(session.role),",
+    'restrictedAs(session.via, "PRELEVEUR") ? "VISITE" : requested === "DEPOT" ? "DEPOT" : "VISITE";',
+    "select: serieSelectFor(session.via),",
   ],
   // The bon de réception: « Avance » for the réception and the billing roles (`ADVANCE_ROLES`), empty for the validateur.
   "api/series/[id]/document/route.ts": [
-    "advanceAmount: seesAdvance(session.role) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,",
-    "advanceMode: seesAdvance(session.role) ? serie.advanceMode : null,",
+    "advanceAmount: seesAdvance(session.via) && serie.advanceAmount !== null ? Number(serie.advanceAmount) : null,",
+    "advanceMode: seesAdvance(session.via) ? serie.advanceMode : null,",
   ],
 };
 
@@ -316,12 +316,12 @@ describe("prices and invoices (the owner's rule of 24–25/10) — read from eve
       expect(source, rel).toMatch(/(?:clientForRole|siteForRole)\(/);
     }
     const clients = sourceOf("api/clients/route.ts");
-    expect(clients).toContain("clients.map((client) => clientForRole(client, session.role))");
-    expect(clients).toMatch(/clientSearchRows\([^)]*\)\.map\(\(row\) =>\s*clientForRole\(row, session\.role\)/);
-    expect(clients).toContain("clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session.role)");
+    expect(clients).toContain("clients.map((client) => clientForRole(client, session.via))");
+    expect(clients).toMatch(/clientSearchRows\([^)]*\)\.map\(\(row\) =>\s*clientForRole\(row, session\.via\)/);
+    expect(clients).toContain("clientForRole({ ...client, sites: sites.map(({ id, name }) => ({ id, name })) }, session.via)");
     const sites = sourceOf("api/clients/[id]/sites/route.ts");
-    expect(sites).toContain("sites.map((site) => siteForRole(site, session.role))");
-    expect(sites).toContain("NextResponse.json(siteForRole(site, session.role), { status: 201 })");
+    expect(sites).toContain("sites.map((site) => siteForRole(site, session.via))");
+    expect(sites).toContain("NextResponse.json(siteForRole(site, session.via), { status: 201 })");
   });
 });
 
@@ -577,9 +577,10 @@ describe("navigation: no menu of another role leads to an invoice or a price", (
       expect(hrefs.length, role).toBeGreaterThan(0);
       expect(hrefs.filter((href) => BILLING_PATHS.test(href)), role).toEqual([]);
       // The stock module's supplier invoices: the magasinier's own menu, pending the owner's decision
-      // (lot 7A: « Échéances du mois », inside the same module).
+      // (lot 7A: « Échéances du mois », inside the same module). Lot 9: the ACHATS casquette
+      // (« Achats fournisseurs ») holds them too, on the same menu until its own space (S3).
       const invoices = hrefs.filter((href) => /factur/i.test(href));
-      expect(invoices, role).toEqual(role === "MAGASINIER" ? ["/magasin/factures", "/magasin/factures/echeances"] : []);
+      expect(invoices, role).toEqual(role === "MAGASINIER" || role === "ACHATS" ? ["/magasin/factures", "/magasin/factures/echeances"] : []);
     }
   });
 });

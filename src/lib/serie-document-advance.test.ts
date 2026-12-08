@@ -81,7 +81,7 @@ const DEPOSIT = {
   samples: [],
 };
 
-const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, mustChangePassword: false });
+const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, roles: [role], via: [role], mustChangePassword: false });
 
 async function bonFor(role: string) {
   stubs.session.current = sessionOf(role);

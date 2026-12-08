@@ -170,7 +170,7 @@ export async function POST(
     const steps = line.cancelReason ? (["RECU", "ANNULE"] as const) : (["RECU"] as const);
     let from: "PRELEVE" | "RECU" = "PRELEVE";
     for (const to of steps) {
-      const transition = canTransition(from, to, session.role);
+      const transition = canTransition(from, to, session.via);
       if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: 403 });
       from = "RECU";
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { espaceInit, type Espace } from "@/lib/capacity";
 import { useState } from "react";
 import { AlertTriangle, Camera, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { compressPhoto, PHOTO_UNREADABLE_MESSAGE } from "@/lib/photo-compress";
@@ -40,6 +41,7 @@ export function SavedLinePhotos({
   pendingLockedText,
   pending = [],
   onPendingGone,
+  espace,
 }: {
   serieId: string;
   lineNumber: number;
@@ -52,6 +54,8 @@ export function SavedLinePhotos({
   pending?: readonly StoredPhoto[];
   /** A pending photo sent or removed: the parent forgets it. */
   onPendingGone?: (key: string) => void;
+  /** Lot 9: the space the screen works in, declared to the server (`ESPACE_HEADER`). */
+  espace?: Espace;
 }) {
   const [photos, setPhotos] = useState<LinePhotoSummary[]>([...initial]);
   const [local, setLocal] = useState<Record<string, Omit<Local, "photo">>>({});
@@ -62,7 +66,7 @@ export function SavedLinePhotos({
   const remaining = SAMPLE_PHOTO_MAX_PER_LINE - photos.length - adding;
 
   async function send(photo: { full: Blob; thumb: Blob }): Promise<{ ok: boolean; error?: string; permanent?: boolean }> {
-    const result = await uploadLinePhoto(serieId, lineNumber, photo);
+    const result = await uploadLinePhoto(serieId, lineNumber, photo, espace);
     if (!result.ok) return { ok: false, error: result.error, permanent: result.permanent };
     // The same photo sent again answers the one already stored (idempotent): listed once.
     setPhotos((list) => [...list.filter((p) => p.id !== result.photo.id), result.photo].sort((a, b) => a.slot - b.slot));
@@ -112,7 +116,10 @@ export function SavedLinePhotos({
     setDeleting(id);
     setError("");
     try {
-      const response = await fetch(samplePhotoHref(id), { method: "DELETE" });
+      const response = await fetch(
+        samplePhotoHref(id),
+        espace ? espaceInit(espace, { method: "DELETE" }) : { method: "DELETE" }
+      );
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
         setError(data?.error ?? "La suppression a échoué. Réessayez.");

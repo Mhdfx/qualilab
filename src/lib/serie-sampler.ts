@@ -1,4 +1,4 @@
-import type { Role } from "./roles";
+import { actorVia, restrictedAs, type ActorLike } from "./capacity";
 
 /**
  * « Prélèvement effectué par » a Qualilab sampler — who the série names
@@ -31,8 +31,10 @@ export type QualilabSampler =
  * The sampler of a série « Préleveur Qualilab », from the account the form
  * named (`requested`, null when none) and the author of the entry.
  */
-export function qualilabSampler(requested: string | null, actor: { id: string; role: Role }): QualilabSampler {
-  if (actor.role === "PRELEVEUR") {
+export function qualilabSampler(requested: string | null, actor: ActorLike): QualilabSampler {
+  // Lot 9: a Restriction — the préleveur's screens declare their space, so
+  // a PRELEVEUR + RECEPTIONNISTE account names itself there only.
+  if (restrictedAs(actorVia(actor), "PRELEVEUR")) {
     if (requested && requested !== actor.id) return { ok: false, error: SAMPLER_MESSAGES.ownAccount };
     return { ok: true, samplerUserId: actor.id, checkAccount: false };
   }

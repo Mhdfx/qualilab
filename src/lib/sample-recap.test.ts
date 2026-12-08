@@ -200,7 +200,7 @@ describe("who reads the values (L1 — owner's decision to confirm)", () => {
 describe("GET /api/samples/recap", () => {
   it("decides the values with canReadReports, and /recherche hides the choice", () => {
     const route = readFileSync(join(process.cwd(), "src/app/api/samples/recap/route.ts"), "utf8");
-    expect(route).toMatch(/recapAccess\(canReadReports\(session\.role\)/);
+    expect(route).toMatch(/recapAccess\(canReadReports\(session\.via\)/);
     expect(route).toMatch(/buildSiteRecap\([^)]*access\.withValues\)/);
     const page = readFileSync(join(process.cwd(), "src/app/recherche/page.tsx"), "utf8");
     expect(page).toMatch(/<RecapExportMenu [^>]*withValues=\{canReport\}/);

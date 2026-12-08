@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth";
 import { RoleShell } from "@/components/layout/RoleShell";
+import { shellUserOf } from "@/lib/shell-user";
 
 export default async function PreleveurLayout({
   children,
@@ -9,7 +10,7 @@ export default async function PreleveurLayout({
   const session = await requireRole("PRELEVEUR");
 
   return (
-    <RoleShell role={session.role} userName={session.name}>
+    <RoleShell user={await shellUserOf(session)}>
       {children}
     </RoleShell>
   );

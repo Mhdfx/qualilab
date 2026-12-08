@@ -33,7 +33,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { Interpretation } from "@/generated/prisma/enums";
 import { CONTENTION_CODES, retryOnDuplicate } from "./retry-unique";
 import { reportDesignation, sampleDesignation } from "./document-html";
-import { REOPENED_SAMPLE_FIELDS, amendmentIssueRefusal, canTransition } from "./sample-status";
+import { REOPENED_SAMPLE_FIELDS, REPORT_REOPEN_ROLES, amendmentIssueRefusal, canTransition } from "./sample-status";
 import {
   CORRECTION_MESSAGES,
   REOPENED_STATUS,
@@ -48,6 +48,7 @@ import {
   traceWithReissue,
 } from "./report-amendment";
 import { reportVersionSent } from "./report-actions";
+import { actorVia, type ActorLike } from "./capacity";
 import type { Role } from "./roles";
 import { SingleFlight } from "./single-flight";
 import { samplingMeansText } from "./sampling-means";
@@ -898,7 +899,7 @@ export type ReopenOutcome =
  */
 export async function reopenForAmendment(
   sampleId: string,
-  actor: { id: string; role: Role },
+  actor: ActorLike,
   reason: unknown
 ): Promise<ReopenOutcome> {
   const sample = await prisma.sample.findUnique({
@@ -920,13 +921,13 @@ export async function reopenForAmendment(
 
   const refusal = reopenRefusal({
     status: sample.status,
-    role: actor.role,
+    role: actorVia(actor),
     reason,
     amendmentPending: report.amendmentPending,
   });
   // A role that never reopens is refused (403); one that does, meeting a
   // state that forbids it now, gets the 409.
-  if (refusal) return { ok: false, status: reopensReports(actor.role) ? 409 : 403, error: refusal };
+  if (refusal) return { ok: false, status: reopensReports(actorVia(actor)) ? 409 : 403, error: refusal };
   // K11 (Q132 of 20/11): a version the client never received is corrected
   // before send, never amended — `POST …/correct`.
   if (reopenMode(reportVersionSent(report)) === "correct") {
@@ -941,7 +942,7 @@ export async function reopenForAmendment(
       error: `Le motif de l'amendement est trop long (${AMENDMENT_NOTE_MAX} caractères au plus) : il est imprimé sur le rapport.`,
     };
   }
-  const transition = canTransition(sample.status, REOPENED_STATUS, actor.role, motif);
+  const transition = canTransition(sample.status, REOPENED_STATUS, actorVia(actor), motif);
   if (!transition.ok) return { ok: false, status: 409, error: transition.error };
 
   // The version in force is frozen before anything changes — unless it
@@ -1013,7 +1014,9 @@ export async function reopenForAmendment(
       from: sample.status,
       to: REOPENED_STATUS,
       reconstructed: freeze !== null,
-      role: actor.role,
+      // Lot 9: the capacity acted in, and every casquette admitting the request.
+      role: actingRole(actorVia(actor)),
+      roles: actorVia(actor),
     },
   });
 
@@ -1042,7 +1045,7 @@ export const CORRECTION_REASON_MAX = 500;
  */
 export async function correctBeforeSend(
   sampleId: string,
-  actor: { id: string; role: Role; name?: string | null },
+  actor: ActorLike & { name?: string | null },
   reason: unknown
 ): Promise<ReopenOutcome> {
   // Never while a send of this report is under way (the e-mail may be
@@ -1057,7 +1060,7 @@ export async function correctBeforeSend(
 
 async function correctBeforeSendNow(
   sampleId: string,
-  actor: { id: string; role: Role; name?: string | null },
+  actor: ActorLike & { name?: string | null },
   reason: unknown
 ): Promise<ReopenOutcome> {
   const sample = await prisma.sample.findUnique({
@@ -1078,17 +1081,17 @@ async function correctBeforeSendNow(
   }
   const refusal = correctionRefusal({
     status: sample.status,
-    role: actor.role,
+    role: actorVia(actor),
     reason,
     sent: reportVersionSent(report),
     amendmentPending: report.amendmentPending,
   });
-  if (refusal) return { ok: false, status: reopensReports(actor.role) ? 409 : 403, error: refusal };
+  if (refusal) return { ok: false, status: reopensReports(actorVia(actor)) ? 409 : 403, error: refusal };
   const motif = (reason as string).trim();
   if (motif.length > CORRECTION_REASON_MAX) {
     return { ok: false, status: 400, error: `Le motif de la correction est trop long (${CORRECTION_REASON_MAX} caractères au plus).` };
   }
-  const transition = canTransition(sample.status, REOPENED_STATUS, actor.role, motif);
+  const transition = canTransition(sample.status, REOPENED_STATUS, actorVia(actor), motif);
   if (!transition.ok) return { ok: false, status: 409, error: transition.error };
 
   const inForce = await prisma.reportVersion.findUnique({
@@ -1158,10 +1161,17 @@ async function correctBeforeSendNow(
       from: sample.status,
       to: REOPENED_STATUS,
       reconstructed: freeze !== null,
-      role: actor.role,
+      // Lot 9: the capacity acted in, and every casquette admitting the request.
+      role: actingRole(actorVia(actor)),
+      roles: actorVia(actor),
     },
   });
   return { ok: true, number, version: report.version, frozen: freeze !== null };
+}
+
+/** The casquette a reopening acted in: the first of the request's that reopens reports. */
+function actingRole(via: readonly Role[]): Role | null {
+  return via.find((role) => (REPORT_REOPEN_ROLES as readonly Role[]).includes(role)) ?? via[0] ?? null;
 }
 
 class SentMeanwhile extends Error {}

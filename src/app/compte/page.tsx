@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { BadgeCheck, User } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -30,7 +31,10 @@ export default async function ComptePage() {
     "GESTIONNAIRE",
     "COMPTABLE",
     "MAGASINIER",
-    "ADMIN"
+    "ADMIN",
+    // Lot 9, ROLES-MULTI-CASQUETTES.md §2.2: the two new casquettes.
+    "ACHATS",
+    "QUALITE"
   );
   const labFunction = roleFunction(session.role);
   const required = session.mustChangePassword;
@@ -57,7 +61,7 @@ export default async function ComptePage() {
         </div>
       </dl>
       <p className="mt-4 text-xs text-slate-500">
-        {session.role === "ADMIN"
+        {holdsAny(session.via, ["ADMIN"])
           ? "Le nom, l'identifiant et le rôle des comptes se modifient dans Utilisateurs."
           : "Pour modifier votre nom, votre identifiant ou votre rôle, adressez-vous à l'administrateur."}
       </p>

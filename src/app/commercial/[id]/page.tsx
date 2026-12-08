@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { notFound } from "next/navigation";
 import {
@@ -92,7 +93,7 @@ export default async function ClientDetailPage({
   // PDF itself (its endpoint admits the role) instead of a silent bounce —
   // and, next to it, the same PDF one line per parameter (Q30).
   const invoiceHref = (id: string) =>
-    session.role === "ADMIN" ? `/admin/factures/${id}` : invoicePdfPath(id);
+    holdsAny(session.via, ["ADMIN"]) ? `/admin/factures/${id}` : invoicePdfPath(id);
   const { id } = await params;
 
   // The summary's period (slice F): the current month by default.
@@ -459,7 +460,7 @@ export default async function ClientDetailPage({
             )}
           />
 
-          <LegacyHistoryCard clientId={client.id} summary={legacyHistory} canManageLinks={canManageLegacyLinks(session.role) && !client.archived} />
+          <LegacyHistoryCard clientId={client.id} summary={legacyHistory} canManageLinks={canManageLegacyLinks(session.via) && !client.archived} />
 
           <Card className="p-5">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
@@ -531,7 +532,7 @@ export default async function ClientDetailPage({
                             `canResendReport` decides). Its first send is the
                             validation's (28/10, K2). */}
                         {canResendReport(
-                          session.role,
+                          session.via,
                           sample.status,
                           sample.report.amendmentPending,
                           reportVersionSent(sample.report)
@@ -592,7 +593,7 @@ export default async function ClientDetailPage({
                       <div className="min-w-0">
                         <Link
                           href={invoiceHref(invoice.id)}
-                          target={session.role === "ADMIN" ? undefined : "_blank"}
+                          target={holdsAny(session.via, ["ADMIN"]) ? undefined : "_blank"}
                           className="block min-w-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           <p className="font-mono text-sm font-semibold text-slate-900">
@@ -603,7 +604,7 @@ export default async function ClientDetailPage({
                           </p>
                         </Link>
                         {/* The admin finds this button on the invoice screen (FactureDetail). */}
-                        {session.role !== "ADMIN" && (
+                        {!holdsAny(session.via, ["ADMIN"]) && (
                           <a
                             href={invoicePdfPath(invoice.id, "parametre")}
                             target="_blank"
@@ -645,11 +646,11 @@ export default async function ClientDetailPage({
             </Card>
           </section>
 
-          {canMergeClients(session.role) && !client.archived && (
+          {canMergeClients(session.via) && !client.archived && (
             <ClientMergeActions
               clientId={client.id}
               clientName={client.name}
-              canAttach={canAttachAsSite(session.role)}
+              canAttach={canAttachAsSite(session.via)}
             />
           )}
         </div>

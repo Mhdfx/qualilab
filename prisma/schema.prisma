@@ -25,6 +25,12 @@ enum Role {
   /// string column and no column uses this enum: the value costs no SQL
   /// (migration 20261013100000_retour_labo_1210).
   DIRECTION
+  /// Lot 9 (ROLES-MULTI-CASQUETTES.md §1.1, D3) — « Achats Fournisseurs »,
+  /// separated from the stock (MAGASINIER). No column uses this enum: no SQL.
+  ACHATS
+  /// Lot 9 — « Qualité & Reporting ONSSA » (pôle 3), separated from the
+  /// validation. No column uses this enum: no SQL.
+  QUALITE
 }
 
 enum EmailType {
@@ -314,6 +320,22 @@ model User {
   /// resets its password; cleared when the person changes it themselves.
   /// Existing accounts default to false (no data rewritten).
   mustChangePassword Boolean @default(false)
+  /// Lot 9 (ROLES-MULTI-CASQUETTES.md §1.2) — « Accueil principal après
+  /// connexion »: one of the account's casquettes; null = `role`.
+  homeRole           String? @db.VarChar(32)
+  /// Lot 9 — the 4 transverse privileges of the lab's PDF of 06/12. null =
+  /// the standard of the casquettes (`standardPrivileges`), true/false = set
+  /// by the administrator. Better Auth additional fields (input: false): they
+  /// travel with the session read, no extra query.
+  privPrices         Boolean?
+  privClientRecords  Boolean?
+  privReportSend     Boolean?
+  privExports        Boolean?
+  /// Lot 9 — the casquettes this account holds (source of truth of the
+  /// guards; `role` stays the principal casquette, always ONE valid role).
+  roleGrants           UserRole[]           @relation("UserRoles")
+  /// Lot 9 — the casquettes this administrator granted.
+  grantedRoles         UserRole[]           @relation("UserRoleGrantedBy")
 
   samples              Sample[]
   /// The invoices and credit notes this user created (drafts included).
@@ -355,6 +377,24 @@ model User {
 
   @@index([role])
   @@index([clientId])
+}
+
+/// Lot 9 — one row per casquette an account holds (ROLES-MULTI-CASQUETTES.md
+/// §1). Source of truth for the guards. `User.role` stays the principal
+/// casquette; `writeHabilitations` (habilitations-server.ts) is the only writer.
+model UserRole {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  /// A value of ROLES (src/lib/roles.ts).
+  role        String   @db.VarChar(32)
+  grantedAt   DateTime @default(now())
+  grantedById String?
+  grantedBy   User?    @relation("UserRoleGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, role])
+  @@index([role])
+  @@index([grantedById])
 }
 
 model Session {
@@ -902,6 +942,9 @@ model AuditLog {
   entity   String
   entityId String?
   metadata String? @db.Text
+  /// Lot 9 — the actor's casquettes when the entry was written (« A,B »),
+  /// null on entries written before lot 9 and on system entries.
+  actorRoles String? @db.VarChar(191)
 
   createdAt DateTime @default(now())
 

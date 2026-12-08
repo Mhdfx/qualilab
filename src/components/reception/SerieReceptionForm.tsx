@@ -382,13 +382,14 @@ function initialLineState(s: ReceptionLineData, cooler: string): LineState {
 export function SerieReceptionForm({
   serie,
   thresholds,
-  role,
+  roles: role,
   decided = {},
   consultationRequired = false,
 }: {
   serie: ReceptionSerieData;
   thresholds: ReceptionThresholds;
-  role: Role;
+  /** Lot 9: the casquettes admitting the page (`session.via`) — every verb is a Grant over them. */
+  roles: readonly Role[];
   /** LabSettings.consultationRequired: analysing a non-conform sample needs the client's agreement (A9). */
   consultationRequired?: boolean;
   /** Each received sample's checklist as decided, from its SAMPLE_RECEIVED entry; null = before the checklist. */
@@ -751,7 +752,7 @@ export function SerieReceptionForm({
       <ReceivedSummary
         serie={serie}
         lines={received}
-        role={role}
+        roles={role}
         decided={decided}
         justReceived={result !== null}
         onBack={() => {
@@ -852,7 +853,7 @@ export function SerieReceptionForm({
                     {sample.remarks && <p className="mt-1 text-xs italic text-slate-500">{sample.remarks}</p>}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <SampleVerbs sample={verbSampleOf(sample, serie.client.id)} role={role} compact />
+                    <SampleVerbs sample={verbSampleOf(sample, serie.client.id)} roles={role} compact />
                     <StatusBadge status={sample.status} />
                   </div>
                 </div>
@@ -1263,14 +1264,14 @@ export function SerieReceptionForm({
 function ReceivedSummary({
   serie,
   lines,
-  role,
+  roles: role,
   decided,
   justReceived,
   onBack,
 }: {
   serie: ReceptionSerieData;
   lines: ReceivedLine[];
-  role: Role;
+  roles: readonly Role[];
   decided: Record<string, ReceivedChecklist | null>;
   justReceived: boolean;
   onBack: () => void;
@@ -1392,7 +1393,7 @@ function ReceivedSummary({
                         {byId.get(line.id) && (
                           <SampleVerbs
                             sample={verbSampleOf(byId.get(line.id)!, serie.client.id, justReceived ? line.status ?? "RECU" : byId.get(line.id)!.status)}
-                            role={role}
+                            roles={role}
                             compact
                           />
                         )}

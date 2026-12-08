@@ -23,6 +23,12 @@ import type { Role } from "./roles";
  * `price-access-guards.test.ts` reads every page and route against it.
  */
 
+/** Whether `role` — one role, or a set of casquettes — holds one of `list`. */
+function anyIn(role: unknown, list: readonly Role[]): boolean {
+  const held: readonly unknown[] = Array.isArray(role) ? role : [role];
+  return held.some((one) => (list as readonly unknown[]).includes(one));
+}
+
 /** The roles that see prices, amounts, invoices and billing status. */
 export const BILLING_ROLES = ["COMPTABLE", "ADMIN", "DIRECTION", "GESTIONNAIRE"] as const satisfies readonly Role[];
 
@@ -31,12 +37,14 @@ export const ADVANCE_ROLES = ["RECEPTIONNISTE", ...BILLING_ROLES] as const satis
 
 /** True for a role that sees prices, amounts, invoices and billing status. */
 export function seesBilling(role: unknown): boolean {
-  return (BILLING_ROLES as readonly unknown[]).includes(role);
+  // Lot 9 CORE: a Grant over a role or the request's casquettes (`via`) —
+  // exactly today's rule for one role. Slice S3 adds the PRIX privilege.
+  return anyIn(role, BILLING_ROLES);
 }
 
 /** True for a role that sees the advance paid at the counter. */
 export function seesAdvance(role: unknown): boolean {
-  return (ADVANCE_ROLES as readonly unknown[]).includes(role);
+  return anyIn(role, ADVANCE_ROLES);
 }
 
 /**

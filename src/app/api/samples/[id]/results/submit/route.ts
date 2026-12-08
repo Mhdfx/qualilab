@@ -1,3 +1,4 @@
+import { benchActor, restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -59,8 +60,10 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await requireApiRole("TECHNICIEN", "ADMIN");
-  if (session instanceof NextResponse) return session;
+  const admitted = await requireApiRole("TECHNICIEN", "ADMIN");
+  if (admitted instanceof NextResponse) return admitted;
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(admitted);
 
   const { id } = await params;
   // The quick answers first (missing, a colleague's, held at reception);
@@ -75,13 +78,13 @@ export async function POST(
       return { refusal: { status: 409, error: TAKE_MESSAGES.submitUnclaimed } };
     }
     if (
-      session.role === "TECHNICIEN" &&
+      restrictedAs(session.via, "TECHNICIEN") &&
       locked.technicianId !== session.id &&
       !locked.parameterHolderIds.includes(session.id)
     ) {
       return { refusal: { status: 403, error: TAKE_MESSAGES.heldByOther(colleagueNamed(locked.holderName)) } };
     }
-    const transition = canTransition(locked.status, "RESULTATS_SAISIS", session.role);
+    const transition = canTransition(locked.status, "RESULTATS_SAISIS", session.via);
     if (!transition.ok) return { refusal: { status: 409, error: transition.error } };
 
     // Read after the lock: the programme and the readings as they are now.
@@ -149,7 +152,7 @@ export async function POST(
             sensitive: parameter.alertOnExceed,
           }))
       ) {
-        if (session.role === "TECHNICIEN" && !canEnterParameter(bench, line, session.id)) {
+        if (restrictedAs(session.via, "TECHNICIEN") && !canEnterParameter(bench, line, session.id)) {
           foreign.push(parameter.name);
         } else {
           missing.push(parameter.name);

@@ -1,4 +1,4 @@
-import { ROLES, type Role } from "./roles";
+import { LEGACY_CASQUETTES, ROLES, type Role } from "./roles";
 
 /**
  * The demonstration accounts the login page offers (DemoAccounts.tsx) — the
@@ -44,7 +44,9 @@ export function demoModeEnabled(value: string | undefined = process.env.NEXT_PUB
  * client, so the admin creates it in /admin/utilisateurs.
  */
 export const DEMO_MISSING_ROLES: readonly Role[] = ROLES.filter(
-  (role) => role !== "CLIENT" && !DEMO_ACCOUNTS.some((account) => account.role === role)
+  // Lot 9: a casquette held by a demo account's bundle is covered (ACHATS by
+  // magasin1, QUALITE by valid1 and direction1).
+  (role) => role !== "CLIENT" && !DEMO_ACCOUNTS.some((account) => LEGACY_CASQUETTES[account.role].includes(role))
 );
 
 /** What the login page hands the panel — only while the demo mode is on and an account can sign in. */

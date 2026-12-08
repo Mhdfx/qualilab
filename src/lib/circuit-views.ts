@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { SampleStatus } from "@/generated/prisma/enums";
 import { TAKEN_WHERE, UNCLAIMED_WHERE, benchQueueWhereFor, benchWhereFor } from "./bench-access";
-import type { Role } from "./roles";
+import type { ActorLike } from "./capacity";
 import { isoDayOf, parseIsoDay } from "./date-only";
 import { labDayStart } from "./lab-day-range";
 import { labDayOf } from "./lab-time";
@@ -97,7 +97,7 @@ export type BenchView = keyof typeof BENCH_VIEWS;
  * whatever its step; « Résultats soumis » the samples handed to validation.
  * Both reach past the bench statuses.
  */
-export function benchViewWhere(view: BenchView | null, session: { id: string; role: Role }): Prisma.SampleWhereInput {
+export function benchViewWhere(view: BenchView | null, session: ActorLike): Prisma.SampleWhereInput {
   if (view === null) return benchQueueWhereFor(session);
   const within = (where: Prisma.SampleWhereInput): Prisma.SampleWhereInput => ({
     AND: [benchWhereFor(session), where],

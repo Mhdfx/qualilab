@@ -29,7 +29,7 @@ const stubs = vi.hoisted(() => {
   return { tx, prisma, role: { current: "ADMIN" as string }, audit: vi.fn() };
 });
 
-const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, mustChangePassword: false });
+const sessionOf = (role: string) => ({ id: `u-${role.toLowerCase()}`, username: role.toLowerCase(), name: role, role, roles: [role], via: [role], mustChangePassword: false });
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: stubs.prisma }));

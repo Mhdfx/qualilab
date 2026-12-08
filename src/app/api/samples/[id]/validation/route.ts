@@ -112,7 +112,7 @@ export async function POST(
     const check = canTransition(
       sample.status,
       "EN_ANALYSE",
-      session.role,
+      session.via,
       motif
     );
     if (!check.ok) {

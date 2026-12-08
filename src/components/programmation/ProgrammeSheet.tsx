@@ -142,7 +142,8 @@ type ProgrammeSheetProps = {
   referential: ProgrammeReferentialWire | ProgrammeReferentialData;
   /** The laboratory's acceptance thresholds, for the entry check. */
   thresholds: ReceptionThresholds;
-  role: Role;
+  /** Lot 9: the casquettes admitting the page (`session.via`) — every verb is a Grant over them. */
+  roles: readonly Role[];
   /** The line as « Corriger la fiche » / « Annuler » edit it; null when the role has none of these verbs. */
   verbSample: VerbSample | null;
   /**
@@ -205,7 +206,7 @@ export function ProgrammeSheet({
   programme,
   referential: initialReferential,
   thresholds,
-  role,
+  roles: role,
   verbSample,
   invoiced = null,
   dueHint = null,
@@ -1106,7 +1107,7 @@ export function ProgrammeSheet({
         </p>
         {(verbSample || verbsNote) && (
           <div className="mt-3 space-y-2">
-            {verbSample && <SampleVerbs role={role} sample={verbSample} onChanged={reload} />}
+            {verbSample && <SampleVerbs roles={role} sample={verbSample} onChanged={reload} />}
             {verbsNote && <p className="text-xs text-slate-500">{verbsNote}</p>}
           </div>
         )}

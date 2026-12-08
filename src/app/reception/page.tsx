@@ -120,7 +120,7 @@ export default async function ReceptionPage({
     receivedAt: sample.receivedAt ? formatDateTime(sample.receivedAt) : null,
     awaitingClient: sample.awaitingClientSince ? waitingSince(sample.awaitingClientSince, now) : null,
     nonConform: sample.conformity === false,
-    canRelease: canRelease(session.role, sample),
+    canRelease: canRelease(session.via, sample),
   }));
 
   return (

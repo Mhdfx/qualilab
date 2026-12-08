@@ -83,6 +83,17 @@ export const auth = betterAuth({
         defaultValue: false,
         input: false,
       },
+      // Lot 9 (ROLES-MULTI-CASQUETTES.md §1.2): « Accueil principal après
+      // connexion » and the 4 transverse privileges (null = the standard of
+      // the casquettes). Declared so the session read carries them
+      // (`getSession`, auth.ts); `input: false`: written only by
+      // `writeHabilitations` (habilitations-server.ts), never by an endpoint
+      // of Better Auth.
+      homeRole: { type: "string", required: false, input: false },
+      privPrices: { type: "boolean", required: false, input: false },
+      privClientRecords: { type: "boolean", required: false, input: false },
+      privReportSend: { type: "boolean", required: false, input: false },
+      privExports: { type: "boolean", required: false, input: false },
     },
   },
   session: {

@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { requireRole } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AchatSettingsForm } from "@/components/magasin/AchatSettingsForm";
@@ -24,7 +25,7 @@ export default async function AchatSettingsPage() {
       />
       <AchatSettingsForm
         initial={settings}
-        editable={session.role === "ADMIN"}
+        editable={holdsAny(session.via, ["ADMIN"])}
         partialPayments={PURCHASE_PARTIAL_PAYMENTS}
         paymentRequiresCertificate={PAYMENT_REQUIRES_TAX_CERTIFICATE}
       />

@@ -33,7 +33,7 @@ import { ResendReportButton } from "./ResendReportButton";
 export function ReportActions({
   sampleId,
   reportId,
-  role,
+  roles: role,
   status,
   number,
   amendmentPending,
@@ -44,7 +44,8 @@ export function ReportActions({
   sampleId: string;
   /** The report row, for the administrator's « Modifier la conclusion ». */
   reportId?: string;
-  role: Role;
+  /** Lot 9: the casquettes admitting the page (`session.via`) — every verb is a Grant over them. */
+  roles: readonly Role[];
   status: SampleStatus;
   /** The printed number of the version in force (« RAP-2026-00001-A1 »). */
   number: string;

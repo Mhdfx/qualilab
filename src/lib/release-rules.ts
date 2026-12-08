@@ -1,5 +1,5 @@
 import type { SampleStatus } from "@/generated/prisma/enums";
-import type { Role } from "./roles";
+import { holdsAny, type RoleSet } from "./capacity";
 import { parseConsultation, type ClientConsultation } from "./client-consultation";
 
 /**
@@ -45,15 +45,16 @@ export type HeldSample = {
  * Why `role` may not release this sample now — 409 when it is not held
  * (anymore), 403 when the hold is not this role's — or null.
  */
-export function releaseRefusal(role: Role, sample: HeldSample): { status: 403 | 409; error: string } | null {
+export function releaseRefusal(role: RoleSet, sample: HeldSample): { status: 403 | 409; error: string } | null {
   if (!sample.analysisBlocked || sample.status !== "RECU") return { status: 409, error: RELEASE_MESSAGES.notBlocked };
-  if (role === "ADMIN") return null;
-  if (role === "RECEPTIONNISTE" && sample.awaitingClientSince) return null;
+  // Lot 9: Grants over the request's casquettes.
+  if (holdsAny(role, ["ADMIN"])) return null;
+  if (holdsAny(role, ["RECEPTIONNISTE"]) && sample.awaitingClientSince) return null;
   return { status: 403, error: RELEASE_MESSAGES.adminOnly };
 }
 
 /** The screen's question: may this role act on this hold? */
-export function canRelease(role: Role, sample: HeldSample): boolean {
+export function canRelease(role: RoleSet, sample: HeldSample): boolean {
   return releaseRefusal(role, sample) === null;
 }
 

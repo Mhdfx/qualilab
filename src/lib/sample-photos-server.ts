@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./prisma";
 import { canSeeSamplePhotos, type LinePhotoSummary } from "./sample-photos";
-import type { Role } from "./roles";
+import type { RoleSet } from "./capacity";
 
 /**
  * The « Photos du prélèvement » of a série as the pages list them (lot 8,
@@ -21,7 +21,7 @@ const PHOTO_SUMMARY_SELECT = {
 } as const;
 
 /** Every photo of a série, line by line then slot (one query on the (serieId, lineNumber, slot) index). */
-export async function seriePhotosFor(role: Role, serieId: string, lineNumber?: number): Promise<LinePhotoSummary[]> {
+export async function seriePhotosFor(role: RoleSet, serieId: string, lineNumber?: number): Promise<LinePhotoSummary[]> {
   if (!canSeeSamplePhotos(role)) return [];
   const rows = await prisma.sampleLinePhoto.findMany({
     where: { serieId, ...(lineNumber === undefined ? {} : { lineNumber }) },

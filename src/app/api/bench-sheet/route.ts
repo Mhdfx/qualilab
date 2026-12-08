@@ -1,3 +1,4 @@
+import { narrowToEspace, restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -33,13 +34,17 @@ import { holderTakesOf } from "@/lib/take-over-server";
  * first. Every page carries the paper's quality cartouche (PG06/EN01).
  */
 export async function GET(request: Request) {
-  const session = await requireApiRole("PROGRAMMATEUR", "TECHNICIEN", "VALIDATEUR", "DIRECTION", "ADMIN");
-  if (session instanceof NextResponse) return session;
-  const isTechnician = session.role === "TECHNICIEN";
+  const admitted = await requireApiRole("PROGRAMMATEUR", "TECHNICIEN", "VALIDATEUR", "DIRECTION", "ADMIN");
+  if (admitted instanceof NextResponse) return admitted;
+  const url = new URL(request.url);
+  // Lot 9: a plain link declares its space with `?espace=` (the bench's
+  // « Feuille de paillasse »): it can only narrow the casquettes.
+  const session = { ...admitted, via: narrowToEspace(admitted.via, url.searchParams.get("espace")) };
+  const isTechnician = restrictedAs(session.via, "TECHNICIEN");
 
   // The day on the laboratory's clock, as the sheet prints it — never the
   // runtime's local midnight (stale tzdata dated the sheet the day before).
-  const requested = new URL(request.url).searchParams.get("date");
+  const requested = url.searchParams.get("date");
   const day = labDayBounds(requested, new Date());
   if (!day) {
     return NextResponse.json({ error: "Date invalide." }, { status: 400 });

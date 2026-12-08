@@ -1,4 +1,4 @@
-import type { Role } from "./roles";
+import { restrictedAs, type RoleSet } from "./capacity";
 
 /**
  * What each audience is allowed to see of a sample.
@@ -9,7 +9,7 @@ import type { Role } from "./roles";
  * API response. So the restriction lives here, in the query itself: the
  * préleveur's payload simply has no `controlCode`.
  *
- * Use `sampleSelectFor(session.role)` wherever samples are read.
+ * Use `sampleSelectFor(session.via)` wherever samples are read.
  */
 
 /** Fields every audience may see — the line as it was written on site. */
@@ -103,8 +103,10 @@ export const SAMPLE_BENCH_SELECT = {
   serie: { select: { ...SAMPLE_LAB_SELECT.serie.select, site: false } },
 } as const;
 
-export function sampleSelectFor(role: Role) {
-  return role === "PRELEVEUR" ? SAMPLE_FIELD_SELECT : SAMPLE_LAB_SELECT;
+export function sampleSelectFor(role: RoleSet) {
+  // Lot 9: a Restriction — the reduced select only when the préleveur's
+  // rules apply to the request (every admitting casquette restricted).
+  return restrictedAs(role, "PRELEVEUR") ? SAMPLE_FIELD_SELECT : SAMPLE_LAB_SELECT;
 }
 
 /**

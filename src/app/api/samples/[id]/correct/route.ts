@@ -36,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: CORRECTION_MESSAGES.reason }, { status: 400 });
   }
 
-  const outcome = await correctBeforeSend(id, { id: session.id, role: session.role, name: session.name }, reason);
+  const outcome = await correctBeforeSend(id, session, reason);
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
 
   return NextResponse.json({

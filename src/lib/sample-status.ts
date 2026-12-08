@@ -1,4 +1,6 @@
 import type { SampleStatus } from "@/generated/prisma/enums";
+import { holdsAny, type RoleSet } from "@/lib/capacity";
+import { OWN_RESULTS_MESSAGE } from "@/lib/result-authors";
 import type { Role } from "@/lib/roles";
 import { SAMPLE_STATUS_LABELS } from "@/lib/labels";
 
@@ -55,12 +57,12 @@ export const REPORT_REOPEN_ROLES = ["VALIDATEUR", "DIRECTION", "ADMIN"] as const
  */
 export const ANALYSIS_CANCEL_ROLES = ["VALIDATEUR", "DIRECTION", "ADMIN"] as const satisfies readonly Role[];
 
-export function signsTechnically(role: Role): boolean {
-  return (TECHNICAL_VALIDATION_ROLES as readonly Role[]).includes(role);
+export function signsTechnically(role: RoleSet): boolean {
+  return holdsAny(role, TECHNICAL_VALIDATION_ROLES);
 }
 
-export function signsAdministratively(role: Role): boolean {
-  return (ADMINISTRATIVE_VALIDATION_ROLES as readonly Role[]).includes(role);
+export function signsAdministratively(role: RoleSet): boolean {
+  return holdsAny(role, ADMINISTRATIVE_VALIDATION_ROLES);
 }
 
 type Transition = {
@@ -174,7 +176,7 @@ export type TransitionCheck =
 export function canTransition(
   from: SampleStatus,
   to: SampleStatus,
-  role: Role,
+  role: RoleSet,
   reason?: string | null
 ): TransitionCheck {
   const transition = TRANSITIONS.find((t) => t.from === from && t.to === to);
@@ -186,7 +188,8 @@ export function canTransition(
     };
   }
 
-  if (!transition.roles.includes(role)) {
+  // Lot 9: a Grant — any casquette admitting the request.
+  if (!holdsAny(role, transition.roles)) {
     return {
       ok: false,
       error: "Votre profil n'est pas autorisé à effectuer cette action.",
@@ -243,8 +246,18 @@ export const APPROVAL_LABELS: Record<ApprovalState, string> = {
 
 /** Guards the technical validation step (which is not a status change). */
 export function canValidateTechnically(
-  sample: { status: SampleStatus; validatedById: string | null },
-  role: Role
+  sample: {
+    status: SampleStatus;
+    validatedById: string | null;
+    /**
+     * Lot 9, ISO lock (b): the accounts that entered results on the sample
+     * (`resultAuthorIds`, result-authors-server.ts). Every server caller
+     * passes it with `signerId`.
+     */
+    resultAuthorIds?: readonly string[];
+  },
+  role: RoleSet,
+  signerId?: string
 ): TransitionCheck {
   if (!signsTechnically(role)) {
     return { ok: false, error: "Votre profil n'est pas autorisé à valider." };
@@ -257,6 +270,12 @@ export function canValidateTechnically(
   }
   if (sample.validatedById) {
     return { ok: false, error: "La validation technique est déjà enregistrée." };
+  }
+  // ISO lock (b), every casquette ADMIN included: never the technical
+  // validation of results one entered. A state of this sample (409), not
+  // of the role.
+  if (signerId && sample.resultAuthorIds?.includes(signerId)) {
+    return { ok: false, error: OWN_RESULTS_MESSAGE };
   }
   return { ok: true };
 }
@@ -293,7 +312,7 @@ export function amendmentIssueRefusal(sample: {
  */
 export function canApprove(
   sample: { status: SampleStatus; validatedById: string | null },
-  role: Role,
+  role: RoleSet,
   approverId?: string
 ): TransitionCheck {
   if (!signsAdministratively(role)) {
@@ -350,6 +369,11 @@ export type ValidationControls = {
   approvalLockedToOther: boolean;
   /** Step 2 is due and this role never signs it. */
   approvalNotMine: boolean;
+  /**
+   * Lot 9, ISO lock (b): step 1 is due, this person signs it, but entered
+   * results on the sample — « Valider techniquement » is not offered.
+   */
+  ownResults: boolean;
 };
 
 /**
@@ -359,16 +383,19 @@ export type ValidationControls = {
  */
 export function validationControls(
   state: ApprovalState,
-  role: Role,
-  signer: { validatedById: string | null; userId: string }
+  role: RoleSet,
+  signer: { validatedById: string | null; userId: string; resultAuthorIds?: readonly string[] }
 ): ValidationControls {
   const signedStepOne = signer.validatedById !== null && signer.validatedById === signer.userId;
   const awaitingApproval = state === "AWAITING_ADMIN";
+  const ownResults =
+    state === "AWAITING_TECHNICAL" && signsTechnically(role) && (signer.resultAuthorIds?.includes(signer.userId) ?? false);
   return {
-    validate: state === "AWAITING_TECHNICAL" && signsTechnically(role),
+    validate: state === "AWAITING_TECHNICAL" && signsTechnically(role) && !ownResults,
     approve: awaitingApproval && signsAdministratively(role) && !signedStepOne,
     reject: state !== "APPROVED" && signsTechnically(role),
     approvalLockedToOther: awaitingApproval && signsAdministratively(role) && signedStepOne,
     approvalNotMine: awaitingApproval && !signsAdministratively(role),
+    ownResults,
   };
 }

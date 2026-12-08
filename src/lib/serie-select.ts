@@ -1,4 +1,4 @@
-import type { Role } from "./roles";
+import { restrictedAs, type RoleSet } from "./capacity";
 import type { SerieProgress, SerieStatus } from "./series";
 import { serieProgress } from "./series";
 
@@ -122,8 +122,9 @@ export const SERIE_LAB_SELECT = {
   },
 } as const;
 
-export function serieSelectFor(role: Role) {
-  return role === "PRELEVEUR" ? SERIE_FIELD_SELECT : SERIE_LAB_SELECT;
+export function serieSelectFor(role: RoleSet) {
+  // Lot 9: a Restriction (see `sampleSelectFor`).
+  return restrictedAs(role, "PRELEVEUR") ? SERIE_FIELD_SELECT : SERIE_LAB_SELECT;
 }
 
 type Numeric = { toString(): string } | number | null | undefined;

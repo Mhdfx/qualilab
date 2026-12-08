@@ -27,7 +27,7 @@ export default async function VisitePage({
       select: SERIE_FIELD_SELECT,
     }),
     prisma.serie.count({ where: { id, signedProtocolData: { not: null } } }),
-    seriePhotosFor(session.role, id),
+    seriePhotosFor(session.via, id),
   ]);
   if (!serie || serie.createdBy.id !== session.id) notFound();
 

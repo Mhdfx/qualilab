@@ -1,3 +1,4 @@
+import { espaceInit, type Espace } from "@/lib/capacity";
 import { linePhotosHref, type LinePhotoSummary } from "./sample-photos";
 
 /**
@@ -29,13 +30,16 @@ export const PHOTO_NEVER_ACCEPTED_HINT = "Cette photo ne sera jamais acceptée :
 export async function uploadLinePhoto(
   serieId: string,
   lineNumber: number,
-  photo: { full: Blob; thumb: Blob }
+  photo: { full: Blob; thumb: Blob },
+  /** Lot 9: the space the screen works in (the préleveur's keeps his own-visit rules). */
+  espace?: Espace
 ): Promise<UploadResult> {
   const body = new FormData();
   body.append("file", photo.full, "photo.jpg");
   body.append("thumb", photo.thumb, "vignette.jpg");
+  const init: RequestInit = { method: "POST", body };
   try {
-    const response = await fetch(linePhotosHref(serieId, lineNumber), { method: "POST", body });
+    const response = await fetch(linePhotosHref(serieId, lineNumber), espace ? espaceInit(espace, init) : init);
     const data = (await response.json().catch(() => null)) as (LinePhotoSummary & { error?: string }) | null;
     if (!response.ok || !data) {
       return {

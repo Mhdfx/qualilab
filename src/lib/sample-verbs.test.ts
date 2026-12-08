@@ -44,6 +44,9 @@ const TABLE: Record<Role, Record<SampleStatus, Cell>> = {
   COMPTABLE: row("-", "-", "-", "-", "-"),
   CLIENT: row("-", "-", "-", "-", "-"),
   MAGASINIER: row("-", "-", "-", "-", "-"),
+  // Lot 9: the two new casquettes correct nothing.
+  ACHATS: row("-", "-", "-", "-", "-"),
+  QUALITE: row("-", "-", "-", "-", "-"),
 };
 
 /** The five correctable steps; nothing once approved, sent or cancelled. */
@@ -208,13 +211,13 @@ describe("PATCH /api/samples/[id]/intake applies these rules (F8, C5) — read f
 
   it("admits the responsable des paramètres in its guard; refuses with correctionRights (403) before the body is read", () => {
     expect(patch).toMatch(/requireApiRole\("RECEPTIONNISTE", "VALIDATEUR", "DIRECTION", "PROGRAMMATEUR", "ADMIN"\)/);
-    const rights = at(patch, "const rights = correctionRights(session.role, sample.status);");
-    expect(patch.slice(rights)).toMatch(/^const rights = correctionRights\(session\.role, sample\.status\);\s*if \(!rights\.identification && !rights\.analyses\) \{\s*const refusal = correctionRefusal\([^\n]*\n\s*return NextResponse\.json\(\{ error: refusal \}, \{ status: 403 \}\);/);
+    const rights = at(patch, "const rights = correctionRights(session.via, sample.status);");
+    expect(patch.slice(rights)).toMatch(/^const rights = correctionRights\(session\.via, sample\.status\);\s*if \(!rights\.identification && !rights\.analyses\) \{\s*const refusal = correctionRefusal\([^\n]*\n\s*return NextResponse\.json\(\{ error: refusal \}, \{ status: 403 \}\);/);
     expect(rights).toBeLessThan(at(patch, "await request.json()"));
   });
 
   it("refuses field by field — correctionRefusal on what the body actually changes — before any write", () => {
-    const refusal = at(patch, "const refusal = correctionRefusal(session.role, sample.status, correctionTouches(body, checked.value));");
+    const refusal = at(patch, "const refusal = correctionRefusal(session.via, sample.status, correctionTouches(body, checked.value));");
     expect(refusal).toBeGreaterThan(at(patch, "const checked = validateIntake(body, current);"));
     expect(refusal).toBeLessThan(at(patch, "prisma.$transaction("));
     expect(patch.slice(refusal)).toMatch(/^[^\n]*\n\s*if \(refusal\) return NextResponse\.json\(\{ error: refusal \}, \{ status: 403 \}\);/);

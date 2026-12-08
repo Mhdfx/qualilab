@@ -1,3 +1,4 @@
+import { auditRoles } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import type { CancelReason } from "@/generated/prisma/enums";
 import { requireApiRole } from "@/lib/auth";
@@ -61,7 +62,7 @@ export async function POST(
   const reportRefusal = cancelRefusalForReport(sample.report);
   if (reportRefusal) return NextResponse.json({ error: reportRefusal }, { status: 409 });
 
-  const transition = canTransition(sample.status, "ANNULE", session.role);
+  const transition = canTransition(sample.status, "ANNULE", session.via);
   // A refusal for the role is a 403, one for the state a 409 (audit 06/12).
   if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: transition.forbidden ? 403 : 409 });
 
@@ -120,7 +121,7 @@ export async function POST(
         reason,
         note: note || null,
         // Who cancels is no longer the admin alone (16/10, Q13).
-        role: session.role,
+        ...auditRoles(session.via),
         // What stays with the accountant and the client (D1).
         billedOn: heldInvoice ? { invoiceId: heldInvoice.invoiceId, number: heldInvoiceLabel(heldInvoice) } : undefined,
         alertsSentAt: sample.alertsSentAt ?? undefined,

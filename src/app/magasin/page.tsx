@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { requireRole } from "@/lib/auth";
 import Link from "@/components/ui/AppLink";
 import {
@@ -102,7 +103,7 @@ export default async function MagasinPage() {
         subtitle="Suivez le stock du laboratoire, les fournisseurs et leurs échéances de paiement."
       />
 
-      <StockValueNotice outliers={totals.outliers} stockHref="/magasin/stock" canCorrect={session.role === "ADMIN"} />
+      <StockValueNotice outliers={totals.outliers} stockHref="/magasin/stock" canCorrect={holdsAny(session.via, ["ADMIN"])} />
 
       <section aria-label="Indicateurs" className="mb-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

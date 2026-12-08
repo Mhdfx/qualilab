@@ -72,7 +72,7 @@ describe("Perf 3 — the database reads", () => {
     expect(page).toContain("new Set(regulations.map((r) => r.id))");
     // The panel's own rule (`ValidationPanel`): the same phase and controls.
     expect(page).toContain('const signable = phase === "AT_VALIDATION" || phase === "APPROVED";');
-    expect(page).toContain("validationControls(state, session.role, { validatedById: sample.validatedById, userId: session.id })");
+    expect(page).toMatch(/validationControls\(state, session\.via, \{\s*validatedById: sample\.validatedById,\s*userId: session\.id,/);
     expect(read("../components/validation/ValidationPanel.tsx")).toContain(
       'const signable = phase === "AT_VALIDATION" || phase === "APPROVED";'
     );

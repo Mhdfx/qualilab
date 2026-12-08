@@ -11,7 +11,16 @@ import {
   landingPath,
   passwordChangeBlocks,
 } from "@/lib/password-change";
-import { getDashboardPath, isRole, roleAllowed, type Role } from "@/lib/roles";
+import { ESPACE_HEADER, narrowToEspace } from "@/lib/capacity";
+import { principalRoleFor, sessionRolesOf } from "@/lib/casquettes";
+import { effectivePrivileges, type Privilege } from "@/lib/privileges";
+import {
+  admittedBy,
+  getDashboardPath,
+  isRole,
+  roleAllowed,
+  type Role,
+} from "@/lib/roles";
 import { carriesSessionCookie } from "@/lib/session-idle";
 import { revokedLoginHref } from "@/lib/session-revocation";
 import { revokedSessionCause } from "@/lib/session-revocation-server";
@@ -29,7 +38,23 @@ export type SessionUser = {
   sessionId: string;
   username: string;
   name: string;
+  /**
+   * The principal casquette (`User.role`, ROLES-MULTI-CASQUETTES.md §1.3):
+   * display and legacy only — never an access decision (role-reads.test.ts).
+   */
   role: Role;
+  /** Lot 9 — every casquette the account holds (`UserRole` rows, else `LEGACY_CASQUETTES[role]`). */
+  roles: readonly Role[];
+  /**
+   * Lot 9 — the casquettes through which THIS request was admitted
+   * (`roles ∩ guard list`, narrowed to the space the screen declared). Every
+   * access decision of a page or route reads `via`. Outside a guard: `roles`.
+   */
+  via: readonly Role[];
+  /** Lot 9 — « Accueil principal après connexion »: always one of `roles`. */
+  homeRole: Role;
+  /** Lot 9 — the 4 transverse privileges the account holds (privileges.ts). */
+  privileges: ReadonlySet<Privilege>;
   /**
    * « Mot de passe à changer » (Q81, RETOUR-LABO-19-10.md H1): the
    * administrator created the account or reset its password. Until the person
@@ -59,11 +84,31 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     banned?: boolean | null;
     banExpires?: Date | string | null;
     mustChangePassword?: boolean | null;
+    homeRole?: string | null;
+    privPrices?: boolean | null;
+    privClientRecords?: boolean | null;
+    privReportSend?: boolean | null;
+    privExports?: boolean | null;
   };
   if (!isRole(user.role)) return null;
   // A disabled account is out at once, even should a session have survived
   // the ban (PATCH /api/admin/users/[id] deletes them; this is the backstop).
   if (isBanActive(user.banned, user.banExpires)) return null;
+
+  // Lot 9: the casquettes — one indexed query (`@@unique([userId, role])`),
+  // once per render thanks to `cache`.
+  // Imported on demand: the modules that import this one for its types or
+  // guards (and their tests) do not open a database client.
+  const { prisma } = await import("@/lib/prisma");
+  const rows = await prisma.userRole.findMany({ where: { userId: user.id }, select: { role: true } });
+  const roles = sessionRolesOf(user.role, rows.map((row) => row.role));
+  if (!roles) return null;
+  const homeRole =
+    isRole(user.homeRole) && roles.includes(user.homeRole)
+      ? user.homeRole
+      : roles.includes(user.role)
+        ? user.role
+        : principalRoleFor(roles, null);
 
   return {
     id: user.id,
@@ -71,11 +116,33 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     username: user.username ?? "",
     name: user.name ?? "",
     role: user.role,
-    // Read with the session, in the same query (a Better Auth additional
-    // field, auth-server.ts): never stale, never an extra round trip.
+    roles,
+    via: roles,
+    homeRole,
+    // Read with the session, in the same query (Better Auth additional
+    // fields, auth-server.ts): never stale, never an extra round trip.
+    privileges: effectivePrivileges(roles, user),
     mustChangePassword: user.mustChangePassword === true,
   };
 });
+
+/**
+ * The space the request declared (`x-qualilab-espace`), read by the guards
+ * to narrow `via` (`narrowToEspace`: only ever narrows). Outside a request
+ * (a test, a script) there is none.
+ */
+async function declaredEspace(): Promise<string | null> {
+  try {
+    return (await headers()).get(ESPACE_HEADER);
+  } catch {
+    return null;
+  }
+}
+
+/** The session as a guard admitting it through `allowed` hands it on (`via`). */
+async function admitted(session: SessionUser, allowed: readonly Role[]): Promise<SessionUser> {
+  return { ...session, via: narrowToEspace(admittedBy(session.roles, allowed), await declaredEspace()) };
+}
 
 /**
  * Where a page sends a request without a session. The session cookie still
@@ -129,13 +196,13 @@ const PASSWORD_CHANGE_SCREEN: GuardScope = { allowsPasswordChange: true };
 async function guardPage(allowed: readonly Role[], scope: GuardScope): Promise<SessionUser> {
   const session = await getSession();
   if (!session) redirect(await signedOutPath());
-  if (passwordChangeBlocks(session, scope)) redirect(accountPath(session.role));
-  if (!roleAllowed(session.role, allowed)) {
+  if (passwordChangeBlocks(session, scope)) redirect(accountPath(session.roles));
+  if (!roleAllowed(session.roles, allowed)) {
     // Their own dashboard — or their « Mon compte » while the password must
     // be changed (`landingPath`), so a wrong role never costs a second hop.
     redirect(landingPath(session));
   }
-  return session;
+  return admitted(session, allowed);
 }
 
 /** The one API guard behind `requireApiRole` and `passwordChangeGuards.requireApiRole`. */
@@ -147,10 +214,10 @@ async function guardApi(allowed: readonly Role[], scope: GuardScope): Promise<Se
   if (passwordChangeBlocks(session, scope)) {
     return NextResponse.json({ error: PASSWORD_CHANGE_API_ERROR }, { status: 403 });
   }
-  if (!roleAllowed(session.role, allowed)) {
+  if (!roleAllowed(session.roles, allowed)) {
     return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
   }
-  return session;
+  return admitted(session, allowed);
 }
 
 /**

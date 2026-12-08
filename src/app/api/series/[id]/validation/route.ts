@@ -43,7 +43,7 @@ export async function GET(
   const { id } = await params;
   const action = readSerieValidationAction(new URL(request.url).searchParams.get("action"));
   if (!action) return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
-  const refusal = serieActionRefusal(action, session.role);
+  const refusal = serieActionRefusal(action, session.via);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
   const serie = await serieHeader(id);
@@ -73,7 +73,7 @@ export async function POST(
   const input = readSerieValidationRequest(body);
   if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
   const { action, samples } = input.value;
-  const refusal = serieActionRefusal(action, session.role);
+  const refusal = serieActionRefusal(action, session.via);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   // « Valider » or « Valider et envoyer »: read before anything is written;
   // a technical validation never sends anything.

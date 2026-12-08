@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { requireRole } from "@/lib/auth";
 import { Building2, FlaskConical, Send, FileText } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -65,7 +66,7 @@ export default async function CommercialPage() {
   // /recherche. The invoice list is the comptabilité's and the admin's: the
   // gestionnaire reads the figure without a list to open.
   const invoicesHref =
-    session.role === "ADMIN" ? invoiceTileHref("/admin/factures", { state: "EMISES", kind: "FACTURE" }) : undefined;
+    holdsAny(session.via, ["ADMIN"]) ? invoiceTileHref("/admin/factures", { state: "EMISES", kind: "FACTURE" }) : undefined;
 
   return (
     <div>

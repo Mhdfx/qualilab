@@ -71,7 +71,7 @@ const guards: Guard[] = files.flatMap((file) => {
   const calls = [
     ...file.source.matchAll(/require(?:Api)?Role\(([^)]*)\)/g),
     // A page's metadata decides with the same list as its guard.
-    ...file.source.matchAll(/roleAllowed\(session\.role,\s*\[([^\]]*)\]\)/g),
+    ...file.source.matchAll(/roleAllowed\(session\.(?:roles|via),\s*\[([^\]]*)\]\)/g),
   ];
   return calls.map((match) => ({ at: `${file.rel} ${where(match.index)}`, roles: rolesOf(match[1], file.source) }));
 });
@@ -276,11 +276,11 @@ describe("the approval route lets the Direction sign step 2 — under the same r
   const route = readFileSync(fileURLToPath(new URL("./validation-server.ts", import.meta.url)), "utf8");
 
   it("decides the approval with canApprove and the signer's own id (two different people)", () => {
-    expect(route).toMatch(/canApprove\(sample, session\.role, session\.id\)/);
+    expect(route).toMatch(/canApprove\(sample, via, session\.id\)/);
   });
 
   it("answers 409 to a signatory of step 2 the state refuses, 403 to any other role", () => {
-    expect(route).toMatch(/status: signsAdministratively\(session\.role\) \? 409 : 403/);
+    expect(route).toMatch(/status: signsAdministratively\(via\) \? 409 : 403/);
     expect(route).not.toMatch(/session\.role === "ADMIN"/);
   });
 
@@ -380,7 +380,7 @@ describe("the decisions behind the screens, for the Direction", () => {
     }
     for (const role of VALIDATION_PAGE_ROLES) expect(sampleLinkFor(role, "s1")?.href, role).toBe("/validation/s1");
     const recherche = files.find((file) => file.rel === "recherche/page.tsx");
-    expect(recherche?.source).toMatch(/const linkOf = \(id: string, serieId: string \| null\) => sampleLinkFor\(session\.role, id, serieId\)/);
+    expect(recherche?.source).toMatch(/const linkOf = \(id: string, serieId: string \| null\) => sampleLinkFor\(session\.via, id, serieId\)/);
     expect(recherche?.source).toMatch(/const open = linkOf\(row\.id, row\.serieId\);/);
     expect(recherche?.source).toMatch(/href=\{open\.href\}/);
   });

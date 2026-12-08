@@ -1,4 +1,4 @@
-import { getDashboardPath, PORTAL_ROLE, type Role } from "./roles";
+import { getDashboardPath, PORTAL_ROLE, rolesOf, type Role, type RoleSet } from "./roles";
 
 /**
  * « Mot de passe à changer » (Q81 of 19/10, RETOUR-LABO-19-10.md H1): an
@@ -57,18 +57,32 @@ export function passwordChangeNext(answer: { redirectTo?: unknown; stillRequired
 /** Why the flag was set — the journal's `reason`. */
 export type PasswordChangeCause = "CREATED" | "RESET";
 
-/** The « Mon compte » page of a role: the portal's own for a client's account. */
-export function accountPath(role: Role): string {
-  return role === PORTAL_ROLE ? "/portail/compte" : "/compte";
+/**
+ * The « Mon compte » page of an account: the portal's own for a client's
+ * account (lot 9: the portal is exclusive, so « is portal » = its
+ * casquettes are exactly [CLIENT]).
+ */
+export function accountPath(roles: RoleSet): string {
+  const held = rolesOf(roles);
+  return held.length === 1 && held[0] === PORTAL_ROLE ? "/portail/compte" : "/compte";
 }
 
 /**
  * Where a signed-in account lands (« / », /login, after the forced change):
- * its « Mon compte » while its password must be changed, its dashboard
- * otherwise.
+ * its « Mon compte » while its password must be changed, the home of its
+ * « Accueil principal » otherwise (lot 9: `homeRole`, one of its
+ * casquettes; an account read before lot 9 lands on its role's home).
  */
-export function landingPath(account: { role: Role; mustChangePassword: boolean }): string {
-  return account.mustChangePassword ? accountPath(account.role) : getDashboardPath(account.role);
+export function landingPath(account: {
+  role: Role;
+  roles?: readonly Role[];
+  homeRole?: Role;
+  mustChangePassword: boolean;
+}): string {
+  const roles = account.roles ?? [account.role];
+  return account.mustChangePassword
+    ? accountPath(roles)
+    : getDashboardPath(account.homeRole ?? account.role);
 }
 
 /**

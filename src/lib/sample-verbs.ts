@@ -1,4 +1,5 @@
 import type { SampleStatus } from "@/generated/prisma/enums";
+import { holdsAny, rolesOf, type RoleSet } from "./capacity";
 import type { Role } from "./roles";
 import { CORRECTABLE_STATUSES, canTransition } from "./sample-status";
 
@@ -48,7 +49,19 @@ export type CorrectionRights = {
  * Nothing once approved, sent or cancelled (`CORRECTABLE_STATUSES`). The
  * intake route decides with this, field by field (`correctionRefusal`).
  */
-export function correctionRights(role: Role, status: SampleStatus): CorrectionRights {
+export function correctionRights(role: RoleSet, status: SampleStatus): CorrectionRights {
+  // Lot 9: a Grant — the OR of each casquette's rights, field by field.
+  const rights = { identification: false, analyses: false };
+  for (const one of rolesOf(role)) {
+    const own = correctionRightsOf(one, status);
+    rights.identification ||= own.identification;
+    rights.analyses ||= own.analyses;
+  }
+  return rights;
+}
+
+/** The rights of one casquette (the rule of before lot 9). */
+function correctionRightsOf(role: Role, status: SampleStatus): CorrectionRights {
   if (!CORRECTABLE_STATUSES.includes(status)) return { identification: false, analyses: false };
   const identification = (FICHE_CORRECTION_ROLES as readonly Role[]).includes(role);
   let analyses = false;
@@ -75,13 +88,13 @@ export const CORRECTION_MESSAGES = {
  * (`correctionTouches` in intake-input.ts).
  */
 export function correctionRefusal(
-  role: Role,
+  role: RoleSet,
   status: SampleStatus,
   touches: { identification: boolean; analyses: boolean }
 ): string | null {
   const rights = correctionRights(role, status);
   if (touches.analyses && !rights.analyses) {
-    return role === "PROGRAMMATEUR" ? CORRECTION_MESSAGES.analysesOnProgramme : CORRECTION_MESSAGES.analysesReserved;
+    return holdsAny(role, ["PROGRAMMATEUR"]) ? CORRECTION_MESSAGES.analysesOnProgramme : CORRECTION_MESSAGES.analysesReserved;
   }
   if (touches.identification && !rights.identification) return CORRECTION_MESSAGES.identificationReserved;
   return null;
@@ -136,8 +149,8 @@ export function correctionLabel(rights: CorrectionRights): string {
  */
 export const VALIDATION_PAGE_ROLES = ["VALIDATEUR", "DIRECTION", "ADMIN"] as const satisfies readonly Role[];
 
-export function opensValidationPage(role: Role): boolean {
-  return (VALIDATION_PAGE_ROLES as readonly Role[]).includes(role);
+export function opensValidationPage(role: RoleSet): boolean {
+  return holdsAny(role, VALIDATION_PAGE_ROLES);
 }
 
 /** Where /recherche opens one sample for one person, and what the link says to a screen reader. */
@@ -153,12 +166,13 @@ export type SampleLink = { href: string; label: string };
  *   - the réception: the sample's série, `/reception/series/[serieId]`.
  * The administrator opens the validation page, as before.
  */
-export function sampleLinkFor(role: Role, id: string, serieId?: string | null): SampleLink | null {
+export function sampleLinkFor(role: RoleSet, id: string, serieId?: string | null): SampleLink | null {
+  // Lot 9: Grants, the same priority over the set (validation > programme > réception).
   if (opensValidationPage(role)) return { href: `/validation/${id}`, label: "ouvrir la fiche de validation" };
-  if (role === "PROGRAMMATEUR") return { href: `/programmation/${id}`, label: "ouvrir la fiche de programme" };
+  if (holdsAny(role, ["PROGRAMMATEUR"])) return { href: `/programmation/${id}`, label: "ouvrir la fiche de programme" };
   // Audit 06/12: the réception opens the sample's série (guard RECEPTIONNISTE
   // + ADMIN) — the way to a série past the queue's first page.
-  if (role === "RECEPTIONNISTE" && serieId) return { href: `/reception/series/${serieId}`, label: "ouvrir la série" };
+  if (holdsAny(role, ["RECEPTIONNISTE"]) && serieId) return { href: `/reception/series/${serieId}`, label: "ouvrir la série" };
   return null;
 }
 
@@ -168,13 +182,13 @@ export function sampleLinkFor(role: Role, id: string, serieId?: string | null): 
  * importing the client-side `SampleVerbs` module — calling a function of a
  * "use client" module from the server throws at runtime, not at build time.
  */
-export function verbsFor(sample: { status: SampleStatus; hasReport?: boolean }, role: Role) {
+export function verbsFor(sample: { status: SampleStatus; hasReport?: boolean }, role: RoleSet) {
   // « Corriger la fiche » in two halves (16/10, Q128): `correct` is the
   // identification, `correctAnalyses` the analyses, product type and units.
   const rights = correctionRights(role, sample.status);
   // A sample whose report was issued (reopened for amendment) is corrected by
   // the amendment, never cancelled — the cancel route refuses it too.
   const cancel = canTransition(sample.status, "ANNULE", role).ok && !sample.hasReport;
-  const reactivate = sample.status === "ANNULE" && role === "ADMIN";
+  const reactivate = sample.status === "ANNULE" && holdsAny(role, ["ADMIN"]);
   return { correct: rights.identification, correctAnalyses: rights.analyses, cancel, reactivate };
 }

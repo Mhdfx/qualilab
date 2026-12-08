@@ -122,7 +122,7 @@ describe("portal isolation (PORTAIL.md §3)", () => {
 
   it("decides every guard through roleAllowed, so an empty guard never admits CLIENT (auth.ts)", () => {
     const source = readFileSync(fileURLToPath(new URL("./auth.ts", import.meta.url)), "utf8");
-    expect(source.match(/roleAllowed\(session\.role, allowed\)/g)?.length).toBe(2);
+    expect(source.match(/roleAllowed\(session\.roles, allowed\)/g)?.length).toBe(2);
     expect(source).not.toMatch(/allowed\.length > 0 &&/);
     expect(source).toMatch(/isBanActive\(/);
   });

@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { ResultWorkStatus, SampleStatus } from "@/generated/prisma/enums";
-import type { Role } from "./roles";
+import { actorVia, holdsAny, restrictedAs, type ActorLike, type RoleSet } from "./capacity";
 import { BLIND_BENCH_SCREENS, COLLEAGUE_SAMPLES_HIDDEN } from "./lab-proposals";
 
 /**
@@ -119,8 +119,9 @@ export function colleagueSampleHidden(
 }
 
 /** Does a technician's bench list « Pris par un collègue »? Not while J7 hides those samples. */
-export function colleaguesListed(role: Role, hidden: boolean = COLLEAGUE_SAMPLES_HIDDEN): boolean {
-  return role === "TECHNICIEN" && !hidden;
+export function colleaguesListed(role: RoleSet, hidden: boolean = COLLEAGUE_SAMPLES_HIDDEN): boolean {
+  // Lot 9: a Restriction (capacity.ts) — the technician's rule.
+  return restrictedAs(role, "TECHNICIEN") && !hidden;
 }
 
 /**
@@ -164,8 +165,8 @@ export const TAKEN_WHERE = {
  * What « Mes analyses », the bench tiles, the bench sheet, search and the
  * list API narrow a technician to.
  */
-export function benchWhereFor(session: { id: string; role: Role }): Prisma.SampleWhereInput {
-  if (session.role !== "TECHNICIEN") return {};
+export function benchWhereFor(session: ActorLike): Prisma.SampleWhereInput {
+  if (!restrictedAs(actorVia(session), "TECHNICIEN")) return {};
   return {
     OR: [{ technicianId: session.id }, { parameters: { some: { technicianId: session.id } } }],
   };
@@ -177,8 +178,11 @@ export function benchWhereFor(session: { id: string; role: Role }): Prisma.Sampl
  * neither the client nor the site, like the bench sheet (C1); every other
  * role still reads them. `enabled` is the switch, passed by the tests.
  */
-export function benchHidesClient(role: Role, enabled: boolean = BLIND_BENCH_SCREENS): boolean {
-  return enabled && role === "TECHNICIEN";
+export function benchHidesClient(role: RoleSet, enabled: boolean = BLIND_BENCH_SCREENS): boolean {
+  // Lot 9: a Restriction — blind when every admitting casquette is a
+  // restricted one and TECHNICIEN is among them; the bench routes narrow
+  // the request to TECHNICIEN first (`benchActor`), so there it is always blind.
+  return enabled && restrictedAs(role, "TECHNICIEN");
 }
 
 /**
@@ -193,12 +197,13 @@ export function benchHidesClient(role: Role, enabled: boolean = BLIND_BENCH_SCRE
  * searched by the technician (fails closed).
  */
 export function benchSearchScope(
-  session: { id: string; role: Role },
+  session: ActorLike,
   q: string | null,
   enabled: boolean = BLIND_BENCH_SCREENS
 ): Prisma.SampleWhereInput | undefined {
-  if (session.role !== "TECHNICIEN") return undefined;
-  if (!q || !benchHidesClient(session.role, enabled)) return benchWhereFor(session);
+  const via = actorVia(session);
+  if (!restrictedAs(via, "TECHNICIEN")) return undefined;
+  if (!q || !benchHidesClient(via, enabled)) return benchWhereFor(session);
   return {
     AND: [
       benchWhereFor(session),
@@ -217,7 +222,7 @@ export function benchSearchScope(
 }
 
 /** The held filter with the statuses that belong on the bench. */
-export function benchQueueWhereFor(session: { id: string; role: Role }): Prisma.SampleWhereInput {
+export function benchQueueWhereFor(session: ActorLike): Prisma.SampleWhereInput {
   return { ...benchWhereFor(session), status: { in: [...BENCH_STATUSES] } };
 }
 
@@ -225,10 +230,10 @@ export function benchQueueWhereFor(session: { id: string; role: Role }): Prisma.
  * The taken bench samples that are not the viewer's — « Pris par un
  * collègue » for a technician (read-only), every taken one for the admin.
  */
-export function takenByOthersWhere(session: { id: string; role: Role }): Prisma.SampleWhereInput {
+export function takenByOthersWhere(session: ActorLike): Prisma.SampleWhereInput {
   return {
     status: { in: [...BENCH_STATUSES] },
-    AND: [TAKEN_WHERE, ...(session.role === "TECHNICIEN" ? notMine(session.id) : [])],
+    AND: [TAKEN_WHERE, ...(restrictedAs(actorVia(session), "TECHNICIEN") ? notMine(session.id) : [])],
   };
 }
 
@@ -349,10 +354,12 @@ export function takeRefusal(
  * its author (D-09). The holder never frees a sample once a reading is typed.
  */
 export function adminReleasesTypedSample(
-  role: Role,
+  role: RoleSet,
   colleaguesHidden: boolean = COLLEAGUE_SAMPLES_HIDDEN
 ): boolean {
-  return colleaguesHidden && role === "ADMIN";
+  // Lot 9: a Grant. On the bench routes a holder of TECHNICIEN is narrowed
+  // to it (`benchActor`): TECHNICIEN + ADMIN has no supervision there.
+  return colleaguesHidden && holdsAny(role, ["ADMIN"]);
 }
 
 /**
@@ -364,19 +371,20 @@ export function adminReleasesTypedSample(
 export function untakeRefusal(
   state: TakeState | null,
   typedResults: number,
-  session: { id: string; role: Role },
+  session: ActorLike,
   colleaguesHidden: boolean = COLLEAGUE_SAMPLES_HIDDEN
 ): Refusal | null {
+  const via = actorVia(session);
   if (!state) return { status: 404, error: TAKE_MESSAGES.notFound };
   if (state.technicianId === null && !state.heldByParameter) return { status: 409, error: TAKE_MESSAGES.notTaken };
-  if (session.role !== "ADMIN" && state.technicianId !== session.id) {
+  if (!holdsAny(via, ["ADMIN"]) && state.technicianId !== session.id) {
     return {
       status: 403,
       error: TAKE_MESSAGES.notYours(colleagueNamed(state.holderName, "le technicien qui l'a pris", colleaguesHidden)),
     };
   }
   if (!BENCH_STATUSES.includes(state.status)) return { status: 409, error: TAKE_MESSAGES.offBench };
-  if (typedResults > 0 && !adminReleasesTypedSample(session.role, colleaguesHidden)) {
+  if (typedResults > 0 && !adminReleasesTypedSample(via, colleaguesHidden)) {
     return { status: 409, error: colleaguesHidden ? TAKE_MESSAGES.typedAdminOnly : TAKE_MESSAGES.typed };
   }
   return null;

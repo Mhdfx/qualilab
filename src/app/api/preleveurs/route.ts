@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
+import { holdsRoleWhere } from "@/lib/habilitations-server";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -12,7 +13,8 @@ export async function GET() {
   if (session instanceof NextResponse) return session;
 
   const users = await prisma.user.findMany({
-    where: { role: "PRELEVEUR", banned: { not: true } },
+    // Lot 9: every active account holding the PRELEVEUR casquette.
+    where: { AND: [holdsRoleWhere("PRELEVEUR"), { banned: { not: true } }] },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

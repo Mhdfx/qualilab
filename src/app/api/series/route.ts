@@ -1,3 +1,4 @@
+import { restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import type { Prisma, SampleStatus } from "@/generated/prisma/client";
 import { requireApiRole } from "@/lib/auth";
@@ -76,7 +77,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Statut inconnu." }, { status: 400 });
   }
   const status = rawStatus as SerieStatus | null;
-  const mine = params.get("mine") === "1" || session.role === "PRELEVEUR";
+  const mine = params.get("mine") === "1" || restrictedAs(session.via, "PRELEVEUR");
 
   const where: Prisma.SerieWhereInput = {
     ...(mine ? { createdById: session.id } : {}),
@@ -96,7 +97,7 @@ export async function GET(request: Request) {
   const { take, cursor, skip } = pageParams(request);
   const rows = await prisma.serie.findMany({
     where,
-    select: serieSelectFor(session.role),
+    select: serieSelectFor(session.via),
     orderBy: { createdAt: "desc" },
     take: take + 1,
     cursor,
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
 
   const requested = (body as { kind?: unknown } | null)?.kind;
   const kind =
-    session.role === "PRELEVEUR" ? "VISITE" : requested === "DEPOT" ? "DEPOT" : "VISITE";
+    restrictedAs(session.via, "PRELEVEUR") ? "VISITE" : requested === "DEPOT" ? "DEPOT" : "VISITE";
 
   // The whole catalogue of natures (16 rows): the line's nature is deduced
   // from its type × the ticked family (RETOUR-LABO-06-10.md §5, V3). A
@@ -280,7 +281,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const created = await createSerie(checked.value, { id: session.id, role: session.role });
+    const created = await createSerie(checked.value, session);
     // A deposit sample destroyed or rejected at the counter is told to the client (Q35, I9).
     if (created.kind === "DEPOT") {
       await notifyDestroyed(
@@ -290,7 +291,7 @@ export async function POST(request: Request) {
     }
     const serie = await prisma.serie.findUniqueOrThrow({
       where: { id: created.id },
-      select: serieSelectFor(session.role),
+      select: serieSelectFor(session.via),
     });
     if (created.kind === "DEPOT") {
       // Each deposit sample is received at its creation: its own entry, with

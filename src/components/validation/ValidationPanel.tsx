@@ -26,6 +26,7 @@ import {
   type ValidationControls,
 } from "@/lib/sample-status";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { OWN_RESULTS_MESSAGE } from "@/lib/result-authors";
 import { validationBody, type ValidationAction } from "@/lib/report-actions";
 import {
   accreditationLogoHint,
@@ -44,11 +45,13 @@ const NO_CONTROLS: ValidationControls = {
   reject: false,
   approvalLockedToOther: false,
   approvalNotMine: false,
+  ownResults: false,
 };
 
 type ValidationPanelProps = {
   sampleId: string;
-  role: Role;
+  /** Lot 9: the casquettes admitting this page (`session.via`). */
+  roles: readonly Role[];
   /** The sample's step: /recherche opens any sample here (16/10, Q13). */
   status: SampleStatus;
   state: ApprovalState;
@@ -72,6 +75,8 @@ type ValidationPanelProps = {
   /** Who signed step 1 — the same person may not sign step 2. */
   validatedById: string | null;
   userId: string;
+  /** Lot 9, ISO lock (b): the accounts that entered results on the sample. */
+  resultAuthorIds?: readonly string[];
   /** « Réglementation en vigueur » (RETOUR-LABO-30-09.md, slice I). */
   regulations: { id: string; title: string }[];
   proposedRegulationId: string | null;
@@ -113,7 +118,7 @@ type ValidationPanelProps = {
  */
 export function ValidationPanel({
   sampleId,
-  role,
+  roles,
   status,
   state,
   validatedBy,
@@ -129,6 +134,7 @@ export function ValidationPanel({
   emailLive,
   validatedById,
   userId,
+  resultAuthorIds = [],
   regulations,
   proposedRegulationId,
   regulationRequired,
@@ -222,7 +228,7 @@ export function ValidationPanel({
   // Opened from /recherche before its results, or cancelled: nothing to sign.
   const phase = validationPhase(status);
   const signable = phase === "AT_VALIDATION" || phase === "APPROVED";
-  const controls = signable ? validationControls(state, role, { validatedById, userId }) : NO_CONTROLS;
+  const controls = signable ? validationControls(state, roles, { validatedById, userId, resultAuthorIds }) : NO_CONTROLS;
   const canValidate = controls.validate;
   const canApprove = controls.approve;
   const canReject = controls.reject;
@@ -543,6 +549,13 @@ export function ValidationPanel({
               <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               Vous avez signé la validation technique : la validation
               administrative revient à une autre personne de la direction.
+            </p>
+          )}
+
+          {controls.ownResults && (
+            <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              {OWN_RESULTS_MESSAGE}
             </p>
           )}
 

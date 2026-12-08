@@ -58,7 +58,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // Metadata renders alongside the layout's redirect: the sample's blind
   // reference goes in the title only for a role that may open the page.
   const session = await getSession();
-  if (!session || session.mustChangePassword || !roleAllowed(session.role, ["PROGRAMMATEUR", "ADMIN"])) return { title: "Programme d'analyse" };
+  if (!session || session.mustChangePassword || !roleAllowed(session.roles, ["PROGRAMMATEUR", "ADMIN"])) return { title: "Programme d'analyse" };
   const { id } = await params;
   const sample = await programmeSampleOf(id);
   return { title: sample ? `Programme ${labReference(sample)}` : "Programme d'analyse" };
@@ -115,7 +115,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   const [referential, settings, identity, held, delays, siblings, takenAt, linePhotos] = await Promise.all([
     // The catalogue prices (section 7) for the administrator only: the
     // responsable des paramètres sees no price (the owner's rule of 25/10).
-    loadProgrammeReferential(row, { withPrices: seesBilling(session.role) }),
+    loadProgrammeReferential(row, { withPrices: seesBilling(session.via) }),
     getLabSettings(),
     prisma.sample.findUnique({ where: { id }, select: IDENTITY_SELECT }),
     // A confirmed programme is billable: the invoice holding it, if any.
@@ -135,7 +135,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
       : Promise.resolve(null),
     // « Photos du prélèvement » of the line (lot 8): none for the responsable
     // des paramètres while `PROGRAMMATEUR_SEES_SAMPLE_PHOTOS` is off (no query).
-    seriePhotosFor(session.role, row.serie.id, row.lineNumber),
+    seriePhotosFor(session.via, row.serie.id, row.lineNumber),
   ]);
   if (!identity) notFound();
   const heldInvoice = held.get(id) ?? null;
@@ -143,7 +143,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   const neighbourLink = (sibling: (typeof siblings)[number] | null) =>
     sibling ? { href: `/programmation/${sibling.id}`, reference: labReference(sibling) } : null;
   // Issued or a draft for both roles; the number for the administrator only.
-  const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.role) : null;
+  const invoiced = heldInvoice ? heldInvoiceFor(heldInvoice, session.via) : null;
 
   // Dates become strings and decimals numbers: the client component reads
   // exactly what the API would have answered.
@@ -173,7 +173,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
   // The responsable des paramètres changes the analyses here once the bench
   // has started (16/10, Q128 — « Corriger les analyses »); the admin
   // corrects the whole fiche.
-  const verbs = verbsFor(sample, session.role);
+  const verbs = verbsFor(sample, session.via);
   const hasVerbs = verbs.correct || verbs.correctAnalyses || verbs.cancel || verbs.reactivate;
 
   const quantity =
@@ -334,7 +334,7 @@ export default async function ProgrammePage({ params }: { params: Promise<{ id: 
           programme={programme}
           referential={referentialData}
           thresholds={settings}
-          role={session.role}
+          roles={session.via}
           invoiced={invoiced}
           dueHint={proposal ? dueHint(proposal) : null}
           verbSample={

@@ -1,3 +1,4 @@
+import { auditRoles } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireApiRole } from "@/lib/auth";
@@ -264,13 +265,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         city: null,
         source: "attach",
         fromClientId: outcome.source.id,
-        role: session.role,
+        ...auditRoles(session.via),
       },
     });
   }
   // Who attached: the person (actorId) and the role, as for the merge (28/10, I5).
   const shared = {
-    role: session.role,
+    ...auditRoles(session.via),
     siteId: outcome.site.id,
     site: outcome.site.name,
     siteCreated: outcome.site.created,

@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth";
 import { RoleShell } from "@/components/layout/RoleShell";
+import { shellUserOf } from "@/lib/shell-user";
 
 export default async function QualiteLayout({
   children,
@@ -9,7 +10,7 @@ export default async function QualiteLayout({
   const session = await requireRole("VALIDATEUR", "DIRECTION", "ADMIN");
 
   return (
-    <RoleShell role={session.role} userName={session.name}>
+    <RoleShell user={await shellUserOf(session)}>
       {children}
     </RoleShell>
   );

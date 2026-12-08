@@ -47,6 +47,10 @@ const NAVS: Record<Role, NavSection[]> = {
   MAGASINIER: magasinNav,
   // The client portal (PORTAIL.md §2): its own screens only.
   CLIENT: portailNav,
+  // Lot 9 CORE: an account holding only one of the two new casquettes. The
+  // split of the magasin menu and the merged menu are slice S2.
+  ACHATS: magasinNav,
+  QUALITE: qualiteNav,
 };
 
 /** What a menu depends on besides the role. */

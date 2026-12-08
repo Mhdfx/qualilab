@@ -2,7 +2,7 @@ import type { SampleStatus } from "@/generated/prisma/enums";
 import { BENCH_STATUSES, TAKE_MESSAGES, type Refusal, type TakeState } from "./bench-access";
 import { COLLEAGUE_SAMPLES_HIDDEN, TAKE_OVER_COLLEAGUE } from "./lab-proposals";
 import { formatDateTime } from "./labels";
-import type { Role } from "./roles";
+import { actorVia, holdsAny, type ActorLike } from "./capacity";
 
 /**
  * « Reprendre » the sample a colleague holds (RETOUR-LABO-16-10.md §3, C3;
@@ -54,7 +54,7 @@ export const TAKE_OVER_MESSAGES = {
  */
 export function takeOverRefusal(
   state: TakeState | null,
-  session: { id: string; role: Role },
+  session: ActorLike,
   enabled: boolean = TAKE_OVER_COLLEAGUE,
   colleaguesHidden: boolean = COLLEAGUE_SAMPLES_HIDDEN
 ): Refusal | null {
@@ -64,7 +64,8 @@ export function takeOverRefusal(
   // Answered as a sample that does not exist, like its sheet (review of lot
   // 5A: the button is never offered, only an address typed reaches it).
   if (colleaguesHidden) return state && state.technicianId === session.id ? null : { status: 404, error: TAKE_MESSAGES.notFound };
-  if (session.role !== "TECHNICIEN") return { status: 403, error: TAKE_OVER_MESSAGES.technicianOnly };
+  // Lot 9: a Grant over the request's casquettes (any of them TECHNICIEN).
+  if (!holdsAny(actorVia(session), ["TECHNICIEN"])) return { status: 403, error: TAKE_OVER_MESSAGES.technicianOnly };
   if (!state) return { status: 404, error: TAKE_MESSAGES.notFound };
   if (state.technicianId === session.id) return null;
   // Off the bench or held at reception first: « Prendre en charge » would

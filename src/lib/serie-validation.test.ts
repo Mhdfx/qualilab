@@ -417,7 +417,7 @@ describe("serieBatchCounts — the série buttons of /validation", () => {
     const page = source("../app/validation/page.tsx");
     expect(page).toMatch(/const serieIds = \[\.\.\.new Set\(shown\.map\(\(item\) => item\.serie\.id\)\)\]/);
     expect(page).toMatch(/where: \{ serieId: \{ in: serieIds \}, status: \{ in: \["RESULTATS_SAISIS", TO_SEND_STATUS\] \} \}/);
-    expect(page).toMatch(/serieBatchCounts\(serieRows, session, serieViewActions\(view\)\)/);
+    expect(page).toMatch(/serieBatchCounts\(\s*serieRows\.map\(\(row\) => \(\{ \.\.\.row, resultAuthorIds: \[\.\.\.\(authors\.get\(row\.id\) \?\? \[\]\)\] \}\)\),\s*session,\s*serieViewActions\(view\)\s*\)/);
     expect(page).not.toMatch(/serieBatchCounts\(shown/);
   });
 

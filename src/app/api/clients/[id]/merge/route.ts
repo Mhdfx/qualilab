@@ -1,3 +1,4 @@
+import { auditRoles } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { requireApiRole } from "@/lib/auth";
@@ -375,7 +376,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Who merged: the journal names the person (actorId) and, since 16/10, the role.
   const shared = {
-    role: session.role,
+    ...auditRoles(session.via),
     counts: outcome.counts,
     filled: outcome.filled,
     adoptedBilledForId: outcome.adoptedBilledForId,

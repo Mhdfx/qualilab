@@ -1,3 +1,4 @@
+import { restrictedAs } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { Download, FileText, Search } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -46,7 +47,7 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
   for (const [k, v] of Object.entries(raw)) if (typeof v === "string") params.set(k, v);
   // A technician's search names no client nor site, and never filters or
   // matches by them (re-ask 2.15, `benchHidesClient`).
-  const blind = benchHidesClient(session.role);
+  const blind = benchHidesClient(session.via);
   const parsed = parseSampleSearch(params);
   const search = blind ? { ...parsed, clientId: null, siteId: null } : parsed;
   const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
@@ -84,16 +85,16 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
   ]);
   const clients = clientRows.map((c) => ({ id: c.id, name: c.archived ? `${c.name} (archivé)` : c.name }));
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-  const canExport = session.role !== "TECHNICIEN";
+  const canExport = !restrictedAs(session.via, "TECHNICIEN");
   // The roles the report route admits (`REPORT_READ_ROLES`).
-  const canReport = canReadReports(session.role);
+  const canReport = canReadReports(session.via);
   // The N° opens the sample where this person works on it (`sampleLinkFor`):
   // the validation desks on its validation page, where it is cancelled at the
   // bench or its report reopened (16/10, Q13); the responsable des
   // paramètres on its programme sheet, where « Corriger les analyses » is
   // once the bench has started (16/10, Q128); the réception on its série
   // (audit 06/12).
-  const linkOf = (id: string, serieId: string | null) => sampleLinkFor(session.role, id, serieId);
+  const linkOf = (id: string, serieId: string | null) => sampleLinkFor(session.via, id, serieId);
   // AMENDEMENT.md §4: the number of the version in force and any amendment
   // in progress, for the report actions of each row — and whether this
   // version has left yet (`reportVersionSent`), for « Envoyer / Renvoyer au
@@ -317,7 +318,7 @@ export default async function RecherchePage({ searchParams }: { searchParams: Pr
                                 compact
                                 sampleId={row.id}
                                 reportId={report.id}
-                                role={session.role}
+                                roles={session.via}
                                 status={row.status}
                                 number={number}
                                 amendmentPending={report.amendmentPending}

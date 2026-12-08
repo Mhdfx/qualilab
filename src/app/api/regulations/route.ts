@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -13,7 +14,7 @@ import { similarLabels } from "@/lib/similar";
 export async function GET(request: Request) {
   const session = await requireApiRole("VALIDATEUR", "DIRECTION", "ADMIN");
   if (session instanceof NextResponse) return session;
-  const all = new URL(request.url).searchParams.get("all") === "1" && session.role === "ADMIN";
+  const all = new URL(request.url).searchParams.get("all") === "1" && holdsAny(session.via, ["ADMIN"]);
   const rows = await prisma.regulation.findMany({
     where: all ? {} : { active: true },
     select: { id: true, title: true, text: true, active: true, sortOrder: true, legacyId: true, _count: { select: { samples: true } } },

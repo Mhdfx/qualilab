@@ -19,6 +19,7 @@ import { IN_FORCE_VERSION_TRACE_SELECT, pendingReportChange, versionIssuedAt } f
 import { reportVersionSent } from "@/lib/report-actions";
 import { ALERT_RESULT_WHERE } from "@/lib/contamination-alert";
 import { serieBatchCounts, serieViewActions } from "@/lib/serie-validation";
+import { resultAuthorIds } from "@/lib/result-authors-server";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { ViewFilterNotice } from "@/components/ui/ViewFilterNotice";
@@ -94,6 +95,7 @@ const ITEM_SELECT = {
  * « Envoyer la série » takes it (`serieSendRefusal`, re-ask 2.16).
  */
 const SERIE_COUNT_SELECT = {
+  id: true,
   status: true,
   validatedById: true,
   serie: { select: { id: true, serialNumber: true } },
@@ -163,7 +165,16 @@ export default async function ValidationPage({
           select: SERIE_COUNT_SELECT,
         })
       : [];
-  const serieActions = SERIES_VALIDATION ? serieBatchCounts(serieRows, session, serieViewActions(view)) : null;
+  // Lot 9, ISO lock (b): a line whose results this person entered is not
+  // counted in « Valider la série » (its plan skips it with the reason).
+  const authors = SERIES_VALIDATION ? await resultAuthorIds(serieRows.map((row) => row.id)) : new Map<string, Set<string>>();
+  const serieActions = SERIES_VALIDATION
+    ? serieBatchCounts(
+        serieRows.map((row) => ({ ...row, resultAuthorIds: [...(authors.get(row.id) ?? [])] })),
+        session,
+        serieViewActions(view)
+      )
+    : null;
 
   return (
     <div>

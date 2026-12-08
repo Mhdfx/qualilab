@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   const q = params.get("q")?.trim();
   const clientId = params.get("clientId") || null;
   // The archived families and every client's own: the families' managers only.
-  const all = params.get("all") === "1" && roleAllowed(session.role, ["PROGRAMMATEUR", "ADMIN"]);
+  const all = params.get("all") === "1" && roleAllowed(session.via, ["PROGRAMMATEUR", "ADMIN"]);
   const natureId = params.get("natureId") || null;
   const category = params.get("category") || null;
   // The same sentence as GET /api/parameters for the same mistake.

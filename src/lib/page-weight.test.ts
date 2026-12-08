@@ -154,8 +154,8 @@ describe("/recherche sites on demand (P2-2)", () => {
   });
 
   it("refuses the blind bench before reading anything", () => {
-    expect(route).toMatch(/if \(benchHidesClient\(session\.role\)\) \{\s*return NextResponse\.json\(\{ error: "Accès refusé\." \}, \{ status: 403 \}\);/);
-    expect(route.indexOf("benchHidesClient(session.role)")).toBeLessThan(route.indexOf("searchParams"));
+    expect(route).toMatch(/if \(benchHidesClient\(session\.via\)\) \{\s*return NextResponse\.json\(\{ error: "Accès refusé\." \}, \{ status: 403 \}\);/);
+    expect(route.indexOf("benchHidesClient(session.via)")).toBeLessThan(route.indexOf("searchParams"));
   });
 
   it("reads only, lists the inactive sites too, and nothing but id, client, name and state", () => {
@@ -193,7 +193,7 @@ describe("dashboards with their first data (P2-7)", () => {
   it("/preleveur: their own visits only, as `/api/series?mine=1` forces it", () => {
     expect(read("app/preleveur/page.tsx")).toContain("preleveurFirstVisits(session, VISITS_PAGE_SIZE)");
     expect(first).toContain("where: { createdById: session.id },");
-    expect(first).toContain("select: serieSelectFor(session.role),");
+    expect(first).toContain("select: serieSelectFor(session.via),");
     expect(first).toContain("serializeSerie(row, serieStatus(row.samples))");
     expect(read("components/PreleveurDashboard.tsx")).toContain("if (loadedFor.current === key) return;");
   });

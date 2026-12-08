@@ -36,7 +36,7 @@ export async function POST(
   const note = typeof (body as { note?: unknown })?.note === "string" ? ((body as { note: string }).note).trim().slice(0, 2000) : "";
 
   const target = reactivationTarget(sample);
-  const transition = canTransition(sample.status, target, session.role, note);
+  const transition = canTransition(sample.status, target, session.via, note);
   if (!transition.ok) return NextResponse.json({ error: transition.error }, { status: 409 });
 
   try {

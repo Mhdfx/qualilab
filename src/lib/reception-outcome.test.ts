@@ -84,7 +84,7 @@ describe("the routes write it — received, numbered, cancelled at once, journal
   it("the release of a held sample cancels it through the state machine with the decision's motif", () => {
     const route = source("src/app/api/samples/[id]/release/route.ts");
     expect(route).toMatch(/const cancelReason = receptionCancelReason\(decision\);/);
-    expect(route).toMatch(/canTransition\("RECU", "ANNULE", session\.role\)/);
+    expect(route).toMatch(/canTransition\("RECU", "ANNULE", session\.via\)/);
     expect(route).toMatch(/cancelledById: session\.id,\s*cancelReason,/);
     expect(route).toMatch(/reason: cancelReason,/);
     expect(route).toMatch(/notifyDestroyed\(\[sample\.id\]/);

@@ -14,8 +14,12 @@ import { IdleLogout } from "./IdleLogout";
 type DashboardShellProps = {
   children: React.ReactNode;
   userName: string;
-  /** The signed-in role: decides the « Mon compte » link and the sign-out after inactivity. */
-  role: Role;
+  /**
+   * The signed-in account's casquettes (lot 9): decide the « Mon compte »
+   * link (none for a portal account) and the sign-out after inactivity
+   * (`idleTimeoutFor`: the shortest bound wins).
+   */
+  roles: readonly Role[];
   roleLabel: string;
   navSections: NavSection[];
 };
@@ -38,7 +42,7 @@ function getInitials(name: string) {
 export function DashboardShell({
   children,
   userName,
-  role,
+  roles,
   roleLabel,
   navSections,
 }: DashboardShellProps) {
@@ -70,10 +74,10 @@ export function DashboardShell({
   // « Dr. Nawal Bennani » is greeted as Nawal, not as « Dr. ».
   const firstName = userName.split(/\s+/).find((word) => !/^(dr|pr|m|mr|mme|mlle|me)\.?$/i.test(word)) ?? userName;
   const initials = getInitials(userName);
-  const accountHref = role === PORTAL_ROLE ? null : STAFF_ACCOUNT_HREF;
+  const accountHref = roles.includes(PORTAL_ROLE) ? null : STAFF_ACCOUNT_HREF;
   // Shared PCs: 30 minutes without activity close the session (not the
   // préleveur's phone in the field) — idle-policy.ts.
-  const idleTimeout = idleTimeoutFor(role);
+  const idleTimeout = idleTimeoutFor(roles);
 
   return (
     <div className="app-bg flex min-h-screen">

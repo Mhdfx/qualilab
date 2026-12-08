@@ -1,3 +1,4 @@
+import { holdsAny, type RoleSet } from "@/lib/capacity";
 import type { Role } from "@/lib/roles";
 
 /**
@@ -24,13 +25,13 @@ export const MERGE_ROLES = ["GESTIONNAIRE", "ADMIN"] as const satisfies readonly
 export const ATTACH_ROLES = ["GESTIONNAIRE", "ADMIN"] as const satisfies readonly Role[];
 
 /** « Fusionner avec… » on the client fiche. */
-export function canMergeClients(role: Role): boolean {
-  return (MERGE_ROLES as readonly Role[]).includes(role);
+export function canMergeClients(role: RoleSet): boolean {
+  return holdsAny(role, MERGE_ROLES);
 }
 
 /** « Rattacher comme site de… » on the client fiche. */
-export function canAttachAsSite(role: Role): boolean {
-  return (ATTACH_ROLES as readonly Role[]).includes(role);
+export function canAttachAsSite(role: RoleSet): boolean {
+  return holdsAny(role, ATTACH_ROLES);
 }
 
 /** The counts `POST /api/clients/[id]/merge` returns (preview and commit). */

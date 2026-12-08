@@ -1,3 +1,4 @@
+import { actorVia, holdsAny, restrictedAs, type ActorLike, type RoleSet } from "./capacity";
 import type { Role } from "./roles";
 import { PROGRAMMATEUR_SEES_SAMPLE_PHOTOS } from "./lab-proposals";
 
@@ -45,8 +46,9 @@ const VIEW_ROLES: readonly Role[] = [
 export const SAMPLE_PHOTO_EDIT_ROLES = ["PRELEVEUR", "RECEPTIONNISTE", "ADMIN"] as const satisfies readonly Role[];
 
 /** Whether a role may ever see a « Photo du prélèvement ». Never the bench, the accounting, the stock, the portal. */
-export function canSeeSamplePhotos(role: Role): boolean {
-  return VIEW_ROLES.includes(role);
+export function canSeeSamplePhotos(role: RoleSet): boolean {
+  // Lot 9: a Grant.
+  return holdsAny(role, VIEW_ROLES);
 }
 
 export type SamplePhotoAccess = "ALLOWED" | "FORBIDDEN" | "NOT_FOUND";
@@ -57,11 +59,13 @@ export type SamplePhotoAccess = "ALLOWED" | "FORBIDDEN" | "NOT_FOUND";
  * préleveur's visit — not his, so it does not exist for him.
  */
 export function samplePhotoAccess(
-  viewer: { id: string; role: Role },
+  viewer: ActorLike,
   serie: { createdById: string }
 ): SamplePhotoAccess {
-  if (!canSeeSamplePhotos(viewer.role)) return "FORBIDDEN";
-  if (viewer.role === "PRELEVEUR" && serie.createdById !== viewer.id) return "NOT_FOUND";
+  const via = actorVia(viewer);
+  if (!canSeeSamplePhotos(via)) return "FORBIDDEN";
+  // Lot 9: the préleveur's own-visit rule is a Restriction.
+  if (restrictedAs(via, "PRELEVEUR") && serie.createdById !== viewer.id) return "NOT_FOUND";
   return "ALLOWED";
 }
 
@@ -78,19 +82,21 @@ export type SamplePhotoRefusal = { status: 400 | 403 | 404 | 409; error: string 
  * at the counter has no « Photos du prélèvement » (400).
  */
 export function samplePhotoEditRefusal(
-  viewer: { id: string; role: Role },
+  viewer: ActorLike,
   serie: { createdById: string; receivedAt: Date | string | null; kind: string }
 ): SamplePhotoRefusal | null {
-  if (!(SAMPLE_PHOTO_EDIT_ROLES as readonly Role[]).includes(viewer.role)) {
+  const via = actorVia(viewer);
+  if (!holdsAny(via, SAMPLE_PHOTO_EDIT_ROLES)) {
     return { status: 403, error: "Accès refusé." };
   }
-  if (viewer.role === "PRELEVEUR" && serie.createdById !== viewer.id) {
+  const preleveur = restrictedAs(via, "PRELEVEUR");
+  if (preleveur && serie.createdById !== viewer.id) {
     return { status: 404, error: "Série introuvable." };
   }
   if (serie.kind !== "VISITE") {
     return { status: 400, error: "Les photos du prélèvement accompagnent les visites, pas les dépôts au comptoir." };
   }
-  if (viewer.role === "PRELEVEUR" && serie.receivedAt !== null) {
+  if (preleveur && serie.receivedAt !== null) {
     return { status: 409, error: SAMPLE_PHOTO_LOCKED_MESSAGE };
   }
   return null;
@@ -98,7 +104,7 @@ export function samplePhotoEditRefusal(
 
 /** Whether the screen offers « Ajouter » / « Supprimer » to this person on this série. */
 export function canEditSamplePhotos(
-  viewer: { id: string; role: Role },
+  viewer: ActorLike,
   serie: { createdById: string; receivedAt: Date | string | null; kind: string }
 ): boolean {
   return samplePhotoEditRefusal(viewer, serie) === null;

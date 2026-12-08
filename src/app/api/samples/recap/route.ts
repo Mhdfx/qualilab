@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const search = parseSampleSearch(params);
   const requested = parseRecapOptions(params);
-  const access = recapAccess(canReadReports(session.role), requested.mode);
+  const access = recapAccess(canReadReports(session.via), requested.mode);
   const options = { ...requested, mode: access.mode };
   // A cancelled line is not an analysis: left out unless asked for, as the export.
   const excludeCancelled = search.state === null && search.status === null;

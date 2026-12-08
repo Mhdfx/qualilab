@@ -9,8 +9,10 @@
 export const LEGACY_LINK_ROLES = ["ADMIN"] as const;
 
 /** Whether a role is offered « Rattacher » / « Retirer » on the fiche client. */
-export function canManageLegacyLinks(role: string): boolean {
-  return (LEGACY_LINK_ROLES as readonly string[]).includes(role);
+export function canManageLegacyLinks(role: string | readonly string[]): boolean {
+  // Lot 9: a Grant over the request's casquettes.
+  const held: readonly string[] = typeof role === "string" ? [role] : role;
+  return held.some((r) => (LEGACY_LINK_ROLES as readonly string[]).includes(r));
 }
 
 export type LinkDecision = {

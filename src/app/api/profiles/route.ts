@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const natureId = params.get("natureId");
   const clientId = params.get("clientId");
-  const all = params.get("all") === "1" && session.role === "ADMIN";
+  const all = params.get("all") === "1" && holdsAny(session.via, ["ADMIN"]);
 
   const rows = await prisma.analysisProfile.findMany({
     where: {

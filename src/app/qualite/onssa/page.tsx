@@ -1,3 +1,4 @@
+import { holdsAny } from "@/lib/capacity";
 import Link from "@/components/ui/AppLink";
 import { AlertTriangle, Download, FileSpreadsheet, FlaskConical, Landmark, ShieldAlert } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -66,7 +67,7 @@ export default async function OnssaReportPage({
         },
       ]
     : [];
-  const isAdmin = session.role === "ADMIN";
+  const isAdmin = holdsAny(session.via, ["ADMIN"]);
   const unmappedCount = report.unmapped.samples.length + report.unmapped.parameters.length;
   const synthesisColumns = [
     { label: ONSSA_DOMAIN_LABELS.ALIMENTAIRE, figures: report.synthesis.ALIMENTAIRE },

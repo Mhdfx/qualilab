@@ -1,3 +1,4 @@
+import { benchActor, restrictedAs } from "@/lib/capacity";
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -128,8 +129,10 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await requireApiRole("TECHNICIEN", "ADMIN");
-  if (session instanceof NextResponse) return session;
+  const admitted = await requireApiRole("TECHNICIEN", "ADMIN");
+  if (admitted instanceof NextResponse) return admitted;
+  // Lot 9, Bench rule: a holder of TECHNICIEN works here as a technician.
+  const session = benchActor(admitted);
 
   const { id } = await params;
   const loaded = await loadAssignedSample(id, session);
@@ -217,7 +220,7 @@ export async function PUT(
     }
     seen.add(parameterId);
     // Mine, or a free sample's; a legacy line handed to a colleague stays theirs.
-    if (session.role === "TECHNICIEN" && !canEnterParameter(sample, line, session.id)) {
+    if (restrictedAs(session.via, "TECHNICIEN") && !canEnterParameter(sample, line, session.id)) {
       return NextResponse.json(
         {
           error: `Le paramètre ${parameter.name} est réservé à ${line.technician?.name ?? "un autre technicien"} : vous ne pouvez pas le saisir.`,
@@ -406,7 +409,7 @@ export async function PUT(
       unitCount: (entry.units ?? []).filter((reading) => reading.kind !== "empty").length,
     })
   );
-  const startAllowed = canTransition("PROGRAMME", "EN_ANALYSE", session.role).ok;
+  const startAllowed = canTransition("PROGRAMME", "EN_ANALYSE", session.via).ok;
 
   type Written =
     | { kind: "stale" }
@@ -454,7 +457,7 @@ export async function PUT(
     if (programmeChanged) return { kind: "programme" };
     const free = locked.technicianId === null && !locked.heldByParameter;
     if (
-      session.role === "TECHNICIEN" &&
+      restrictedAs(session.via, "TECHNICIEN") &&
       !free &&
       locked.technicianId !== session.id &&
       !locked.parameterHolderIds.includes(session.id)
@@ -473,10 +476,10 @@ export async function PUT(
     // standing in): whoever changes the readings answers for them.
     let took = false;
     const rewrites =
-      session.role === "TECHNICIEN" && free && !typed
+      restrictedAs(session.via, "TECHNICIEN") && free && !typed
         ? (await tx.result.count({ where: { sampleId: sample.id, ...TYPED_RESULT_WHERE } })) > 0
         : false;
-    if (session.role === "TECHNICIEN" && free && (typed || rewrites)) {
+    if (restrictedAs(session.via, "TECHNICIEN") && free && (typed || rewrites)) {
       const taken = await tx.sample.updateMany({
         where: { id: sample.id, technicianId: null },
         data: { technicianId: session.id },
