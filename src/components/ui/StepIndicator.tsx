@@ -29,7 +29,7 @@ export function StepIndicator({ current }: StepIndicatorProps) {
                 </div>
                 <span
                   className={`hidden text-sm font-medium sm:block ${
-                    isActive || isDone ? "text-slate-800" : "text-slate-400"
+                    isActive || isDone ? "text-slate-800" : "text-slate-600"
                   }`}
                 >
                   {label}
