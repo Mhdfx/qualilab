@@ -1205,7 +1205,7 @@ export function SerieReceptionForm({
               href={`/api/series/${serie.id}/document`}
               target="_blank"
               rel="noopener"
-              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+              className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline"
             >
               <FileText className="h-4 w-4" aria-hidden="true" />
               Voir le protocole de prélèvement (PDF)

@@ -69,7 +69,7 @@ const FAMILY_ORDER: Family[] = ["MICRO", "CHIMIE", "AUTRE"];
 /** A parameter offered by the dialog, as `GET /api/parameters` serves it. */
 type ParameterOption = { id: string; name: string; family?: Family | null };
 
-const CHOICE = "min-h-[36px] rounded-lg border px-3 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
+const CHOICE = "min-h-[44px] rounded-lg border px-3 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 const choice = (active: boolean) =>
   `${CHOICE} ${active ? "border-brand bg-brand-light/60 text-brand" : "border-slate-200 text-slate-600 hover:border-slate-300"}`;
 
@@ -103,7 +103,8 @@ export function SampleVerbs({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+      // 44 px both ways (lot 9): « Annuler » sits next to « Corriger la fiche » on a phone card.
+      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
         tone === "danger" ? "text-rose-700 hover:bg-rose-50" : "text-slate-600 hover:bg-slate-100 hover:text-brand"
       }`}
     >
@@ -114,7 +115,7 @@ export function SampleVerbs({
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-2">
       {(verbs.correct || verbs.correctAnalyses) &&
         button(correctLabel, <Pencil className="h-3.5 w-3.5" aria-hidden="true" />, () => setOpen("correct"))}
       {verbs.cancel && button("Annuler", <Ban className="h-3.5 w-3.5" aria-hidden="true" />, () => setOpen("cancel"), "danger")}
@@ -167,7 +168,7 @@ function Dialog({
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+          <button type="button" onClick={onClose} aria-label="Fermer" className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
@@ -183,14 +184,14 @@ function Actions({ busy, label, onClose, danger }: { busy: boolean; label: strin
       <button
         type="submit"
         disabled={busy}
-        className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition disabled:opacity-50 ${
+        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition disabled:opacity-50 ${
           danger ? "bg-rose-600 hover:bg-rose-700" : "bg-brand hover:bg-brand-dark"
         }`}
       >
         <Check className="h-4 w-4" aria-hidden="true" />
         {busy ? "Enregistrement…" : label}
       </button>
-      <button type="button" onClick={onClose} className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+      <button type="button" onClick={onClose} className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
         Fermer
       </button>
     </div>
@@ -343,7 +344,7 @@ function CorrectDialog({
             onClick={onDone}
             aria-describedby="correct-billing-notice"
             autoFocus
-            className="inline-flex min-h-[42px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             Fermer
           </button>
@@ -740,7 +741,7 @@ function CancelDialog({ sample, onClose, onDone }: { sample: VerbSample; onClose
             onClick={onDone}
             aria-describedby="cancel-notice-text"
             autoFocus
-            className="inline-flex min-h-[42px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             Fermer
           </button>
@@ -763,7 +764,16 @@ function CancelDialog({ sample, onClose, onDone }: { sample: VerbSample; onClose
         {/* Each label names its field (htmlFor): a click on « Précision » puts
             the cursor in the box, a screen reader reads the label with it. */}
         <label htmlFor="cancel-reason" className="mt-3 block text-xs font-medium text-slate-600">Motif *</label>
-        <select id="cancel-reason" value={reason} onChange={(e) => setReason(e.target.value as CancelReason | "")} className="input-field mt-1 px-3">
+        <select
+          id="cancel-reason"
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value as CancelReason | "");
+            // The refusal was about the former motif.
+            setError("");
+          }}
+          className="input-field mt-1 px-3"
+        >
           <option value="">Choisir un motif</option>
           {cancelReasonsFor(sample.status).map((r) => (
             <option key={r} value={r}>{CANCEL_REASON_LABELS[r]}</option>

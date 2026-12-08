@@ -134,7 +134,7 @@ export default async function ReceptionHistoryPage({
                       <td className="px-4 py-2.5">
                         <Link
                           href={`/reception/series/${serie.id}`}
-                          className="inline-flex items-center gap-1 rounded font-mono font-semibold text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded font-mono font-semibold text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           {serie.serialNumber}
                           <span className="sr-only"> — ouvrir la série</span>

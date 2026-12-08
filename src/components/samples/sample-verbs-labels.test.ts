@@ -53,7 +53,7 @@ describe("SampleVerbs — every label names its field", () => {
   });
 
   it("« Annuler »: « Motif » is the select, « Précision » the text box", () => {
-    expect(source).toMatch(/<label htmlFor="cancel-reason"[^>]*>Motif \*<\/label>\s*<select id="cancel-reason"/);
+    expect(source).toMatch(/<label htmlFor="cancel-reason"[^>]*>Motif \*<\/label>\s*<select\s+id="cancel-reason"/);
     expect(source).toMatch(/<label htmlFor="cancel-note"[^>]*>Précision \{reason === "AUTRE" && "\*"\}<\/label>\s*<textarea id="cancel-note"/);
   });
 
