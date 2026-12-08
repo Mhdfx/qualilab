@@ -47,7 +47,7 @@ export function DueMonthView({
 
   return (
     <div>
-      <Link href="/magasin/factures" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+      <Link href="/magasin/factures" className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-brand hover:underline sm:min-h-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Factures fournisseurs
       </Link>
@@ -61,22 +61,22 @@ export function DueMonthView({
           onChange={(event) => event.currentTarget.requestSubmit()}
         >
           <div className="flex items-end gap-1">
-            <Link href={href(shiftMonth(options.month, -1))} className={`${secondaryButton} min-h-[40px]`} aria-label="Mois précédent">
+            <Link href={href(shiftMonth(options.month, -1))} className={secondaryButton} aria-label="Mois précédent">
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
             <label className="block text-sm">
               <span className="font-medium text-slate-700">Mois d&apos;échéance</span>
               <input type="month" name="mois" defaultValue={options.month} required className={`mt-1 ${inputClass}`} />
             </label>
-            <Link href={href(shiftMonth(options.month, 1))} className={`${secondaryButton} min-h-[40px]`} aria-label="Mois suivant">
+            <Link href={href(shiftMonth(options.month, 1))} className={secondaryButton} aria-label="Mois suivant">
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-          <label className="inline-flex min-h-[40px] items-center gap-2 text-sm text-slate-700">
+          <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-slate-700 sm:min-h-[40px]">
             <input type="checkbox" name="payees" value="1" defaultChecked={options.includePaid} className="h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand" />
             Inclure les factures payées
           </label>
-          <label className="inline-flex min-h-[40px] items-center gap-2 text-sm text-slate-700">
+          <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-slate-700 sm:min-h-[40px]">
             <input type="checkbox" name="retards" value="1" defaultChecked={options.includeOverdue} className="h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand" />
             Inclure les retards des mois précédents
           </label>
@@ -178,7 +178,7 @@ export function DueMonthView({
                               setPaying(paying === invoice.id ? null : invoice.id);
                             }}
                             aria-expanded={paying === invoice.id}
-                            className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[36px]"
                           >
                             <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                             Enregistrer un paiement
