@@ -71,7 +71,7 @@ export function EilManager({
         <button
           type="button"
           onClick={() => setCreating((current) => !current)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className="inline-flex min-h-[44px] lg:min-h-[42px] items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
         >
           <Award className="h-4 w-4" aria-hidden="true" />
           {creating ? "Fermer" : "Nouvelle campagne"}
@@ -114,6 +114,11 @@ export function EilManager({
                           }`}
                         >
                           {campaign.satisfactory ? "satisfaisant" : "non satisfaisant"}
+                        </span>
+                      )}
+                      {campaign.satisfactory !== null && !eilVerdictAllowed(campaign.status) && (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200">
+                          verdict à revoir : statut sans résultats
                         </span>
                       )}
                     </p>
@@ -189,9 +194,22 @@ function EilForm({
     ) => setValues((current) => ({ ...current, [field]: event.target.value }));
   }
   const verdictOpen = eilVerdictAllowed(values.status);
+  // A verdict stored while the status holds none (a campaign saved before
+  // lot 9, or a status moved back): never dropped without being asked
+  // (review of lot 9) — kept with « Résultats reçus » / « Clôturée », or
+  // withdrawn on purpose.
+  const storedVerdict = campaign?.satisfactory ?? null;
+  const verdictAtStake = storedVerdict !== null && !verdictOpen;
+  const [dropVerdict, setDropVerdict] = useState(false);
 
   async function save() {
     if (saving) return;
+    if (verdictAtStake && !dropVerdict) {
+      onError(
+        "Cette campagne porte un verdict : choisissez le statut « Résultats reçus » ou « Clôturée » pour le garder, ou cochez « Retirer le verdict »."
+      );
+      return;
+    }
     setSaving(true);
     onError("");
     try {
@@ -272,12 +290,33 @@ function EilForm({
             <option value="non">Non satisfaisant</option>
           </select>
           {!verdictOpen && (
-            <span id={`${formId}-verdict-hint`} className="mt-1 block text-xs text-slate-500">
+            <span id={`${formId}-verdict-hint`} className="mt-1 block text-xs text-slate-600">
               Une fois les résultats reçus.
             </span>
           )}
         </label>
       </div>
+      {verdictAtStake && (
+        <div role="group" aria-labelledby={`${formId}-verdict-stake`} className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p id={`${formId}-verdict-stake`} className="font-medium">
+            {`Cette campagne porte le verdict « ${storedVerdict ? "satisfaisant" : "non satisfaisant"} », mais le statut « ${
+              STATUS_LABELS[values.status]
+            } » n'en admet pas. Choisissez « Résultats reçus » ou « Clôturée » pour le garder, ou retirez-le.`}
+          </p>
+          <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={dropVerdict}
+              onChange={(event) => {
+                setDropVerdict(event.target.checked);
+                onError("");
+              }}
+              className="h-5 w-5 accent-brand"
+            />
+            Retirer le verdict
+          </label>
+        </div>
+      )}
       <button
         type="button"
         onClick={save}

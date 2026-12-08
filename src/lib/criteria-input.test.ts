@@ -4,6 +4,7 @@ import {
   bigMChange,
   criterionChange,
   kindChange,
+  productTypeName,
   toleranceApplies,
   validateCriteriaGrid,
   validateCriterion,
@@ -284,5 +285,16 @@ describe("over-long texts are refused, never cut (lot 9)", () => {
     const ok = validateCriterion({ ...row, unit: ` ${"u".repeat(40)} ` });
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.value.unit).toBe("u".repeat(40));
+  });
+});
+
+describe("productTypeName — the family's name as stored (review of lot 9)", () => {
+  it("folds what the server folds, so a saved name never reads as unsaved in the grid", () => {
+    for (const typed of ["Famille  X", " Famille X ", "Famille	X", "Famille X"]) {
+      expect(productTypeName(typed)).toBe("Famille X");
+      const checked = validateProductType({ name: typed, family: "MICRO" });
+      expect(checked.ok && checked.value.name).toBe(productTypeName(typed));
+    }
+    expect(productTypeName(undefined)).toBe("");
   });
 });

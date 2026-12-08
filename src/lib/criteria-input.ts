@@ -71,9 +71,18 @@ function fullText(v: unknown): string {
  * while its nature says « Microbiologie ». Without one, the domain is the
  * one chosen (MICRO by default).
  */
+/**
+ * A family's name as the server stores it: trimmed, inner spaces folded to
+ * one. The grid compares its field through it (review of lot 9: « Famille  X »
+ * saved as « Famille X » read as still unsaved).
+ */
+export function productTypeName(raw: unknown): string {
+  return fullText(raw).replace(/\s+/g, " ");
+}
+
 export function validateProductType(raw: unknown, natures: readonly ProductTypeNature[] = []): Ok<CleanProductType> | Fail {
   const input = (raw ?? {}) as Record<string, unknown>;
-  const name = fullText(input.name).replace(/\s+/g, " ");
+  const name = productTypeName(input.name);
   if (!name) return { ok: false, error: "Le nom de la famille est obligatoire." };
   // Lot 9: a longer name was cut at 191 characters without a word, and the
   // duplicate check then ran on the cut name.

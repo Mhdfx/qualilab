@@ -7,7 +7,7 @@ import type { Family, LimitKind, SampleType } from "@/generated/prisma/enums";
 import { Card } from "@/components/ui/Card";
 import { WrappingSelect } from "@/components/ui/WrappingSelect";
 import { PrimaryButton, SecondaryButton } from "@/components/PrimaryButton";
-import { CRITERION_UNIT_MAX, LIMITLESS_HINT, PRODUCT_TYPE_NAME_MAX, bigMChange, criteriaGridVersion, kindChange, toleranceApplies, wideToleranceNote } from "@/lib/criteria-input";
+import { CRITERION_UNIT_MAX, LIMITLESS_HINT, PRODUCT_TYPE_NAME_MAX, bigMChange, criteriaGridVersion, kindChange, productTypeName, toleranceApplies, wideToleranceNote } from "@/lib/criteria-input";
 import { useUnsavedChanges } from "@/components/ui/unsaved-changes";
 import { criteriaGridCountLabel, criteriaGridSavedNotice } from "@/lib/family-list";
 import { fmt } from "@/lib/interpretation";
@@ -168,7 +168,7 @@ function LazyWrappingSelect({
 }
 
 // 44 px high on a phone (lot 9: the grid is edited on a phone too), compact from sm up.
-const CELL = "min-h-[44px] min-w-[44px] w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:min-h-0 sm:min-w-0 text-slate-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50";
+const CELL = "min-h-[44px] min-w-[44px] w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm lg:min-h-0 lg:min-w-0 text-slate-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50";
 
 /**
  * The criteria grid of one famille de produits (CRITERES.md §6) — edited
@@ -217,8 +217,10 @@ export function CriteriaGrid({
   // to ≈ 300 rows of typing).
   const [savedSignature, setSavedSignature] = useState(() => rowsSignature(rows));
   const signature = useMemo(() => rowsSignature(rows), [rows]);
+  // The name as the server stores it (`productTypeName`): « Famille  X »
+  // saved as « Famille X » is saved (review of lot 9).
   const headerDirty =
-    header.name !== type.name ||
+    productTypeName(header.name) !== type.name ||
     header.natureId !== (type.natureId ?? "") ||
     header.clientId !== (type.clientId ?? "") ||
     header.active !== type.active ||
@@ -287,6 +289,8 @@ export function CriteriaGrid({
         setError(data.error ?? "Enregistrement impossible.");
         return;
       }
+      // The field shows the name as stored (spaces folded by the server).
+      if (typeof data.name === "string") setHeader((h) => ({ ...h, name: data.name }));
       setNotice("Famille enregistrée.");
       router.refresh();
     } catch {
@@ -372,7 +376,7 @@ export function CriteriaGrid({
             {nature ? (
               <>
                 <span className="block text-xs font-medium text-slate-600">Domaine</span>
-                <p className="mt-1 flex min-h-[42px] flex-wrap items-center gap-x-1.5 px-1 text-sm text-slate-700">
+                <p className="mt-1 flex min-h-[44px] lg:min-h-[42px] flex-wrap items-center gap-x-1.5 px-1 text-sm text-slate-700">
                   {FAMILY_LABELS[nature.family]}
                   <span className="text-xs text-slate-500">(selon le type d&apos;analyse)</span>
                 </p>
@@ -446,8 +450,8 @@ export function CriteriaGrid({
                 <th className="min-w-[180px] px-3 py-2 font-medium">Germe</th>
                 <th className="min-w-[140px] px-2 py-2 font-medium">Norme (version)</th>
                 {/* The plan's letters keep their case: uppercase, m and M would both read « M ». */}
-                <th className="w-[4.5rem] px-2 py-2 font-medium normal-case sm:w-16">n</th>
-                <th className="w-[4.5rem] px-2 py-2 font-medium normal-case sm:w-16">c</th>
+                <th className="w-[4.5rem] px-2 py-2 font-medium normal-case lg:w-16">n</th>
+                <th className="w-[4.5rem] px-2 py-2 font-medium normal-case lg:w-16">c</th>
                 <th className="w-44 px-2 py-2 font-medium">Type de limite</th>
                 <th className="w-24 px-2 py-2 font-medium normal-case">m</th>
                 <th className="w-24 px-2 py-2 font-medium normal-case">M</th>
@@ -568,12 +572,12 @@ export function CriteriaGrid({
                       </td>
                       <td className="px-1 py-1 text-center">
                         {/* The label is the touch target (40 × 40, lot 9), the box stays 16 px. */}
-                        <label className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md hover:bg-slate-50">
+                        <label className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-slate-50 lg:h-10 lg:w-10">
                           <input aria-label={`Actif ligne ${index + 1}`} type="checkbox" checked={row.active} onChange={(e) => update(row.key, { active: e.target.checked })} className="h-4 w-4 accent-brand" />
                         </label>
                       </td>
                       <td className="px-1 py-1">
-                        <button type="button" onClick={() => setRows((c) => c.filter((r) => r.key !== row.key))} aria-label={`Supprimer la ligne ${index + 1}`} title="Supprimer" className="inline-flex h-10 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                        <button type="button" onClick={() => setRows((c) => c.filter((r) => r.key !== row.key))} aria-label={`Supprimer la ligne ${index + 1}`} title="Supprimer" className="inline-flex h-11 w-11 items-center lg:h-10 lg:w-10 justify-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </td>
