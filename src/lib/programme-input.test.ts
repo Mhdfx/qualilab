@@ -9,6 +9,7 @@ import {
   natureHomeFromJournal,
   programmeNatureFamilies,
   programmeParameterRows,
+  programmeVersion,
   resolveProgrammeNature,
   validateProgramme,
   type ProgrammeContext,
@@ -656,5 +657,45 @@ describe("resolveProgrammeNature — « Autres analyses » (16/10, Q129)", () =>
       ok: false,
       error: "La nature « Analyse sensorielle » est archivée : choisissez-en une autre.",
     });
+  });
+});
+
+describe("programmeVersion — a save from a stale sheet (lot 9)", () => {
+  const stored = {
+    natureId: "n-micro",
+    productTypeId: null,
+    unitCount: 1,
+    testPortion: "25 g",
+    priority: "NORMALE" as const,
+    dueAt: null,
+    programmeNote: null,
+    parameters: [
+      { parameterId: "p-coli", normVersionId: null, dilutionFactor: null, note: null },
+      { parameterId: "p-ecoli", normVersionId: "nv-1", dilutionFactor: 10, note: "note" },
+    ],
+  };
+
+  it("is the same for the same programme, whatever the order of its analyses or the type of its numbers", () => {
+    const reordered = { ...stored, parameters: [...stored.parameters].reverse() };
+    const decimal = {
+      ...stored,
+      parameters: stored.parameters.map((p) => ({ ...p, dilutionFactor: p.dilutionFactor === null ? null : { toString: () => "10" } })),
+    };
+    expect(programmeVersion(reordered)).toBe(programmeVersion(stored));
+    expect(programmeVersion(decimal)).toBe(programmeVersion(stored));
+    expect(programmeVersion({ ...stored, dueAt: "2026-12-10T08:00:00.000Z" })).toBe(
+      programmeVersion({ ...stored, dueAt: new Date("2026-12-10T08:00:00.000Z") })
+    );
+  });
+
+  it("changes with anything the sheet writes — an analysis added in another tab is never put back silently", () => {
+    const base = programmeVersion(stored);
+    expect(programmeVersion({ ...stored, parameters: stored.parameters.slice(0, 1) })).not.toBe(base);
+    expect(programmeVersion({ ...stored, testPortion: "10 g" })).not.toBe(base);
+    expect(programmeVersion({ ...stored, unitCount: 5 })).not.toBe(base);
+    expect(programmeVersion({ ...stored, priority: "URGENTE" })).not.toBe(base);
+    expect(programmeVersion({ ...stored, natureId: "n-autre" })).not.toBe(base);
+    expect(programmeVersion({ ...stored, programmeNote: "x" })).not.toBe(base);
+    expect(programmeVersion({ ...stored, parameters: [stored.parameters[0], { ...stored.parameters[1], note: "autre" }] })).not.toBe(base);
   });
 });
