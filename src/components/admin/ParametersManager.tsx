@@ -221,7 +221,7 @@ export function ParametersManager({ parameters }: { parameters: ParameterRow[] }
                     <button
                       type="button"
                       onClick={() => toggle(tickable.map((row) => row.id), !allTicked)}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[36px]"
                     >
                       {allTicked ? `Tout décocher (${tickable.length})` : `Tout cocher (${tickable.length})`}
                     </button>
@@ -233,7 +233,7 @@ export function ParametersManager({ parameters }: { parameters: ParameterRow[] }
                       setEditing(null);
                       setError("");
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[36px]"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     Ajouter
@@ -342,7 +342,7 @@ export function ParametersManager({ parameters }: { parameters: ParameterRow[] }
                               setCreating(null);
                               setError("");
                             }}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                            className="inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             Modifier

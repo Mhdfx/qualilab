@@ -68,7 +68,7 @@ export function ProfilesManager({
                     setEditing(null);
                     setError("");
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand transition hover:bg-brand-light focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[36px]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Ajouter un profil

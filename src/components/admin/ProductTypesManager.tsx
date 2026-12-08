@@ -7,6 +7,7 @@ import { Check, ChevronRight, Plus, Search, Tags, X } from "lucide-react";
 import type { Family } from "@/generated/prisma/enums";
 import { Card } from "@/components/ui/Card";
 import { similarLabels } from "@/lib/similar";
+import { PRODUCT_TYPE_NAME_MAX } from "@/lib/criteria-input";
 import { FAMILY_SHORT_LABELS as FAMILY_LABELS } from "@/lib/labels";
 import {
   CATALOGUE,
@@ -91,6 +92,8 @@ export function ProductTypesManager({
 
   async function toggleActive(row: FamilyListRow) {
     if (busyId) return;
+    // Lot 9: a disabled family is no longer offered at reception — asked first, named.
+    if (row.active && !window.confirm(`Désactiver la famille « ${row.name} » ? Elle ne sera plus proposée à la réception ; « Réactiver » la remet.`)) return;
     setBusyId(row.id);
     setError("");
     try {
@@ -394,6 +397,7 @@ function CreateForm({
           <input
             id="pt-name"
             type="text"
+            maxLength={PRODUCT_TYPE_NAME_MAX}
             value={name}
             onChange={(e) => {
               setName(e.target.value);

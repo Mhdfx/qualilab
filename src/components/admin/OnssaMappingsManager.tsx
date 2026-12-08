@@ -52,6 +52,12 @@ export type OnssaParameterRow = {
 
 /** How many families the list shows at once (the filters narrow it). */
 const FAMILY_PAGE = 200;
+/**
+ * How many parameters the list shows at once (lot 9): the ≈ 850 rows, each
+ * with its 24-column list, made a 2.4 MB page. « Afficher les suivants »
+ * adds a page; the search and « Afficher » narrow the list as before.
+ */
+const PARAMETER_PAGE = 100;
 const NONE = "";
 
 const SELECT = "input-field py-2 pl-3 pr-8 text-sm";
@@ -170,6 +176,7 @@ export function OnssaMappingsManager({
   // ---- Parameters ------------------------------------------------------------
   const [parameterQuery, setParameterQuery] = useState("");
   const [parameterFilter, setParameterFilter] = useState<"TOUS" | "NON_DECLARES" | "PROPOSES">("TOUS");
+  const [parameterLimit, setParameterLimit] = useState(PARAMETER_PAGE);
   const proposals = parameters.filter((p) => p.proposal && !p.onssaColumn);
   const filteredParameters = useMemo(() => {
     const query = matchText(parameterQuery);
@@ -524,7 +531,10 @@ export function OnssaMappingsManager({
               id="onssa-parameter-query"
               type="search"
               value={parameterQuery}
-              onChange={(e) => setParameterQuery(e.target.value)}
+              onChange={(e) => {
+                setParameterQuery(e.target.value);
+                setParameterLimit(PARAMETER_PAGE);
+              }}
               className="input-field px-3 py-2"
             />
           </div>
@@ -535,7 +545,10 @@ export function OnssaMappingsManager({
             <select
               id="onssa-parameter-filter"
               value={parameterFilter}
-              onChange={(e) => setParameterFilter(e.target.value as typeof parameterFilter)}
+              onChange={(e) => {
+                setParameterFilter(e.target.value as typeof parameterFilter);
+                setParameterLimit(PARAMETER_PAGE);
+              }}
               className={SELECT}
             >
               <option value="TOUS">Tous</option>
@@ -570,7 +583,7 @@ export function OnssaMappingsManager({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredParameters.map((parameter) => (
+              {filteredParameters.slice(0, parameterLimit).map((parameter) => (
                 <tr key={parameter.id} className="align-top">
                   <th scope="row" className="py-2 pr-3 text-left font-medium text-slate-800">
                     <label htmlFor={`onssa-parameter-${parameter.id}`}>{parameter.name}</label>
@@ -610,7 +623,7 @@ export function OnssaMappingsManager({
                               `« ${parameter.name} » : ${onssaColumn(parameter.proposal)?.label}.`
                             )
                           }
-                          className="font-semibold text-brand hover:underline disabled:opacity-60"
+                          className="inline-flex min-h-[44px] items-center rounded-lg px-2 font-semibold text-brand hover:bg-brand-light hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60 lg:min-h-[32px]"
                         >
                           Appliquer
                         </button>
@@ -622,6 +635,20 @@ export function OnssaMappingsManager({
             </tbody>
           </table>
           {filteredParameters.length === 0 && <p className="mt-3 text-sm text-slate-500">Aucun paramètre ne correspond.</p>}
+          {filteredParameters.length > parameterLimit && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <p className="text-xs text-slate-500">
+                {parameterLimit} paramètres affichés sur {filteredParameters.length}.
+              </p>
+              <button
+                type="button"
+                onClick={() => setParameterLimit((limit) => limit + PARAMETER_PAGE)}
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:min-h-[36px]"
+              >
+                Afficher les {Math.min(PARAMETER_PAGE, filteredParameters.length - parameterLimit)} suivants
+              </button>
+            </div>
+          )}
         </div>
       </Card>
     </div>

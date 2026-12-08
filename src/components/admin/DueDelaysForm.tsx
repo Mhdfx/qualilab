@@ -142,11 +142,11 @@ export function DueDelaysForm({ initial, natures = [] }: { initial: DueDelays; n
         <fieldset className="mt-4">
           <legend className="text-sm font-medium text-slate-700">Jours comptés</legend>
           <div className="mt-1.5 flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2">
               <input type="radio" name="due-kind" checked={!draft.dueCalendarDays} onChange={() => setDraft({ ...draft, dueCalendarDays: false })} className="h-4 w-4 accent-brand" />
               Ouvrés
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2">
               <input type="radio" name="due-kind" checked={draft.dueCalendarDays} onChange={() => setDraft({ ...draft, dueCalendarDays: true })} className="h-4 w-4 accent-brand" />
               Calendaires
             </label>
