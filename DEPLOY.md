@@ -2134,7 +2134,14 @@ unset). Switches in `src/lib/lab-proposals.ts` (then a deploy): `PROGRAMMATEUR_S
 
 ## Lot 9 (07–08/12) — the sweep's fixes + the multi-casquettes system
 
-> **NOT DEPLOYED.** Built and verified locally on `lot2-retour-16-10`: the sweep's fixes (tracker
+> **DEPLOYED 14/12/2026 (VPS 02:23–02:31, PC 01:23–01:31): production runs `46f9ef1`**
+> (= `master` = `lot2-retour-16-10`; restore tag `v1.14-avant-lot9` on `3597b4f`; dump
+> `qualilab_avant-lot9.sql.gz`, 25 506 412 bytes, app stopped). Both migrations applied (63, none
+> unfinished), data check all 0 with `UserRole` = 18, row counts unchanged, health ok, 0 error in
+> the logs. Production recette passed and hostile re-check **PRÊT** — see « Lot 9 — done on
+> 14/12 » below and `LOT9-AVANCEMENT.md` §10.
+>
+> *Before the deploy:* built and verified locally on `lot2-retour-16-10`: the sweep's fixes (tracker
 > `LOT9-AVANCEMENT.md`, `HANDOFF.md` §8 « 2026-12-08 — lot 9 ») merged with the multi-casquettes
 > branch `lot9-roles` (design and « as built » `ROLES-MULTI-CASQUETTES.md`, §10 wins; `HANDOFF.md`
 > §8 « 2026-12-08 — multi-casquettes ») in « Lot 9 : intégration du système Multi-casquettes ».
@@ -2304,6 +2311,58 @@ lines count those edits: that is expected.
 - No habilitation of a real account is edited during the recette.
 - Then the roles data check of step 3 again (all 0), the 5-minute check below and the regression
   smoke (`v25-lot7-prod.mjs`); purge only the « TEST UI » data the recette created.
+
+### Lot 9 — done on 14/12 (production `46f9ef1`)
+
+- **Before the window (PC 01:21–01:22):** tree clean at `46f9ef1`, `scan:labo` 0; production on
+  `3597b4f`, clean; step 0 queries: unknown roles 0, negative readings on open samples 0
+  (`Result`) / 0 (`ResultUnit`), EIL campaigns with a verdict while PREVUE / EN_COURS 0; 15 users
+  (18 `UserRole` rows expected).
+- **Deploy (VPS clock):** pull 02:23:15, build 02:23:21–02:29:51 (exit 0), `stop app` 02:30:24,
+  dump 02:30:26 (`gzip -t` OK, « Dump completed », `qualilab:qualilab`, made as root with the
+  `.env` environment; `UPDATE Session` skipped as in lots 7–8), `deploy.sh` 02:30:43–02:31:25
+  (exit 0). Migrate container exit 0: `20261208010000_lot9_casquettes`,
+  `20261208020000_lot9_habilitations_role`.
+- **Checks after:** step 3's data check all 0 (`rows_mismatch`, `stamp_mismatch`,
+  `privileges_mismatch`, `homeRole_set`, `principal_new_casquette`, CLIENT with another casquette),
+  `UserRole` 18 (MAGASINIER = ACHATS + MAGASINIER, VALIDATEUR = QUALITE + VALIDATEUR, DIRECTION =
+  DIRECTION + QUALITE, every other account its role only), 0 `USER_ROLES_CHANGED` /
+  `USER_PRIVILEGES_CHANGED`; row counts unchanged (User 15, Sample 244, Serie 109, Result 132,
+  ResultUnit 50, EilCampaign 2, Invoice 10, PurchaseInvoice 497, StockMovement 48, AuditLog unchanged,
+  Client 1 530, SampleLinePhoto 2); app uid 997, `/api/health` ok locally and on the public address.
+- **Recette (« TEST UI » only, demo panel, no password typed — `.ui-tests/`, git-ignored):**
+  - `l9-deploy/demo-home-prod.mjs`: 11/11 accounts land on their old `ROLE_HOME` with the menu
+    captured on the old code just before the deploy, no « Tous mes espaces ».
+  - `l9-prod-compat.mjs` **761/761**: accounts 175/175 desktop, 175/175 Android (+ tech1/tech2
+    34/34), 175/175 iPhone (landing, menu, allowed / refused pages and API, prices as before);
+    « Modifier les habilitations » of valid1 14/14 per device, opened and « Pré-cocher » **without
+    saving** (0 write); D2 once on tech1 (Technicien + Réceptionniste) → 400, nothing written; portal
+    routes 401 signed out, 403 for the admin.
+  - `l9-prod-flows.mjs` **58/59** (the one FAIL, L3, is the script's comparison; the database
+    shows the admin's approval refused and nothing written): série 111/26 on « TEST UI 2026-10-06
+    Traiteur » — visit on Android, reception, programme (stale tab 409), blind bench (0 leak, two
+    tabs 409), technical validation then approval by another person (iPhone), the same-person
+    approval refused 409, report PDFs, invoice FAC-2026-0010 issued then cancelled, client sheet
+    409 « modifiée entre-temps », /admin keyboard.
+  - `l9-prod-achats.mjs` **344/345** (the one FAIL was the journal check counting the parallel
+    recette; re-scoped `r2Rescoped` OK): magasin1 and admin open the 9 purchase / stock pages and
+    their APIs; the 9 other accounts get 403 on every route and their home page on the pages; one
+    « TEST UI » purchase invoice per run created then « Annuler la saisie »; the TEST supplier
+    archived again.
+- **Hostile re-check (14/12 01:57–02:10, read-only SELECTs + demo-panel GETs): PRÊT.** Every
+  journalled write since the deploy (72 entries, 01:43:31–01:51:58) is on a « TEST UI » client or
+  supplier, or a journal export; 0 user updated, 0 sample / invoice / purchase invoice created on a
+  real client or supplier, 0 stock movement, 0 e-mail; users and casquettes identical to the
+  snapshot taken before the recette; série 108/26 unchanged (PRELEVE, not received, 0 invoice line,
+  3 journal entries of 07/12, both photos' SHA-256 equal in the database and on disk); demo
+  landing + menus 11/11 again; « Mon compte », /admin/utilisateurs, /admin/journal 42/42 on desktop,
+  Android and iPhone; logs since the deploy 0 error; backup cron line in place, tonight's 02:00
+  backup OK.
+- **Left on production (TEST only):** séries 110/26 (3 samples cancelled) and 111/26 (S3 cancelled;
+  S1 and S2 VALIDE with RAP-2026-00054 / 00055 not sent — an issued report cannot be cancelled);
+  FAC-2026-0009 and FAC-2026-0010 cancelled; 2 cancelled TEST purchase invoices. They used up two
+  invoice numbers and two report numbers of the 2026 sequences (the owner's decision of 26/10:
+  counters reset before the go-live).
 
 ### Lot 9 — 5. Rollback
 

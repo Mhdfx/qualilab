@@ -1,5 +1,8 @@
 # Lot 9 : tout ce qui ne dépend pas du laboratoire (07–08/12/2026)
 
+> **DEPLOYED on production 14/12/2026 — `46f9ef1`** (sweep fixes + multi-casquettes), recette
+> passed, hostile re-check PRÊT: §10.
+>
 > Tracker of lot 9. Status: ✅ done · 🟡 partial · ⛔ not fixed (reason given) · ⏳ to do.
 > Rules that applied:
 > - Everything in this lot ran **locally** (`qualilab_local` in the `qlab-local-db` container,
@@ -383,3 +386,86 @@ Two tests adapted to the merge (no behaviour change): the lot 9 route tests' ses
   notes) — stopped here, to be restarted for that run. Expected differences vs master now include
   the sweep's (GESTIONNAIRE without bench fields, 44 px targets, confirmations), not only the
   casquettes'.
+
+## 10. Production deploy and recette (14/12/2026)
+
+Production runs **`46f9ef1`** (= `origin/master` = `origin/lot2-retour-16-10`); restore tag
+`v1.14-avant-lot9` on `3597b4f`; dump `/var/backups/qualilab/qualilab_avant-lot9.sql.gz`
+(25 506 412 bytes, app stopped). Procedure and details: `DEPLOY.md` « Lot 9 — done on 14/12 ».
+Only the demo panel was used (no password typed); no account, casquette, privilege or role was
+changed; série 108/26 untouched; nothing imported.
+
+### Journal (PC clock; the VPS clock is one hour ahead)
+
+| Time | Step |
+|---|---|
+| 01:21–01:22 | Before the window: tree clean, `scan:labo` 0; production `3597b4f` clean; step 0 queries 0 / 0 / 0 / 0; 15 users |
+| 01:22:53 | Tag `v1.14-avant-lot9` pushed; `master` fast-forwarded 0e495cb → 46f9ef1 and pushed |
+| 01:23:15–01:29:51 | `git pull --ff-only`, `docker compose build` (exit 0) |
+| 01:30:24–01:30:26 | `stop app`, dump `qualilab_avant-lot9.sql.gz` (`gzip -t` OK, « Dump completed ») |
+| 01:30:43–01:31:25 | `deploy.sh` exit 0; migrate exit 0, 2 lot 9 migrations applied (63, none unfinished) |
+| 01:31–01:34 | Data check all 0, `UserRole` 18; counts unchanged; health ok; demo landing + menus 11/11 |
+| 01:42–01:57 | `l9-prod-compat.mjs` (accounts × 3 devices, admin editor × 3, D2 once) — 761/761 |
+| 01:40–01:50 | `l9-prod-achats.mjs` run 1 (341/345, script faults) and run 2 (344/345, re-scoped OK) |
+| 01:46–01:52 | `l9-prod-flows.mjs` final run (58/59, L3 = script fault) |
+| 01:57–02:10 | Hostile re-check (read-only) — PRÊT |
+
+### Results
+
+| Recette | Desktop | Android | iPhone |
+|---|---|---|---|
+| Demo accounts: landing = old `ROLE_HOME`, menu = pre-deploy capture, allowed / refused pages and API, prices (`l9-prod-compat`) | 175/175 | 175/175 (+ 34/34 tech1/tech2) | 175/175 |
+| « Modifier les habilitations » of valid1, opened and « Pré-cocher », never saved | 14/14 | 14/14 | 14/14 |
+| D2 Technicien + Réceptionniste (one attempt) → 400, nothing written | 10/10 | — | — |
+| Full chain série 111/26 on « TEST UI » (`l9-prod-flows`) | 52/53 (L3 script) | 4/4 | 2/2 |
+| Achats / Stock split (`l9-prod-achats`, API + pages) | 343/344 (journal check, re-scoped OK) | 1/1 + « Échéances » probe | — |
+| Hostile: demo landing + menus again | 11/11 | — | — |
+| Hostile: « Mon compte » × 3 accounts, /admin/utilisateurs (0 « désynchronisé »), /admin/journal, `/api/admin/users` | 14/14 | 14/14 | 14/14 |
+
+### Hostile re-check (14/12 01:57–02:10)
+
+- Deployed commit = `origin/master` = `lot2-retour-16-10` HEAD = `46f9ef1`; VPS tree clean.
+- Migrations: 63, none unfinished, last `20261208020000_lot9_habilitations_role`.
+- Data check after the recette: all 0, `UserRole` 18, 0 roles / privileges entries; the 15 users
+  (role, stamp, privileges, banned, client, `updatedAt`, casquettes) identical to the snapshot taken
+  before the recette.
+- Journal since the deploy: 72 entries, 01:43:31–01:51:58, every one on a « TEST
+  UI » client (séries 110/26, 111/26, their samples, invoices, reports, the client sheet) or « TEST
+  UI » supplier, or a journal export (no entity). 0 user updated, 0 sample / invoice / purchase
+  invoice on a real client or supplier, 0 stock movement, 0 e-mail.
+- Série 108/26 unchanged: 1 sample PRELEVE, not received, 0 invoice line, 3 journal entries (07/12
+  03:08), 2 photos whose SHA-256 match the database and the files on disk.
+- Health ok (public), app uid 997, logs since the deploy 0 error / exception / unhandled /
+  « désynchronisé »; `/etc/cron.d/qualilab-backup` in place, 02:00 backup of 14/12 OK
+  (`BACKUP_REMOTE` still unset — offsite skipped, as before).
+
+### Left on production (TEST only)
+
+- Série 110/26: 3 samples cancelled (AUTRE). Série 111/26: S3 cancelled; S1 and S2 VALIDE with
+  RAP-2026-00054 / RAP-2026-00055 issued, not sent (an issued report cannot be cancelled).
+- FAC-2026-0009 and FAC-2026-0010 issued then cancelled (« Recette lot 9 (TEST) »).
+- Purchase invoices `TEST-UI-L9-lv781` and `TEST-UI-L9-m2gpn` cancelled; « TEST UI Fournisseur
+  national » archived again.
+- The recette used up two invoice numbers and two report numbers of the 2026 sequences (owner's
+  decision of 26/10: counters reset before the go-live).
+
+### Differences with the PDFs sent to the laboratory on 08/12
+
+1. **Date:** the three PDFs announce the update « prévue aujourd'hui (08/12) »; it went live on
+   14/12.
+2. **« Mon compte »:** the PDFs say it shows the person's casquettes and 4 privileges. On
+   production every account is exactly as migrated, so « Mon compte » still shows the old « Rôle »
+   block (checked on valid1, magasin1, tech1 × 3 devices). By design (`compte-habilitations.ts`):
+   the casquettes / privileges block appears once an account holds something other than a role's
+   standard bundle — a single-role account with standard privileges, even one created later, keeps
+   the « Rôle » block.
+3. **Achats / Stock split on the server:** the Rapport §6 promised « un compte Achats n'ouvre pas
+   le stock ; un compte Magasinier n'ouvre pas les fournisseurs ». Production has no Achats-only or
+   Magasinier-only account (magasin1 holds both, by the migration) and none may be created or
+   changed there; verified on production: every other account is refused (403 / home page); the
+   single-casquette cases are covered locally on the same code (`l9-roles-*`).
+4. **« Vos numéros … la numérotation continue là où elle en était »:** true of the update itself;
+   the recette then used FAC-2026-0009 / 0010 and RAP-2026-00054 / 00055 on « TEST UI » data.
+
+Not done on production: signing in as the portal account (not in the demo panel; typing a
+password is not allowed) — its routes were checked signed out (401) and as admin (403).
